@@ -235,6 +235,10 @@ Sources, dates and conditions for every figure, and the rules for testing:
 [docs/RESULTS.md](docs/RESULTS.md), [docs/LESSONS.md](docs/LESSONS.md). Limits and
 privacy: [docs/LIMITATIONS.md](docs/LIMITATIONS.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
+## Future directions
+
+The negotiation scorer will also score the reasoning behind each piece of advice (whether it rests on the advised party's own recorded position and red lines, and on the right article and proposal), not only the label, with the same scoring rule for every model compared. The measure "advice matches the next round" scores a prediction of what happened next, not the quality of the advice itself.
+
 ## How to start
 
 - Install, hardware and cost: [docs/INSTALL.md](docs/INSTALL.md)

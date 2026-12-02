@@ -83,6 +83,10 @@ Some parts of Shimmer are built or planned but are not used in the alpha. Each l
   are few, the ContraDoc figure is within what luck alone could give, and the SciTab
   coverage rule was loosened after the result was seen ([RESULTS.md](RESULTS.md#first-results-on-untouched-items-21-november-2026)).
 
+## Future directions
+
+The negotiation scorer will also score the reasoning behind each piece of advice (whether it rests on the advised party's own recorded position and red lines, and on the right article and proposal), not only the label, with the same scoring rule for every model compared. The measure "advice matches the next round" scores a prediction of what happened next, not the quality of the advice itself.
+
 ## Privacy, in one line
 
 While the masking layer ships switched off, Shimmer protects private content by
