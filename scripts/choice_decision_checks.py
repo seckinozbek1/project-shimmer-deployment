@@ -171,14 +171,31 @@ def expected_tie():
     return [cd.UNSETTLED, cd.TIE, None, False]
 
 
+@contextlib.contextmanager
+def _no_pair_threshold():
+    """D-1277: config/semantic_thresholds.json declares passage_pair 0.95, so the proofs of a family
+    with no threshold read the shipped file with that one entry taken out, from a temporary file
+    that choice_decision.threshold reads at call time. Nothing else in the file changes."""
+    data = json.loads(cd.THRESHOLDS_PATH.read_text(encoding="utf-8"))
+    data[cd.THRESHOLDS_SECTION].pop("passage_pair", None)
+    with tempfile.TemporaryDirectory(prefix="shimmer_no_pair_threshold_") as td:
+        path = Path(td) / "semantic_thresholds.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with patch.object(cd, "THRESHOLDS_PATH", path):
+            yield
+
+
 def observe_no_threshold():
     made = cd.decide(lambda p: logits(Y=9.0), bound(), None)
-    return {"family": cd.threshold("no_such_family"), "shipped": cd.threshold("passage_pair"), "decided": made["decided"],
+    with _no_pair_threshold():
+        without = cd.threshold("passage_pair")
+    return {"family": cd.threshold("no_such_family"), "file without passage_pair": without, "decided": made["decided"],
             "why": made["why"], "probabilities": made["answers"][0]["probability"] > .9}
 
 
 def expected_no_threshold():
-    return {"family": None, "shipped": None, "decided": cd.UNSETTLED, "why": cd.NO_THRESHOLD, "probabilities": True}
+    return {"family": None, "file without passage_pair": None, "decided": cd.UNSETTLED, "why": cd.NO_THRESHOLD,
+            "probabilities": True}
 
 
 def _settle_ignoring(decision, threshold):
@@ -1101,8 +1118,10 @@ NO_MEASURE_CALLS = 4     # the fixture document's two proposed pairs, each in bo
 
 
 def observe_no_measure():
+    """On a thresholds file with no passage_pair entry (_no_pair_threshold, D-1277: the shipped file
+    declares 0.95, and check 840 proves that path)."""
     calls = []
-    with patched(passage_pairs, "load_config", lambda: _config()), \
+    with _no_pair_threshold(), patched(passage_pairs, "load_config", lambda: _config()), \
             patch.object(agent_wrapper.AgentWrapper, "call_choice", _choice_call(calls)):
         rows, unjudged, _, reader, incomplete = pjc._phase_run(pjc._contradict_call([]))
     return {"calls": len(calls), "thresholds": sorted({c[4] for c in calls}, key=str),

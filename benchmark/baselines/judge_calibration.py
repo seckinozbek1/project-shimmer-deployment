@@ -150,6 +150,9 @@ def calibrate(prompts, run, keys, items, source, b1, out, build_items, *, group=
         import passage_pairs
         import doc_judge
         sc, passages = doc_judge._score_corpus(), passage_pairs.passages
+        split_checked = passage_pairs.record_passages   # D-1277 review B1: a record of another split is refused
+    else:
+        split_checked = None
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     if (out / "calibration.json").exists():
@@ -160,6 +163,8 @@ def calibrate(prompts, run, keys, items, source, b1, out, build_items, *, group=
     sources = source_ids(documents, build_items)
     value, seen, records = pj.finished_pass(prompts, run)
     texts = value["documents"]
+    for document in sorted(set(documents) & set(texts)) if split_checked else ():
+        split_checked(texts[document], document)
     rows = [r for r in ft.choice_rows(value, seen, records, group, 1.0) if r["choice"] == "pair" and r["document_id"] in documents]
     gold, counts = pair_gold(rows, documents, by_key, texts, source, sc, passages)
     fitted = fit_temperature([(row["decision"], label) for row, label in gold])

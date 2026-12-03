@@ -76,8 +76,9 @@ AMENDMENT = {"id": "INFRA-058", "kind": ontology_runtime.AMENDMENT_KIND, "operat
 RULE = {"id": "CONV-T01", "compare": "passages", "rule": "fixture rule", "severity": "required"}
 # The row keys of a passage pair review in the reply form as on the lead tip before this change.
 ROW_KEYS = {"passages", "pairs", "made", "reused", "failed", "unreadable", "one_order_only", "failed_beside_flag",
-            "cross_unit_kept", "refused", "ranked_by", "stopped", "raised", "not_asked"}
-PREPARED_KEYS = {"units", "items", "pairs", "ranked_by", "raised", "not_split", "context"}
+            "cross_unit_kept", "refused", "ranked_by", "stopped", "raised", "not_asked",
+            "split"}       # D-1277 review B1: the shipped split's stamp and no-space cut count
+PREPARED_KEYS = {"units", "items", "pairs", "ranked_by", "raised", "not_split", "context", "split"}
 MARK_KEYS = {"ontology", "proposals", "judged_by_proposer"}
 
 
@@ -95,10 +96,14 @@ def _switch(mode="relations", consumers=("passage_pair_step",), delta_id="INFRA-
 
 def _config(limit=6):
     """The shipped passage pair config in the reply form, so the stand-in judge's replies make
-    records; a small limit so the graph's places are reached on a small document."""
+    records; a small limit so the graph's places are reached on a small document. The per-passage
+    coverage (D-1277 fix (3)) is taken out, so the limit is this fixed one and the ranker's pairs
+    the global ranking these proofs were written on; coverage has its own check (842), and
+    _relations reads limit_for, which without coverage is this limit."""
     config = copy.deepcopy(passage_pairs.load_config())
     config["form"] = passage_pairs.REPLY_FORM
     config["limit"] = limit
+    config.pop("coverage", None)
     return config
 
 

@@ -170,9 +170,13 @@ on open point; with retrieval, 0.224, 0.096 and 0.118.
 
 The conflict figures need one more caveat. The scorer applies a Python step that marks
 a proposal "not stated" to the two Shimmer arms only, not to the bare model or the
-cloud reference, so the conflict gap between the arms is not yet a reading of advice
-quality. A symmetric side measure, written down before these results were read, is
-still to be read.
+cloud reference. A symmetric side measure (information only, no verdict), written down
+before these results were read and read afterwards, applies the same step to every arm:
+there quote-checked Shimmer leads the bare model on conflict by only 0.017 (range 0.021
+lower to 0.055 higher). So most of the conflict gap comes from the scoring step, not
+from the advice. Another side measure, information only: red-line violations were 8 of
+36 items for the bare model, 4 for quote-checked Shimmer and 2 with retrieval. The gain
+on "advice matches the next round" does not depend on this step.
 
 The pass marks, written down before the run, set two conditions for each measure. For
 quote-checked Shimmer, one condition holds and the other does not on all three

@@ -17,7 +17,10 @@ floor were dropped. No language and no locale is named here. What is read is the
   word for every two of its characters, since those scripts write no space between words.
 
 For ASCII text the ends are exactly the ones the old pattern found, and the word count is the
-same. A stretch of more than `LONGEST` characters in which no end is found is text Python cannot
+same. One more end, apart from `ends` (D-1277 fix (2)): `no_space_ends` finds a narrow stop with
+no white space after it, an uppercase letter at once after it and a lowercase word of at least a
+declared number of letters before it ("word.Next"); its caller declares that number in config,
+and a caller that declares none gets `ends` alone. A stretch of more than `LONGEST` characters in which no end is found is text Python cannot
 split: it is refused on the record (`refusal`), never handed on as one sentence; why is
 `no_sentence_end` (no terminator in it: Thai, or a script whose stop has no such name) or
 `sentence_end_not_decided` (a terminator Python could not decide on, as before a lowercase
@@ -108,6 +111,64 @@ def ends(line: str) -> list:
             elif _starts(line[k]):
                 out.append(k)
         i = max(j, i + 1)
+    return out
+
+
+def _word_before(line: str, at: int, min_letters: int) -> bool:
+    """True when the text joined to the stop at `at` (back to white space, past any opening
+    quote or bracket) is one lowercase word of at least `min_letters` letters: lowercase
+    letters of any script with case (Unicode category Ll), nothing else. An initial, a figure,
+    a capital or a dotted run ("e.g", "J.R", "a.b") is no such word."""
+    start = at
+    while start > 0 and not line[start - 1].isspace():
+        start -= 1
+    while start < at and _opening(line[start]):
+        start += 1
+    word = line[start:at]
+    return len(word) >= min_letters and all(unicodedata.category(ch) == "Ll" for ch in word)
+
+
+def _word_after(line: str, at: int) -> bool:
+    """True when the stretch from `at` to white space, closing punctuation at its end set aside,
+    is one word that starts a sentence: letters only, and past its first letter lowercase as its
+    second (a capitalised word, or one letter). So a dotted id ("Part.part"), a call
+    ("Method(arg)"), a figure and an all-capitals token ("PDF") are no sentence start (D-1277
+    review N4)."""
+    end = at
+    while end < len(line) and not line[end].isspace():
+        end += 1
+    while end > at and not line[end - 1].isalnum():
+        end -= 1
+    word = line[at:end]
+    return bool(word) and word.isalpha() and (len(word) == 1 or unicodedata.category(word[1]) == "Ll")
+
+
+def no_space_ends(line: str, min_letters) -> list:
+    """D-1277 fix (2): the offsets where a sentence ends at a narrow stop with NO white space after
+    it. It ends there only when an uppercase letter (Unicode Lu or Lt, any script with case)
+    follows the stop at once and the text joined to the stop before it is a lowercase word of at
+    least `min_letters` letters (`_word_before`), and the stretch after it is one capitalised word
+    (`_word_after`). So "word.Next" ends, while initials ("J.R.Name"), decimals ("3.5"), a short
+    word ("e.g.The", "is.It"), a capitalised or mixed token, a dotted id ("name.Part.part"), a call
+    ("obj.Method(arg)") and an all-capitals token ("report.PDF") stay whole. Still cut, since form
+    cannot tell them from a sentence end: "self.Name", "example.Com", "etc.The". Structure only, never a signal. `min_letters` is declared in config
+    (config/passage_pairs.json sentence_end.no_space_min_letters); None or 0 finds none, so a
+    caller that declares nothing gets `ends` alone."""
+    if not min_letters:
+        return []
+    stops = terminators()
+    out, i, n = [], 0, len(line)
+    while i < n:
+        if line[i] not in stops:
+            i += 1
+            continue
+        j = i
+        while j < n and line[j] in stops:
+            j += 1
+        if (j < n and not _wide(line[j - 1]) and unicodedata.category(line[j]) in ("Lu", "Lt")
+                and _word_before(line, i, min_letters) and _word_after(line, j)):
+            out.append(j)
+        i = j
     return out
 
 

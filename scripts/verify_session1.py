@@ -28013,7 +28013,9 @@ def check_546_the_passage_pair_step_asks_with_no_threshold_and_saves_the_probabi
     row (and its one reply record, REPLIES-A), every decision stays UNSETTLED (no_threshold), no record is kept
     and the rule is listed not judged in the reader's words, so a threshold set later decides from what was
     saved. The shipped reply form is unchanged. Runs scripts/choice_decision_checks.py run_no_measure_asks on
-    the real phase 5.5 with a mocked backend: neutralised (the early return restored), failed, restored, passed."""
+    the real phase 5.5 with a mocked backend: neutralised (the early return restored), failed, restored, passed.
+    D-1277: the shipped thresholds file declares passage_pair 0.95 (check 840), so this proof reads a fixture copy
+    of it with that one entry taken out."""
     from choice_decision_checks import run_no_measure_asks
     result = run_no_measure_asks()
     return "PASS", "%s: before and after the neutralisation the observation differs, restored" % result["name"]
@@ -29771,6 +29773,64 @@ def check_839_the_advisor_position_block_is_off_as_shipped_and_refused_when_unkn
     return _neg_position_checks("839")
 
 
+def _passage_pair_fix(number):
+    from passage_pair_fix_checks import check
+    return check(number)
+
+
+def check_840_the_passage_pair_threshold_is_declared_and_a_pair_above_it_is_a_typed_flag():
+    """D-1277 fix (1): config/semantic_thresholds.json choice_decision declares passage_pair 0.95 with its note
+    (D-887's rule, D-918's value on DEV_contradoc_decision D1/D2, 15 documents, 600 pairs, D-910, D-1277, measured on
+    the passages as split before fixes (2) and (3)). On the real phase 5.5 and 6 of a mocked run with the shipped
+    passage pair config and the shipped threshold, a pair both orders call contradicts above it is kept, posted by
+    JUDGE under payload.doc_id equal to the document, read by benchmark/adapters/common/records.is_typed_record and
+    turned into FLAG by mapping.classify for the fixture rule's operator id; a pair below it stays unsettled and keeps
+    nothing. scripts/passage_pair_fix_checks.py, neutralised (the entry taken out of a fixture thresholds file, the
+    screened mark withheld), failed, restored, passed."""
+    return _passage_pair_fix(840)
+
+
+def check_841_a_stop_with_no_space_ends_a_sentence_before_a_capital_after_a_lowercase_word():
+    """D-1277 fix (2) (READER-GAPS-A): sentence_split.no_space_ends, read by passage_pairs.passages_read with
+    config/passage_pairs.json sentence_end.no_space_min_letters (3): a narrow stop with no white space after it ends a
+    sentence before an uppercase letter when the word joined to it is lowercase and at least that long, in any script
+    with case; initials, decimals, short words, capitalised tokens, a lowercase letter after the stop and dotted ids
+    stay whole; sentence_split.ends alone is unchanged; absent, only ends cuts; a value that is no whole number is
+    refused. Neutralised five ways, failed, restored, passed."""
+    return _passage_pair_fix(841)
+
+
+def check_842_every_passage_is_in_a_pair_while_the_cap_allows():
+    """D-1277 fix (3) (PAIRS-A): with config/passage_pairs.json coverage each passage's best neighbour by the same
+    score and its adjacent passage are taken before the global ranking fills the rest, the limit is
+    max(limit, ceil(2 n)) under the cap 60, no passage is left in no pair, the counts stand in prepared["coverage"] and
+    on the row, numpy and pure Python give the same pairs; with no coverage the pairs are the global ranking exactly.
+    Neutralised (coverage dropped, tiers dropped, the limit fixed, coverage forced), failed, restored, passed."""
+    return _passage_pair_fix(842)
+
+
+def check_843_verifiers_own_figure_relations_are_held_to_the_figure_check():
+    """D-1277 fix (6): in AgentWrapper.run_task, paired_review.screen_unprompted_figure_relations holds VERIFIER's own
+    figure relations to judged_item_refusal's figure branch (paired_review.figure_relation_refusal, one test for
+    both) before they keep record_verdict: one with no figure loses it and is marked figure_check_refused, so it is no
+    typed record, counted on the result and the bus post; one with figures, VERIFIER's other items and FACT_CHECKER's
+    items are unchanged. Through run_task with stand-in providers (reply_records_checks), neutralised (no agent
+    declared, a placeholder read as a figure, the screen skipped), failed, restored, passed."""
+    return _passage_pair_fix(843)
+
+
+def check_844_the_split_is_stamped_and_re_readers_refuse_a_record_of_another_split():
+    """D-1277 review B1, B2, N3: under a split other than the old one the pair step's prepared record and row carry
+    `split` (passage_pairs.split_stamp: rule and no_space_min_letters) with `no_space_cuts`, the passages that end at a
+    cut only the no-space rule found; pair_judge.proposed stamps each prompts-file document; passage_pairs.record_passages,
+    read by pair_judge.read, choice_read.reach and placed, fresh_test.placed and judge_calibration.calibrate, refuses a
+    record of another split (no stamp is the old split) whose text that split cuts otherwise, and an unknown rule, and
+    reads one both splits cut alike; coverage together with relations mode is refused at prepare. Neutralised (no
+    no-space cut, the current split taken for the old, the old split cutting nothing, coverage dropped), failed,
+    restored, passed."""
+    return _passage_pair_fix(844)
+
+
 CHECKS = [
     ("00 ast.parse on all modules", ast_parse_all_modules),
     ("01 Directory structure", check_01_directory),
@@ -30823,6 +30883,16 @@ CHECKS = [
      check_838_the_advisor_position_checks_fire_on_their_faults_and_stay_silent_otherwise),
     ("839 The advisor's position block is off as shipped, shown when on, refused when unknown (D-1245 fix 1)",
      check_839_the_advisor_position_block_is_off_as_shipped_and_refused_when_unknown),
+    ("840 The passage_pair threshold is declared and a pair above it is a typed FLAG posted by JUDGE (D-1277 fix 1)",
+     check_840_the_passage_pair_threshold_is_declared_and_a_pair_above_it_is_a_typed_flag),
+    ("841 A stop with no white space ends a sentence before a capital after a lowercase word (D-1277 fix 2)",
+     check_841_a_stop_with_no_space_ends_a_sentence_before_a_capital_after_a_lowercase_word),
+    ("842 Every passage is in a pair while the cap allows; the counts stand on the row (D-1277 fix 3)",
+     check_842_every_passage_is_in_a_pair_while_the_cap_allows),
+    ("843 VERIFIER's own figure relations are held to the figure check before they keep record_verdict (D-1277 fix 6)",
+     check_843_verifiers_own_figure_relations_are_held_to_the_figure_check),
+    ("844 The split is stamped and counted; re-readers refuse a record of another split (D-1277 review B1, B2, N3)",
+     check_844_the_split_is_stamped_and_re_readers_refuse_a_record_of_another_split),
 ]
 
 

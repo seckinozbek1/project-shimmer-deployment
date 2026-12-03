@@ -12,7 +12,9 @@ With --runs (a folder of <document id> run folders), a `silent` row counts as th
 pair and found no contradiction. A silent row whose step was not asked, failed, or whose table decisions are
 unsettled stays not answered. Under the pair step's decision form (D-887) a judged absence also needs every pair read
 both orders CLEAR; a document whose pairs hold a low-confidence leaning (D-907, tools/contradoc_leaning.py) and no
-kept pair is `leaning_only`: not answered, counted apart, never the system's own answer.
+kept pair is `leaning_only`: not answered, counted apart, never the system's own answer. From D-1277 the shipped
+config/semantic_thresholds.json declares passage_pair 0.95, so a run at or after that commit settles its pairs in the run;
+the pair coverage rule a measurement uses (config/passage_pairs.json coverage) is named in its own prereg.
 
 Bases counted as the system's own answer: `ok` (the run's own verdict), `post_hoc_threshold` (the alpha's declared
 post hoc threshold on saved decisions, D-870; reported apart), `judged_absence` (above, with --runs). Every other basis (`silent`, the scorer's default

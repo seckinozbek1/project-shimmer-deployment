@@ -2214,6 +2214,11 @@ class AgentWrapper:
         refusal_prevented = bool(decoding.get("refusal_prevented"))
         if refusal_prevented:
             parsed = generation_observation.mark_prevented_items(parsed)
+        # D-1277 fix (6): VERIFIER's own figure relations, which no Python plan asked for, keep
+        # record_verdict only when judged_item_refusal's figure branch keeps them; a refused one
+        # stays in the reply, marked, with no verdict (paired_review.screen_unprompted_figure_relations).
+        import paired_review
+        parsed, figure_refused = paired_review.screen_unprompted_figure_relations(self.name, parsed)
         # structure H2a: the recovery trace travels with the output. Counts only,
         # never text (W8), so it is safe in the append-only bus.
         parse_trace = dict(self.last_parse_trace)
@@ -2239,10 +2244,11 @@ class AgentWrapper:
                 "advisory reply: the caller mints the typed record from its own "
                 "arithmetic, so these items are an opinion and not a finding")
         self.post_to_bus(recipient=recipient, channel=channel, msg_type="INFORM",
-                         body={"event": "AGENT_OUTPUT", "backend": result.backend, "model": result.model,
-                               "item_count": item_count, "parse_trace": parse_trace,
-                               "truncated": truncated, "contract_normalized": normalized,
-                               "payload": posted_payload, "call_id": call_id},
+                         body=dict({"event": "AGENT_OUTPUT", "backend": result.backend, "model": result.model,
+                                    "item_count": item_count, "parse_trace": parse_trace,
+                                    "truncated": truncated, "contract_normalized": normalized,
+                                    "payload": posted_payload, "call_id": call_id},
+                                   **({"figure_check_refused": figure_refused} if figure_refused else {})),
                          constitution_check=self.build_constitution_check(
                              laws_consulted=["LAW-V"],
                              result=check.layer or ("RESOLVED" if check.resolved else "RESOLVED"),
@@ -2262,4 +2268,5 @@ class AgentWrapper:
                 "contract_normalized": normalized,
                 "item_count": item_count, "parse_trace": parse_trace, "truncated": truncated,
                 **({"refusal_withheld": True, "refusal_prevented": refusal_prevented} if refusal_withheld else {}),
+                **({"figure_check_refused": figure_refused} if figure_refused else {}),
                 "call_id": call_id, "call_evidence_path": str(evidence_written) if evidence_written else None}

@@ -78,7 +78,7 @@
     "word_overlap": 0.2
   },
   "choice_decision": {
-    "_what_this_is": "Thresholds of the choice decision (scripts/choice_decision.py, D-S41): the confidence below which a decision is cannot be settled. One entry per family, each measured on development material and recorded with the error rate it produces, as above. Only the cell claim family has one (cell_claim, with its not-enough-info floor cell_claim_not_enough_info_floor), chosen post hoc on development records in the alpha (D-869, D-870, D-896, D-897). A family with no entry decides nothing: the passage pair step still asks, saves the answer probabilities and says nothing was decided (19 November).",
+    "_what_this_is": "Thresholds of the choice decision (scripts/choice_decision.py, D-S41): the confidence below which a decision is cannot be settled. One entry per family, each measured on development material and recorded with the error rate it produces, as above. Two families have one: cell_claim, with its not-enough-info floor cell_claim_not_enough_info_floor, chosen post hoc on development records in the alpha (D-869, D-870, D-896, D-897), and passage_pair, chosen by D-887's rule on development records alone (D-918), declared here by D-1277. A family with no entry decides nothing: its step still asks, saves the answer probabilities and says nothing was decided (19 November).",
     "cell_claim": 0.40,
     "_cell_claim_note": {
       "label": "chosen post hoc on development records in the alpha (D-869, D-870); the ex ante threshold and the fresh-set measurement are in the beta",
@@ -97,6 +97,16 @@
       "rule": "grid 0.30, 0.40, 0.50, 0.60, 0.70, 0.80, 0.90, 0.95, 1.01 (1.01: never kept); chosen: the smallest grid value whose development not-enough-info share (not-enough-info answers over decided claims) is at most 0.10, else the highest",
       "development_figures": "not-enough-info share by floor: 0.30 0.149; 0.40 0.149; 0.50 0.128; 0.60 0.106; 0.70 0.085; 0.80 0.064; 0.90 0.064; 0.95 0.021; 1.01 0.000. Chosen 0.70, the smallest at most 0.10",
       "error_rate_on_development": "every not-enough-info answer on development is an error, since development holds supports and refutes only: share 0.085 at 0.70. The cost in not-enough-info recall cannot be measured on development and is a stated limitation; on the quick subset (D-898) the floor moved nothing measurable (+0.011, paired p 0.787)"
+    },
+    "passage_pair": 0.95,
+    "_passage_pair_note": {
+      "label": "chosen post hoc on development records in the alpha (D-887, D-918); declared in config by D-1277, never read off any test, validation or untouched set",
+      "source_decision": "D-918 (the value, chosen by D-887's rule written before any run or figure); D-910 ordered it into config, where it never landed until D-1277",
+      "development_set": "DEV_contradoc_decision parts D1 and D2: the 15 development documents (half A of G1), 600 proposed pairs, each order's saved answer probabilities (D-909)",
+      "rule": "grid 0.34, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95, fixed before any figure; at each value an order's saved decision is settled when its top answer reaches the value (choice_decision.settle) and classed as the step does; a pair is kept when both orders are contradicts; a document with a kept pair is contradictory; chosen: the highest development accuracy (v2_primary), ties to the highest value among them",
+      "development_figures": "correct documents of 15: 7 from 0.34 to 0.65 (6 to 5 pairs kept, 3 documents detected); 8 from 0.70 to 0.95 (4 to 3 pairs kept, 2 documents detected). The top accuracy ties from 0.70 to 0.95; the rule takes 0.95",
+      "error_rate_on_development": "at 0.95 development accuracy 0.533 (8 of 15); only 2 of 15 documents detected, 13 of 15 read as leanings only. The value removes the structural zero of no threshold, not the judge's weakness",
+      "measured_on": "the passages as split before D-1277's fixes (2) and (3): a sentence end needed white space after its stop (no no-space end), and propose took the global top pairs only (no per-passage coverage). Its effect with those fixes is measured only by the paid new-document run under its own prereg (D-1273, D-1277), never compared across versions (D-1243)"
     }
   },
   "shape_name": {

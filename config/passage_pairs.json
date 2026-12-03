@@ -2,7 +2,7 @@
   "schema": "passage-pairs-v1",
   "note": "Find then judge (P2 (a), D-S38): the one question a model is asked of two passages of a document. Held equal to the measured prompt (benchmark/baselines/pair_judge_prompt.json) by check 324.",
   "form": "decision",
-  "form_note": "reply: the model answers in JSON, read by read_reply. decision: the block below, read from the model's own probabilities with no text (D-S41, local backends only). Adopted as the shipped form by D-887 (root cause D-885); semantic_thresholds.json holds no passage_pair value, so every pair is asked in both orders, its probabilities saved and nothing decided until a threshold is applied to the saved records.",
+  "form_note": "reply: the model answers in JSON, read by read_reply. decision: the block below, read from the model's own probabilities with no text (D-S41, local backends only). Adopted as the shipped form by D-887 (root cause D-885). semantic_thresholds.json declares passage_pair 0.95 (D-918, chosen by D-887's rule on development records alone; declared by D-1277), so a pair both orders settle as contradicts at or above it is kept; without that value every pair is asked in both orders, its probabilities saved and nothing decided.",
   "decision": {
     "template": "Two passages from one document follow.\n\nPASSAGE A\n{passage_a}\n\nPASSAGE B\n{passage_b}\n\nDo the two passages contradict each other, so that both cannot be true of the same thing at the same time? Passages about different things, different times or different people do not contradict each other.\n\nAnswer with one word.\nYes: they contradict each other.\nNo: they do not.\nUnclear: the two passages do not let you decide.",
     "threshold_family": "passage_pair",
@@ -26,6 +26,17 @@
   },
   "template": "Two passages from one document follow.\n\nPASSAGE A\n{passage_a}\n\nPASSAGE B\n{passage_b}\n\nCan both passages be true of the same thing at the same time? Passages about different things, different times or different people do not contradict each other. Judge only from the two passages.\n\nAnswer with one JSON object and nothing else, in the form {\"outcome\": \"...\", \"reason\": \"...\"}. The reason is one short sentence. The outcome is one of:\n{outcome_lines}",
   "limit": 40,
+  "coverage": {
+    "neighbours": 1,
+    "adjacent": true,
+    "pairs_per_passage": 2,
+    "limit_cap": 60,
+    "note": "D-1277 fix (3), read by passage_pairs.coverage_of and limit_for: every passage's `neighbours` best neighbours by the ranking's own score and, with `adjacent`, its next passage in document order are taken before the global ranking fills the rest; a document of n passages gets max(limit, ceil(pairs_per_passage * n)) pairs, never above limit_cap. Best neighbours come first, so no passage is left in no pair while n stays within the cap (60 passages); adjacent pairs are kept while 2n does (30 passages), and past that the later ones give way. A pair still needs a score above 0 and two passages that are not the same words. Absent, the pairs are the global top `limit` as before. `limit` stays the measured 40 (check 324); each pair is two calls, so the cap of 60 (lead decision under D-1273's budget) bounds the cost at 120 calls a document, 1.5 times the old 80."
+  },
+  "sentence_end": {
+    "no_space_min_letters": 3,
+    "note": "D-1277 fix (2), read by passage_pairs.no_space_min_letters into sentence_split.no_space_ends: a narrow stop with no white space after it ends a sentence when an uppercase letter follows at once and the text joined to the stop before it is one lowercase word of at least this many letters ('word.Next'); initials, decimals, shorter words, capitalised tokens and dotted ids stay whole. Structure only, never a signal. Absent, only sentence_split.ends cuts, as before."
+  },
   "max_new_tokens": 96,
   "stop_after_failed_calls": 5,
   "max_passages": 400,

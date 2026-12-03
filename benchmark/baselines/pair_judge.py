@@ -73,8 +73,10 @@ def proposed(workload, items_path, limit, embed):
     if not vectors and not _words_allowed:
         raise ValueError("the embedding model gave no vectors for " + doc_id + ": no fallback to words here")
     pairs = passage_pairs.propose(passages, limit, vectors)
+    # D-1277 review B1: the split the pair numbers stand on, which a re-reader checks
+    # (passage_pairs.record_passages)
     document = {"benchmark": item["benchmark"], "target": target, "text": text, "sha256": doc_judge._sha(text),
-                "conventions": [], "top_score": pairs[0]["score"] if pairs else 0.0}
+                "conventions": [], "top_score": pairs[0]["score"] if pairs else 0.0, "split": passage_pairs.split_stamp()}
     return doc_id, document, item, passages, pairs
 
 
@@ -244,7 +246,7 @@ def read(prompts_path, run_dir, keys, bar_path, b1_path, source, out):
             continue
         item = table["items"][0]
         gold[doc_id] = bool(sc.item_is_flag(key, item["item_id"]))
-        passages = passage_pairs.passages(value["documents"][doc_id]["text"])
+        passages = passage_pairs.record_passages(value["documents"][doc_id], doc_id)
         marks[doc_id] = sc.marked_passages(key, item["item_id"], [p["text"] for p in passages], source)
     if set(gold) != set(value["documents"]):
         raise ValueError("the keys do not cover the prompts' documents")

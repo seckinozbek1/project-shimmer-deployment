@@ -533,7 +533,7 @@ def placed(view_rows, scored, by_key, sources, texts, value_documents):
     for r in view_rows:
         if gold[r["document_id"]]:
             marks = _marks(sc, by_key[r["document_id"]], r["item_id"],
-                           [p["text"] for p in passage_pairs.passages(texts[r["document_id"]]["text"])], sources)
+                           [p["text"] for p in passage_pairs.record_passages(texts[r["document_id"]], r["document_id"])], sources)
             places[r["document_id"]] = pair_judge.place(flags[r["document_id"]], marks)
             on_mark += sum(1 for pair in flags[r["document_id"]] if set(pair) & set(marks["marked"]))
     row = dict(pair_judge.counts(flags, gold, places), pairs_on_mark=on_mark)

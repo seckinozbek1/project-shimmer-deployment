@@ -166,9 +166,10 @@ def decide(score_fn, question, threshold):
     return settle({"schema": SCHEMA, "answers": rows, "declared_mass": mass, "undeclared_top": undeclared_top(logits, tokens)}, threshold)
 
 
-def threshold(family, path=THRESHOLDS_PATH):
-    """The measured threshold of `family`, or None when none has been measured."""
-    section = json.loads(Path(path).read_text(encoding="utf-8")).get(THRESHOLDS_SECTION) or {}
+def threshold(family, path=None):
+    """The measured threshold of `family`, or None when none has been measured. The file is
+    THRESHOLDS_PATH as it stands at call time (D-1277: a check gives its fixture file there)."""
+    section = json.loads(Path(path or THRESHOLDS_PATH).read_text(encoding="utf-8")).get(THRESHOLDS_SECTION) or {}
     value = section.get(family)
     if value is not None and not (type(value) in (int, float) and 0 <= value <= 1):
         raise ChoiceRefused("the threshold of %s is not a probability" % family)

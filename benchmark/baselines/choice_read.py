@@ -605,7 +605,7 @@ def reach(benchmark, documents, by_key, source, passes_rows, texts):
             gold += 1
             if benchmark == "contradoc":
                 marks = sc.marked_passages(by_key[document], item["item_id"],
-                                           [p["text"] for p in passage_pairs.passages(texts[document]["text"])], source)
+                                           [p["text"] for p in passage_pairs.record_passages(texts[document], document)], source)
                 held = {tuple(r["pair"]) for r in passes_rows if r["document_id"] == document}
                 reachable += any((a in marks["marked"] and b in marks["partner"]) or (a in marks["partner"] and b in marks["marked"])
                                  for a, b in held)
@@ -829,7 +829,8 @@ def placed(view_rows, scored, by_key, source, texts, value_documents):
     for r in view_rows:
         if gold[r["document_id"]]:
             marks = sc.marked_passages(by_key[r["document_id"]], r["item_id"],
-                                       [p["text"] for p in passage_pairs.passages(texts[r["document_id"]]["text"])], source)
+                                       [p["text"] for p in passage_pairs.record_passages(texts[r["document_id"]], r["document_id"])],
+                                       source)
             places[r["document_id"]] = pair_judge.place(flags[r["document_id"]], marks)
             on_mark += sum(1 for pair in flags[r["document_id"]] if set(pair) & set(marks["marked"]))
     row = dict(pair_judge.counts(flags, gold, places), pairs_on_mark=on_mark)

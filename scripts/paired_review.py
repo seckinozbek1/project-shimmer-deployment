@@ -3340,8 +3340,7 @@ def judged_item_refusal(item, rule, fields_present, unit_text, *, prior_declared
     relation = str((item or {}).get("relation") or "") if isinstance(item, dict) else ""
     if relation in finding_record.ABSENCE_RELATIONS and not _carries_value(item.get("quote")):
         return NO_QUOTE_ABSENCE_RELATION
-    if (relation in finding_record.figure_relations()
-            and not _is_figure(item.get("value_a")) and not _is_figure(item.get("value_b"))):
+    if figure_relation_refusal(item):
         return NO_FIGURES_FIGURE_RELATION
     if relation in finding_record.PRIOR_RELATIONS and not prior_declared:
         return PRIOR_RELATION_NO_EARLIER_VERSION
@@ -3379,6 +3378,45 @@ def judged_item_refusal(item, rule, fields_present, unit_text, *, prior_declared
                 not _two_passages(_squash(quotes[0]), _squash(quotes[1]), _squash(unit_text))):
             return CONTRADICTION_SAME_PASSAGE
     return None
+
+
+def figure_relation_refusal(item):
+    """The figure branch of judged_item_refusal (R1, D-S22 item 1 (d)) on its own: the reason for an
+    item whose relation is a FIGURE relation (finding_record.figure_relations()) and whose value_a
+    and value_b are neither of them a figure (_is_figure), else None. judged_item_refusal and
+    screen_unprompted_figure_relations both read it, so the two hold one test."""
+    relation = str(item.get("relation") or "") if isinstance(item, dict) else ""
+    if (relation in finding_record.figure_relations()
+            and not _is_figure(item.get("value_a")) and not _is_figure(item.get("value_b"))):
+        return NO_FIGURES_FIGURE_RELATION
+    return None
+
+
+# D-1277 fix (6): the agents whose own figure relations, written in a free reply no Python plan
+# asked for (run_task), are held to the figure branch before they keep record_verdict. VERIFIER's
+# task is the draft's fidelity; a figure relation it adds of its own was typed with nothing checked.
+UNPROMPTED_FIGURE_AGENTS = ("VERIFIER",)
+FIGURE_CHECK_REFUSED_FIELD = "figure_check_refused"
+
+
+def screen_unprompted_figure_relations(agent, parsed):
+    """(parsed, refused): `parsed` (a reply's envelope) with every item of an agent in
+    UNPROMPTED_FIGURE_AGENTS that carries record_verdict and that figure_relation_refusal refuses
+    left without record_verdict and marked with the reason in FIGURE_CHECK_REFUSED_FIELD, so it is
+    no typed record and decides nothing, while it stays in the reply, a model's, shown as before
+    (HONEST-OUTPUT-A); `refused` counts them. Any other agent, item or envelope is returned as it
+    came. It only ever takes a verdict away: the verifiability gate and every screen after it run
+    unchanged."""
+    if agent not in UNPROMPTED_FIGURE_AGENTS or not isinstance(parsed, dict) or not isinstance(parsed.get("items"), list):
+        return parsed, 0
+    items, refused = [], 0
+    for item in parsed["items"]:
+        why = figure_relation_refusal(item) if isinstance(item, dict) and "record_verdict" in item else None
+        if why:
+            item = dict({k: v for k, v in item.items() if k != "record_verdict"}, **{FIGURE_CHECK_REFUSED_FIELD: why})
+            refused += 1
+        items.append(item)
+    return (dict(parsed, items=items) if refused else parsed), refused
 
 
 def reask_eligible(reason, unit_text, reply):

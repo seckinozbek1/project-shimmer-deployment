@@ -2062,10 +2062,17 @@ widely between the fields it has run on.
   keeps what the set held, confidence is the top probability, and below the threshold, on a tie or
   with no threshold the decision is `cannot be settled`. A threshold lives in
   `config/semantic_thresholds.json` under `choice_decision`, measured with the error rate it
-  produces, and a family with none decides nothing. Only `cell_claim` has one: the alpha ships
+  produces, and a family with none decides nothing. `cell_claim` has one: the alpha ships
   the threshold 0.40 (D-870) and the not-enough-info floor `cell_claim_not_enough_info_floor` 0.70
   (D-896, D-897, applied by `cell_selection.floored`), both chosen post hoc on development records;
-  the ex ante threshold and the fresh-set measurement are in the beta (C02, D-901). `AgentWrapper.call_choice` is
+  the ex ante threshold and the fresh-set measurement are in the beta (C02, D-901). `passage_pair`
+  has one from D-1277: 0.95, chosen by D-887's rule on the development records alone (D-918:
+  DEV_contradoc_decision D1/D2, 15 documents, 600 pairs; ordered into config by D-910), with its
+  note (`_passage_pair_note`) saying it was measured on the passages as split before D-1277's
+  fixes (2) and (3); a pair both orders settle as contradicts at or above it is a record JUDGE
+  posts, typed once screened, FLAG for its rule (check 840). `choice_decision.threshold` reads
+  `THRESHOLDS_PATH` at call time, so a check gives its fixture file there (checks 325 and 546 read
+  the shipped file with that entry taken out). `AgentWrapper.call_choice` is
   the route (local backends only; the caller masks, as `passage_pairs.outbound` does): one reply
   record with `decision` and no reply. The replay's form is `choice` (`benchmark/baselines/
   choice_judge.py`, no bound controller file changed; a pass applies no threshold). The passage
@@ -2093,7 +2100,21 @@ widely between the fields it has run on.
   not found: a condition on activating the layer. Detection runs on each pair call on a sensitive
   network run, its cost unmeasured. Failed calls, partial stops and preparation failures each
   reach the reader in their own words; pair calls count in `calls_made` and `judging_calls`. The
-  measurement is `benchmark/baselines/pair_judge.py`, on the replay pass. Check 324.
+  measurement is `benchmark/baselines/pair_judge.py`, on the replay pass. Check 324. D-1277 fix
+  (3): `config/passage_pairs.json` `coverage` (neighbours 1, adjacent true, pairs_per_passage 2,
+  limit_cap 60, the lead's budget decision under D-1273: 120 calls a document at most;
+  `passage_pairs.coverage_of`, `limit_for`, `propose_covered`): each passage's best
+  neighbour by the ranking's own score and its next passage in document order are taken first,
+  then the global ranking fills; a document of n passages gets max(40, ceil(2 n)) pairs, never
+  above 60; best neighbours come first, so no passage is left in no pair up to 60 passages, and
+  adjacent pairs give way past 30 (a pair still needs a score
+  above 0 and two passages that are not the same words). The counts (`passages`, `limit`, `pairs`,
+  `neighbour_pairs`, `adjacent_pairs`, `ranked_pairs`, `passages_in_no_pair`) stand in
+  `prepared["coverage"]` and the row's `coverage`, present only with a declared coverage; absent,
+  the pairs are the global top `limit` exactly as before; coverage together with the ontology
+  switch's relations mode is refused at `prepare` (`COVERAGE_WITH_RELATIONS`, check 844), and
+  without coverage relations mode mixes inside the declared limit. `propose` without coverage, used by the replay and the baselines, is
+  unchanged. Check 842.
 <a id="ontology-relations-a"></a>
 - ONTOLOGY-RELATIONS-A (INFRA-058 draft, D-765, D-1095, D-1096: ratified by the operator for
   integration on 29 November 2026 15:22, the amendment not yet appended; text in
@@ -2661,7 +2682,28 @@ widely between the fields it has run on.
   lowercase letters only: Georgian), listed with unit, offsets, length and reason, never text, in
   `prepared["not_split"]` and the passage pairs row's `not_split` (a key present only when
   there is a row, so every other row is unchanged). Checks 495 to 499
-  (`scripts/reader_gaps_checks.py`).
+  (`scripts/reader_gaps_checks.py`). D-1277 fix (2): `sentence_split.no_space_ends`, added to the
+  cuts by `passage_pairs.passages_read` with `config/passage_pairs.json`
+  `sentence_end.no_space_min_letters` (3): a narrow stop with NO white space after it ends a
+  sentence when an uppercase letter (Lu or Lt, any script with case) follows at once and the text
+  joined to the stop is one lowercase (Ll) word of at least that many letters ("word.Next");
+  the word after the stop must be one capitalised word of letters (`_word_after`), so initials
+  ("J.R.Name"), decimals, shorter words ("e.g.The"), capitalised or mixed tokens, a dotted id
+  ("name.Part.part"), a call ("obj.Method(arg)") and capitals ("report.PDF") stay whole, while
+  "self.Name", "example.Com" and "etc.The" are still cut; `ends` itself is unchanged, so every
+  ASCII line still ends where the old pattern ended it there; absent, only `ends` cuts; anything
+  but a whole number of at least 1 is refused; `passages`, `passages_read` and
+  `document_passages` take the config (the shipped file when none). Structure only, never a
+  signal. Check 841. This change reaches every caller of `passages`, `passages_read` and
+  `document_passages` (the pair step, version_changes, case_questions, tools/diff_check.py,
+  tools/build_judge_training.py and the baselines). The split is stamped where passages are saved
+  (`passage_pairs.split_stamp`: the pair step's `prepared["split"]` and row `split`, with
+  `no_space_cuts`; each prompts-file document by `pair_judge.proposed`), and every reader that
+  splits a saved document again to match its pair numbers (`pair_judge.read`, `choice_read.reach`
+  and `placed`, `fresh_test.placed`, `judge_calibration.calibrate`) goes through
+  `passage_pairs.record_passages`, which refuses a record of another split (no stamp is the old
+  split, `OLD_SPLIT`) whose text that split cuts otherwise, and an unknown rule; a record both
+  splits cut alike is read. Check 844.
 
 ## Document role resolution and task modes
 
@@ -3295,7 +3337,18 @@ widely between the fields it has run on.
   and its advisory pairing as unavailable (`auditor_pairs.record_unavailable`); a
   partition-merged delivery with partitions missing reaches both auditors as a PARTIAL draft
   (`_accepted_draft`, `processor_draft_partial`, `processor_missing_partitions`, the note).
-  FACT_CHECKER keeps its call. Checks 265 and 268 hold this.
+  FACT_CHECKER keeps its call. Checks 265 and 268 hold this. D-1277 fix (6): in
+  `AgentWrapper.run_task`, after the contract holds and before the post,
+  `paired_review.screen_unprompted_figure_relations` holds the own figure relations of the agents in
+  `paired_review.UNPROMPTED_FIGURE_AGENTS` (VERIFIER) to judged_item_refusal's figure branch
+  (`paired_review.figure_relation_refusal`, the one test both read): an item that carries
+  `record_verdict`, a figure relation and neither `value_a` nor `value_b` a figure loses
+  `record_verdict` and carries `figure_check_refused` with the reason, so it is no typed record
+  and decides nothing, and it stays in the reply, a model's, shown as before (HONEST-OUTPUT-A);
+  the count is `figure_check_refused` on the result and the bus post (absent at 0). An item with
+  figures, VERIFIER's other items, the pair-decision path's items and every other agent are
+  unchanged; the screen only ever takes a verdict away. A figure relation whose figures the unit
+  does not state is not refused by this branch (stated limitation). Check 843.
 <a id="pairing-a"></a>
 - PAIRING-A: `auditor_pairs.build` refuses at the DELIVERY level only for a single PROCESSOR
   call (`delivery_scope` is `single`): its best-effort object is not a draft. A

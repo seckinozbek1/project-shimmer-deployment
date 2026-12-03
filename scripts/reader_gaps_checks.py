@@ -516,7 +516,7 @@ def check_499():
          lambda: patch.object(sentence_split, "refusal", lambda piece: None)),
         ("refusal reaches the row", _observe_refused, _check_refused,
          lambda: patch.object(passage_pairs, "document_passages",
-                              lambda units, not_split=None: [dict(p, index=i, unit_id=u["unit_id"]) for i, (u, p) in enumerate(
+                              lambda units, not_split=None, **kwargs: [dict(p, index=i, unit_id=u["unit_id"]) for i, (u, p) in enumerate(
                                   (u, p) for u in units for p in passage_pairs.passages_read(u.get("text"))[0])])),
     ]
     return _run(proofs, "text Python cannot split refused on the passage pairs row (READING-A)")

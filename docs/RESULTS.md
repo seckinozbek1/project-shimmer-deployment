@@ -59,9 +59,18 @@ model M1 0.0001, M4 0.0001, M10 0.519; QS M1 0.0001, M4 0.0001, M10 0.295; QSR M
 
 **Conflict caveat (D-1248).** The scorer runs a Python not_stated step on the QS and QSR
 answers before composition; the bare model and the cloud are scored raw. The M1 gap
-between the arms is therefore not yet a reading of advice quality. A symmetric side
-measure (the same not_stated step on all four arms), written down before these results
-were read, is still to be read. The pre-registered primary score is unchanged.
+between the arms is therefore not a reading of advice quality on its own. A symmetric
+side measure (the same not_stated step on all four arms), written down before these
+results were read, was read afterwards (side measure, information only, no verdict):
+bare model 0.670 (0.611 to 0.734), QS 0.688 (0.637 to 0.744), QSR 0.704 (0.651 to
+0.751), cloud 0.927 (0.903 to 0.951); QS minus the bare model +0.017 (-0.021 to 0.055).
+So most of the primary M1 gap comes from the scoring step, not from the advice. The
+pre-registered primary score and its reading are unchanged and are reported first.
+
+**Other side measures (D-1248, information only).** Bare model / QS / QSR / cloud: red
+line violations 8 / 4 / 2 / 0 of 36 items; the party's own quote used 0.136 / 0.073 /
+0.249 / 0.760; advice inconsistent with itself 19 of 171 / 12 of 201 / 4 of 181 / 0 of
+194; no advice given 0.008 / 0.004 / 0.000 / 0.043.
 
 **Bar reading.** QS: indicator only on M1, M4 and M10 (one of the two pre-registered
 conditions holds on each). QSR: indicator only, as the second arm. Budgeted reading:

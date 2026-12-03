@@ -14,7 +14,9 @@ order's decision in the pairing map (`passage_pairs[].decisions`, one row an ord
 `why`, `answers`). An order reads as its settled answer's declared class (config/passage_pairs.json: contradicts FLAG,
 does not CLEAR, cannot tell UNDECIDED), UNDECIDED when it is not settled, FAILED when its call left no row. With
 `--threshold` each order is settled again from its saved probabilities by choice_decision.settle (D-887's post hoc
-reading); without it, as the run settled it.
+reading); without it, as the run settled it. From D-1277 the shipped config/semantic_thresholds.json declares
+passage_pair 0.95 (D-918), so a run at or after that commit settled its orders at 0.95 in the run itself, and
+`--threshold 0.95` on its saved records reads the same; the flag stays for runs before it, which settled nothing.
 
 A pair whose two orders are both FLAG is a detection; both CLEAR, clear; anything else (one UNDECIDED, the two
 disagreeing, an order missing) is a LEANING, low confidence, counted by its kind (its two classes, sorted). THE

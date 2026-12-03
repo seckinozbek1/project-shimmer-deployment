@@ -30,9 +30,15 @@ rule's words are read to decide it.
 read_reply) or `decision` (D-S41: the model's own probabilities over the declared answers, read by
 read_decision; no text, so the passages Python chose are the only quotes). A settled answer counts
 as a reply's outcome would; a decision that is not settled counts as cannot tell. Under `decision`
-nothing is asked until the family's threshold has been measured. The finding is the same model's
-record either way; the decision and its confidence travel in the pairing map row, from which
-`paired_review.model_item_notes` writes the note every deliverable shows.
+with no threshold for the family every pair is still asked and nothing is decided; the shipped
+config/semantic_thresholds.json declares passage_pair 0.95 (D-918, declared by D-1277). The finding
+is the same model's record either way; the decision and its confidence travel in the pairing map
+row, from which `paired_review.model_item_notes` writes the note every deliverable shows.
+
+D-1277 also adds, both declared in `config/passage_pairs.json`: a sentence end at a stop with no
+white space after it (`sentence_end`, sentence_split.no_space_ends) and per-passage coverage
+(`coverage`: each passage's best neighbours and adjacent passage before the global ranking fills,
+the limit growing with the passage count under a cap; `propose_covered`, `limit_for`).
 """
 import json
 import math
@@ -74,23 +80,84 @@ def _words(text):
     return pairing_map.words(text, join_hyphens=False)
 
 
-def passages(text):
-    """[{index, start, end, text}] in order: the sentences of every prose line of `text`."""
-    return passages_read(text)[0]
+def passages(text, config=None):
+    """[{index, start, end, text}] in order: the sentences of every prose line of `text`, split as
+    `config` declares (the shipped config/passage_pairs.json when None)."""
+    return passages_read(text, config)[0]
 
 
-def passages_read(text):
+# The split a passage's number depends on (D-1277 review B1). A record of passages made under one
+# split and read again under another would put its saved pair numbers on other sentences, so the
+# split is stamped where the pair step and the pair prompts files save their passages, and a reader
+# that splits a saved document again refuses one of another split (record_passages). A record with
+# no stamp was made under OLD_SPLIT, before D-1277.
+SPLIT_ENDS, SPLIT_NO_SPACE = "sentence_split.ends", "sentence_split.ends+no_space_ends.v2"
+OLD_SPLIT = {"rule": SPLIT_ENDS, "no_space_min_letters": None}
+SPLIT_REFUSED = ("%s: its passages were split as %s, and the split now is %s, which cuts this text into other "
+                 "passages, so its saved pair numbers would name other sentences; read it with the split it was made "
+                 "under (the commit that made it), never with this one")
+
+
+def split_stamp(config=None):
+    """The split `config` declares (the shipped file when None), as a record carries it."""
+    letters = no_space_min_letters(config)
+    return {"rule": SPLIT_ENDS if letters is None else SPLIT_NO_SPACE, "no_space_min_letters": letters}
+
+
+def record_passages(document, name="a saved document"):
+    """The passages of a saved document record (a prompts file's `documents` entry: `text` and,
+    from D-1277, `split`) under the current split. A record of another split (no stamp is
+    OLD_SPLIT) is refused with SPLIT_REFUSED when that split cuts its text otherwise; where both
+    splits give the same passages its numbers still name the same sentences and it is read. A
+    split rule this code does not know is refused outright."""
+    text = document["text"]
+    stamp = document.get("split") or OLD_SPLIT
+    current = split_stamp()
+    found = passages(text)
+    if stamp == current:
+        return found
+    if stamp.get("rule") not in (SPLIT_ENDS, SPLIT_NO_SPACE):
+        raise ValueError(SPLIT_REFUSED % (name, json.dumps(stamp, sort_keys=True), json.dumps(current, sort_keys=True)))
+    theirs = _passages_read(text, stamp.get("no_space_min_letters") if stamp["rule"] == SPLIT_NO_SPACE else None)[0]
+    if theirs != found:
+        raise ValueError(SPLIT_REFUSED % (name, json.dumps(stamp, sort_keys=True), json.dumps(current, sort_keys=True)))
+    return found
+
+
+def no_space_min_letters(config=None):
+    """The declared length of the lowercase word a stop with no white space after it must close
+    to end a sentence (D-1277 fix (2), config/passage_pairs.json sentence_end); None when none is
+    declared, so only sentence_split.ends cuts. Anything but a whole number of at least 1 is
+    refused, never read as the default."""
+    config = load_config() if config is None else config
+    value = (config.get("sentence_end") or {}).get("no_space_min_letters")
+    if value is not None and not (type(value) is int and value >= 1):
+        raise ValueError("config/passage_pairs.json: sentence_end.no_space_min_letters is a whole number of at least 1")
+    return value
+
+
+def passages_read(text, config=None):
     """(passages, not_split): `passages` as `passages` gives them; `not_split` the stretches of
     more than sentence_split.LONGEST characters in which Python found no sentence end,
     [{start, end, characters, reason}], offsets and counts only (READING-A: refused on the
-    record, never handed on as one sentence)."""
+    record, never handed on as one sentence). A sentence ends where sentence_split.ends finds an
+    end and, with a no_space_min_letters declared in `config` (the shipped file when None), where
+    sentence_split.no_space_ends finds one."""
+    return _passages_read(text, no_space_min_letters(config))[:2]
+
+
+def _passages_read(text, letters):
+    """(passages, not_split, no_space_cuts) under `letters` (None: sentence_split.ends alone);
+    `no_space_cuts` counts the passages that end at a cut only no_space_ends found (D-1277 review B2)."""
     out, refused = [], []
-    position = 0
+    position, made = 0, 0
     for line in str(text or "").splitlines(keepends=True):
         begin, position = position, position + len(line)
         if not line.strip() or _NOT_PROSE.match(line):
             continue
-        cuts = [0] + sentence_split.ends(line) + [len(line)]
+        plain = set(sentence_split.ends(line))
+        extra = set(sentence_split.no_space_ends(line, letters)) - plain
+        cuts = [0] + sorted(plain | extra) + [len(line)]
         held, first = None, len(out)
         for a, b in zip(cuts, cuts[1:]):
             start = a if held is None else held
@@ -108,12 +175,13 @@ def passages_read(text):
             elif sentence_split.size(piece) >= MIN_WORDS:
                 out.append({"index": len(out), "start": begin + start + lead,
                             "end": begin + start + lead + len(piece), "text": piece})
+                made += b in extra
             elif piece and len(out) > first:
                 # a short stretch closing a line belongs to the sentence before it
                 last = out[-1]
                 last["end"] = begin + start + lead + len(piece)
                 last["text"] = str(text)[last["start"]:last["end"]]
-    return out, refused
+    return out, refused, made
 
 
 def _tokens(text):
@@ -177,11 +245,12 @@ def _numpy():
 _TIE_MARGIN = 1e-9
 
 
-def _vector_candidates(vectors, same, limit):
+def _vector_candidates(vectors, same, limit, neighbours=0):
     """The pairs that can reach the top `limit` by cosine: every pair of different passages, cut
     with numpy's matrix to those at or near the `limit`-th score when numpy is there. The cut
     only saves time: `propose` ranks what is left with the exact sum, so the ranking is the same
-    with numpy and without it."""
+    with numpy and without it. With `neighbours` (D-1277 fix (3)) each passage's pairs at or near
+    its own `neighbours`-th score are kept as well, so its best neighbours are ranked exactly too."""
     numpy = _numpy()
     size = len(vectors)
     if numpy is None or size < 2:
@@ -191,38 +260,122 @@ def _vector_candidates(vectors, same, limit):
     labels = numpy.unique(same, return_inverse=True)[1]
     different = labels[first] != labels[second]
     first, second = first[different], second[different]
-    values = (matrix @ matrix.T)[first, second]
+    product = matrix @ matrix.T
+    values = product[first, second]
+    kept = set()
+    if neighbours:
+        for i in range(size):
+            others = [j for j in range(size) if labels[j] != labels[i]]
+            if not others:
+                continue
+            row = product[i, others]
+            at = max(0, len(others) - neighbours)
+            floor = numpy.partition(row, at)[at] - _TIE_MARGIN
+            kept.update((min(i, j), max(i, j)) for j, v in zip(others, row.tolist()) if v >= floor)
     if len(values) > limit:
         at = len(values) - limit
         chosen = values >= numpy.partition(values, at)[at] - _TIE_MARGIN
         first, second = first[chosen], second[chosen]
-    return list(zip(first.tolist(), second.tolist()))
+    return sorted(kept | set(zip(first.tolist(), second.tolist())))
 
 
-def propose(items, limit, vectors=None):
+def coverage_of(config):
+    """The declared per-passage coverage (D-1277 fix (3), config/passage_pairs.json `coverage`), or
+    None when none is declared, which is propose's global ranking alone. A block that is not
+    whole numbers of the declared kinds is refused, never read as a default."""
+    block = config.get("coverage")
+    if block is None:
+        return None
+    out = {k: block.get(k) for k in ("neighbours", "adjacent", "pairs_per_passage", "limit_cap")}
+    if not (type(out["neighbours"]) is int and out["neighbours"] >= 0 and type(out["adjacent"]) is bool
+            and type(out["pairs_per_passage"]) in (int, float) and out["pairs_per_passage"] > 0
+            and type(out["limit_cap"]) is int and out["limit_cap"] >= config["limit"]):
+        raise ValueError("config/passage_pairs.json: coverage needs neighbours (a whole number), adjacent (true or false), "
+                         "pairs_per_passage (above 0) and limit_cap (a whole number not below limit)")
+    return out
+
+
+def limit_for(config, passages):
+    """How many pairs a document of `passages` passages is given: the declared `limit`, or with a
+    declared coverage pairs_per_passage for each passage, never below `limit`, never above
+    limit_cap."""
+    cover = coverage_of(config)
+    if cover is None:
+        return config["limit"]
+    return min(cover["limit_cap"], max(config["limit"], math.ceil(cover["pairs_per_passage"] * passages)))
+
+
+def propose(items, limit, vectors=None, coverage=None):
     """The `limit` best pairs of `items`, best first: [{a, b, score, figures}]. Ranked by the
     cosine of `vectors` when given (the embedding model), else by shared rare words.
 
     `a` and `b` are indexes into `items`, a before b. A pair of identical passages is left out:
     a text repeating itself contradicts nothing. Ties keep document order, so a build is
     deterministic. The figure mark says both passages state a figure; it orders nothing here.
+    With `coverage` (coverage_of) the pairs are chosen as `propose_covered` chooses them.
     """
+    return propose_covered(items, limit, vectors, coverage)[0]
+
+
+def propose_covered(items, limit, vectors=None, coverage=None):
+    """(pairs, counts). With no `coverage` the pairs are the `limit` best by the score and counts
+    is None. With it (D-1277 fix (3)) every passage's declared number of best neighbours by the
+    same score, and with `adjacent` its next passage in document order, are taken first (each
+    passage's best neighbour, then the adjacent pairs, then the further neighbours, each in score
+    order, up to `limit`), and the global ranking fills the rest; a pair still needs a score above
+    0 and two passages that are not the same words. The pairs are returned best first. `counts`:
+    passages, limit, pairs, neighbour_pairs, adjacent_pairs (not already a neighbour pair),
+    ranked_pairs (filled by the ranking) and passages_in_no_pair."""
     tokens = [_tokens(p["text"]) for p in items]
     # Identity is read on every word: the tokeniser drops short words, so "shall not pay" and
     # "shall pay", or "5 days" and "9 days", reduce to the same tokens and are the likeliest pairs.
     same = [" ".join(_words(p["text"])) for p in items]
     weights = _weights(tokens)
-    rows = []
-    candidates = (_vector_candidates(vectors, same, limit) if vectors else
-                  [(i, j) for i in range(len(items)) for j in range(i + 1, len(items)) if same[i] != same[j]])
+    size = len(items)
+    neighbours = coverage["neighbours"] if coverage else 0
+    candidates = (_vector_candidates(vectors, same, limit, neighbours) if vectors else
+                  [(i, j) for i in range(size) for j in range(i + 1, size) if same[i] != same[j]])
+    if coverage and coverage["adjacent"]:
+        candidates = sorted(set(candidates) | {(i, i + 1) for i in range(size - 1) if same[i] != same[i + 1]})
+    scored = {}
     for i, j in candidates:
         score = _dot(vectors[i], vectors[j]) if vectors else similarity(tokens[i], tokens[j], weights)
         if score > 0:
-            rows.append((-score, i, j))
-    rows.sort()
-    return [{"a": i, "b": j, "score": round(-s, 6),
+            scored[(i, j)] = score
+
+    def rank(key):
+        return -scored[key], key[0], key[1]
+    ranked = sorted(scored, key=rank)
+    counts = None
+    if coverage is None:
+        chosen = ranked[:limit]
+    else:
+        by = [[] for _ in range(size)]
+        for key in ranked:
+            by[key[0]].append(key)
+            by[key[1]].append(key)
+        first = sorted({by[i][0] for i in range(size) if by[i] and neighbours}, key=rank)
+        more = sorted({k for i in range(size) for k in by[i][1:neighbours]}, key=rank)
+        near = set(first) | set(more)
+        adjacent = sorted({(i, i + 1) for i in range(size - 1) if (i, i + 1) in scored} - near,
+                          key=rank) if coverage["adjacent"] else []
+        chosen, taken = [], set()
+        for key in first + adjacent + more + ranked:
+            if len(chosen) >= limit:
+                break
+            if key not in taken:
+                chosen.append(key)
+                taken.add(key)
+        chosen.sort(key=rank)
+        covered = {i for key in chosen for i in key}
+        counts = {"passages": size, "limit": limit, "pairs": len(chosen),
+                  "neighbour_pairs": sum(1 for k in chosen if k in near),
+                  "adjacent_pairs": sum(1 for k in chosen if k in set(adjacent)),
+                  "ranked_pairs": sum(1 for k in chosen if k not in near and k not in set(adjacent)),
+                  "passages_in_no_pair": size - len(covered)}
+    return [{"a": i, "b": j, "score": round(scored[(i, j)], 6),
              "figures": _figures(items[i]["text"]) and _figures(items[j]["text"])}
-            for s, i, j in rows[:limit]]
+            for i, j in chosen], counts
 
 
 def load_config(path=CONFIG_PATH):
@@ -381,12 +534,17 @@ def outbound(wrapper, text, context=""):
     return stable, dynamic
 
 
-def document_passages(units, not_split=None):
-    """Every unit's passages, in unit order, each carrying its unit id. A list passed as
-    `not_split` receives every stretch Python could not split (passages_read), with its unit id."""
+def document_passages(units, not_split=None, config=None, counts=None):
+    """Every unit's passages, in unit order, each carrying its unit id, split as `config` declares
+    (the shipped file when None). A list passed as `not_split` receives every stretch Python could
+    not split (passages_read), with its unit id; a dict passed as `counts` has `no_space_cuts`
+    raised by the passages that end at a cut only no_space_ends found (D-1277 review B2)."""
     out = []
+    letters = no_space_min_letters(config)
     for unit in units:
-        items, refused = passages_read(unit.get("text"))
+        items, refused, made = _passages_read(unit.get("text"), letters)
+        if counts is not None:
+            counts["no_space_cuts"] = counts.get("no_space_cuts", 0) + made
         for item in items:
             out.append(dict(item, index=len(out), unit_id=unit.get("unit_id")))
         if not_split is not None:
@@ -447,11 +605,13 @@ def mix(ranked, proposed, limit, graph_pairs):
 
 def _relations(prepared, items, vectors, config, runtime):
     """Relations mode on a prepared document: the run-scoped graph's proposals mixed into the ranker's
-    pairs within the same limit; the embedding-only pairs carry the distance between their units."""
+    pairs within the same limit (limit_for's, the declared `limit` when no coverage is declared); the
+    embedding-only pairs carry the distance between their units."""
     import doc_graph
+    limit = limit_for(config, len(items))
     graph = doc_graph.build(prepared["units"], items)
-    proposed = doc_graph.propose(graph, items, config["limit"], vectors)
-    pairs, places = mix(prepared["pairs"], proposed, config["limit"], runtime["graph_pairs"])
+    proposed = doc_graph.propose(graph, items, limit, vectors)
+    pairs, places = mix(prepared["pairs"], proposed, limit, runtime["graph_pairs"])
     apart = doc_graph.distances(graph)
     for pair in pairs:
         if pair["graph_distance"] is None:
@@ -464,6 +624,8 @@ def _relations(prepared, items, vectors, config, runtime):
 
 
 ONTOLOGY_CONSUMER = "passage_pair_step"
+COVERAGE_WITH_RELATIONS = ("config/passage_pairs.json coverage and the ontology switch's relations mode are refused together "
+                           "(D-1277 review N3): the graph's places would undo the per-passage coverage; take one of them out")
 
 
 def prepare(units, config, embed_with=None):
@@ -475,15 +637,38 @@ def prepare(units, config, embed_with=None):
     and the prepared record is what it always was. In relations mode (INFRA-058 draft, measurement
     only) the run-scoped document graph (scripts/doc_graph.py) proposes up to the declared
     graph_pairs of the same `limit` places, every pair is marked `proposed_by`, and `ontology`
-    holds the counts; the question put to the model is the same for every pair."""
+    holds the counts; the question put to the model is the same for every pair.
+
+    D-1277 fix (3): with a declared `coverage` the pairs are propose_covered's under limit_for's
+    limit, and `coverage` holds its counts (absent with none declared, so that record is as it
+    was). A coverage block or sentence_end value this code cannot read is refused here, before
+    anything is read, never caught as a document's failure, and so is coverage together with
+    relations mode (COVERAGE_WITH_RELATIONS). The passages are split as `config` declares; under a
+    split other than OLD_SPLIT `split` holds its stamp (split_stamp) and `no_space_cuts`, and the
+    row carries both (D-1277 review B1, B2)."""
+    cover = coverage_of(config)
+    stamp = split_stamp(config)
+    if cover is not None:
+        import ontology_runtime
+        if ontology_runtime.consumer(ONTOLOGY_CONSUMER) is not None:
+            # D-1277 review N3: relations mode gives graph places inside the limit after coverage
+            # chose its pairs, so the coverage counts would no longer hold; the two are refused together
+            raise ValueError(COVERAGE_WITH_RELATIONS)
     prepared = {"units": units, "items": [], "pairs": [], "ranked_by": None, "raised": None,
                 "not_split": [], "context": "\n\n".join(str(u.get("text") or "") for u in units)}
+    if stamp != OLD_SPLIT:
+        # D-1277 review B1 and B2: the split these passages were made under, and how many passages
+        # end at a cut only the no-space rule found; absent under the old split, so its record is as it was
+        prepared["split"] = dict(stamp, no_space_cuts=0)
     try:
-        prepared["items"] = items = document_passages(units, prepared["not_split"])
+        prepared["items"] = items = document_passages(units, prepared["not_split"], config=config,
+                                                      counts=prepared.get("split"))
         if not too_many(items, config):
             vectors = (embed_with or embed)(items) if items else None
             prepared["ranked_by"] = "embedding" if vectors else "words"
-            prepared["pairs"] = propose(items, config["limit"], vectors)
+            prepared["pairs"], counts = propose_covered(items, limit_for(config, len(items)), vectors, cover)
+            if counts is not None:
+                prepared["coverage"] = counts
             import ontology_runtime
             runtime = ontology_runtime.consumer(ONTOLOGY_CONSUMER)
             if runtime is not None:
@@ -586,6 +771,12 @@ def review(prepared, rule, source_rule_id, ask, config, memo=None, fields_presen
         # READING-A (D-668): the stretches no sentence end was found in, by unit and offset; the
         # key stands only when there is one, so every other row is as it was
         calls["not_split"] = list(prepared["not_split"])
+    if prepared.get("coverage") is not None:
+        # D-1277 fix (3): the per-passage coverage's counts, present only with a declared coverage
+        calls["coverage"] = dict(prepared["coverage"])
+    if prepared.get("split") is not None:
+        # D-1277 review B1 and B2: the split stamp and the no-space cut count, beside coverage
+        calls["split"] = dict(prepared["split"])
     decided = deciding(config)
     if decided:
         calls.update(form=DECISION_FORM, unsettled=0, decisions=[], decision_notes={})

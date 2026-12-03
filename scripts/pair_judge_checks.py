@@ -257,7 +257,12 @@ def expected_runtime():
     return {"kept": [(QUAY_A, QUAY_B, "u01-a", "contradiction", True)],
             "calls": {"passages": 2, "pairs": 1, "made": 2, "reused": 0, "failed": 0, "unreadable": 0, "one_order_only": 0,
                       "failed_beside_flag": 0, "ranked_by": "words", "cross_unit_kept": 0, "refused": [],
-                      "stopped": None, "raised": None, "not_asked": None},
+                      "stopped": None, "raised": None, "not_asked": None,
+                      # D-1277 fix (3): the shipped coverage's counts stand on the row
+                      "coverage": {"passages": 2, "limit": 40, "pairs": 1, "neighbour_pairs": 1, "adjacent_pairs": 0,
+                                   "ranked_pairs": 0, "passages_in_no_pair": 0},
+                      # D-1277 review B1, B2: the split stamp and its no-space cut count
+                      "split": {"rule": passage_pairs.SPLIT_NO_SPACE, "no_space_min_letters": 3, "no_space_cuts": 0}},
             "one_order": 0, "shown_both": True}
 
 
