@@ -144,6 +144,16 @@
             "question": "config/passage_pairs.json decision",
             "evidence": ["passage_a", "passage_b"],
             "tools": ["check_quote"]
+          },
+          "doc_judge": {
+            "declared_by": "config/shimmer_system.json quote_checked in_run_step on, under the ratifying amendment (docs/QUOTE_CHECKED_SYSTEM_DELTA_DRAFT.md)",
+            "form": "reply",
+            "question": "benchmark/baselines/doc_judge_prompt.json user_template (DOCJUDGE-A)",
+            "evidence": ["document", "rule_text"],
+            "tools": [],
+            "model": "the agent's own registered model, no adapter: the bare open model B1 runs (the same local_auditor model and base checkpoint the B1 groups of doc_judge.py declare)",
+            "asked_when": "a (document, rule) with no finding passing the quote gate after review, once",
+            "outcome": "the bare model's answer, marked, model-written and not checked by Python; never promoted"
           }
         }
       }

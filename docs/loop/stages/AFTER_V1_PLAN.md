@@ -21,7 +21,7 @@ Two budgets (Seckin 08:40, 19 November 2026): (a) the 400 USD cap covers v1.0 an
 | v1.1 | The full-set final test (half size ContraDoc and SciTab, about 32.1 USD) and the negotiation final test (1.7 to 4.9 USD), moved from v1.0 by Seckin 08:38, 19 November 2026; run beside the re-measurement below | #259, #301 | estimate: 4 to 6 hours, V10 plan row 11 | recorded 16 November 17:34 plan: 32.1 and up to 4.9 USD, no split |
 | v1.1 | Re-measure the old system, the bare model and the cloud model on the same items, with the same output form | #292, #279 | estimate: 4 to 6 hours, same machine count as the final test (V10 plan row 11) | recorded: cloud reference share 15 USD (D-S35); the rest estimate from the final-test figure of 32.1 USD, which has no split |
 | v1.15 | The table tool for the model (optional) | #299 | estimate: 2 to 3 days | estimate, no figure recorded |
-| v1.15 | CLadder and Corr2Cause as further benchmarks | new issue | estimate: 1 to 2 days each | estimate: adapters and one read each, no figure recorded |
+| moved to v1.0-beta (operator, 30 Nov 2026 12:23, G-20261130-1223) | CLadder and Corr2Cause as further benchmarks | #306 | in beta: code ported to the 4b9082c2 freeze unpaid, then pre-registration | API arm, at most 20 USD in parts under 5 USD (operator, 12:28) |
 | v1.15 | Everything else still open: productize and launch (#285), recall and reader-sense measures (#284), the after-v1 tooling items (#242, #243, #244), install and documentation, a robust operational side | #285, #284, #242, #243, #244 | estimate, set per item by the lead's first plan for it | Lambda steps priced by step_cost.py before launch |
 
 The "pause" in the earlier ordering (issue #259, D-628) is cancelled.
@@ -284,3 +284,18 @@ Budget 250 USD, hard stop 249, the 60 USD sealed floor (D-S63 item 4, D-309); 10
 - **The 15 USD cap per attempt (D-S45 items 4 and 7):** no cap per part, the total only (D-S72 item 4, D-324).
 - **The GNN Lambda run of S6c (D-S13 item 11, D-150):** folded into step 4's ontology lane (D-S60 items 2 and 3).
 - **The old numbering (steps 4 to 8, 11 to 13 of D-260; the top order's 1 to 9 of D-298):** replaced by the numbers above; a decision before D-321 that cites "step N" means the old number.
+
+## v1.0 answer-quality changes (added 2026-12-01 13:51 +0300, operator 1 Dec 13:48, issue #344)
+In order: (1) layer removal trial; (2) the quote gate as code inside the system; (3) a code tool over tables (Chain-of-Table, Program of Thoughts, PAL); (4) majority voting over bare samples, also as a baseline arm; (5) mixing different models; (6) last, atomic-skill training on a few hundred examples kept apart from every test set (arXiv 2506.06972, contamination risk). Papers and reasons in the issue. SEM-TAB-FACTS is a v1.0 re-measurement candidate (dropped from the beta round, 1 Dec 12:08). Each item is pre-registered before it is measured.
+
+- Moved to the beta (operator, 1 Dec 14:34 and 14:36, issue #344): items (1) to (5) above, after 2 Dec 11:00, in order (a) layer removal, (b) quote gate as code, (c) table code tool, (d) majority voting, (e) model mixing; skill training stays in v1.0; SEM-TAB-FACTS re-measured in the beta after the new freeze, one read.
+
+## v1.0 note: ontology feeding order, to be looked at after beta (Seckin 17:03, 2 December 2026, G-20261202-1705; recorded, not measured, no work now)
+
+Seckin: "Bunu sonraki adımlar için uygun bir yerde, sonra unutma bakmayı, ama not al." Issue #349 carries the same note. Proposal (supervisor and Fable, 2 Dec 17:00, not measured): 44 of 60 ContraDoc fresh documents have one section, so a structural graph adds little; the graph should reach entities, events and terms. Feeding order: (1) rules and the constitution (rule nodes, exception and override links, versioned); (2) the document's defined terms (taken from the document, deleted when the job ends; catches contradictions inside one-section documents too); (3) earlier negotiation rounds (proposal, position, concession, outcome; that negotiation only; at round t only rounds before t, no leakage); (4) red lines (on the user's request, per negotiation); (5) cross-section references (exist; measure on a multi-section set); (6) past review corrections (last; usage content, never sent out). Measurement: each source on and off on the same items, McNemar; about 200 items for 10 points, under 50 direction only. Design rules: start with no prior knowledge, isolation per negotiation, usage content never leaves.
+
+## v1.0 full-set measurement and version labels (D-1243, Seckin 23:32, 2 December 2026; added 2026-12-02 23:37 +0300)
+
+- In 1.0 the finished Shimmer is measured again on every test the beta measured (SEM-TAB, SciTab, the development ContraDoc, negotiation attempt 3, beta ContraDoc 34 and the rest), once each, in one pass: the full-set measurement.
+- The beta does not measure again a test it has already measured; it measures only work never measured (the 2 December night reads and the dev36 run of the G-20261202-2333 fix).
+- Beta figures stay labelled by the Shimmer version they were taken with: plain Shimmer (frozen e9cccd28), quote-checked Shimmer (with its commit), or new Shimmer after the G-20261202-2333 fix (with its commit). A bare-model or cloud arm is a reference, not Shimmer. No figure is compared across versions.

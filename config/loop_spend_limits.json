@@ -1,20 +1,105 @@
 {
   "version": 1,
-  "decision": "D-945",
-  "source": "Seckin 16:25, 23 November 2026 (relayed SUPERVISOR_INBOX G-20261123-1625): 'ben 475 e cektim sen yazarsin' and 'kiralığı kapatan 600 sınırı kalsın': the total cap rises from 435 to 475 USD on the loop's total-spend basis, so the remaining-spend limit over the 197 USD baseline rises from 238 to 278 USD; the 600 USD reaper hard stop stays; a single Lambda step up to 5 USD still needs no question (D-708), above 5 USD goes to him",
-  "step_preapproved_usd": 5.0,
-  "remaining_limit_usd": 278.0,
+  "decision": "D-1164",
+  "source": "Seckin 12:37, 2 December 2026 (relayed SUPERVISOR_INBOX G-20261202-1238b): \"750 yap\". The hard limit rises to 750 USD on the loop's total-spend basis (730 under D-1160 minutes before), so the remaining-spend limit over the 197 USD baseline is 553 USD; the 50 USD single-step pre-approval (D-1127), the 1.5 x forecast cap and the money floor rule stay. Earlier: D-1160 (730), D-1127 (700), D-1094 (525)",
+  "step_preapproved_usd": 50.0,
+  "remaining_limit_usd": 553,
   "remaining_baseline_usd": 197.0,
   "remaining_baseline_utc": "2026-11-13T09:37:00+00:00",
-  "counted": "Lambda spend only, by the reaper's own reading of the ledgers the guard reads (instance_reaper.ledger_view), plus the running caps, the storage forecast, the overrun reserve and the forecast of the launch asked for; the API spend has its own ceiling in the spend store (D-S121) and is not counted here. The baseline is the spend D-599 is counted from (FOR_SECKIN 16 Nov 17:34: 197 USD on 13 November; the reaper's reading at 13 Nov 09:37 UTC, the time of D-599, is 197.94 USD, so 197 is the lower, safer figure). The guard admits a launch only while baseline + limit (475 USD since D-945; 435 under D-826, 400 under D-749, 337 before) is not passed.",
+  "max_running_machines": 4,
+  "max_running_machines_decision": "D-1232",
+  "max_running_machines_source": "Seckin 21:33, 2 December 2026 (relayed SUPERVISOR_INBOX G-20261202-2135): no more than a set number of rented machines at once; the supervisor restores his 25 November rule of at most 4 at the same time as the default. tools/loop_budget_guard.check refuses a new launch while 4 loop machines run (ledger and provider listing, each counted once); a warm reuse call opens no machine. The 750 USD hard limit stays as it is; this rule is added on top of it.",
+  "counted": "Lambda spend only, by the reaper's own reading of the ledgers the guard reads (instance_reaper.ledger_view), plus the running caps, the storage forecast, the overrun reserve and the forecast of the launch asked for; the API spend has its own ceiling in the spend store (D-S121) and is not counted here. The baseline is the spend D-599 is counted from (FOR_SECKIN 16 Nov 17:34: 197 USD on 13 November; the reaper's reading at 13 Nov 09:37 UTC, the time of D-599, is 197.94 USD, so 197 is the lower, safer figure). The guard admits a launch only while baseline + limit (750 USD since D-1164; 730 under D-1160; 700 under D-1127; 565 under D-1123; 525 under D-1094; 510 under D-1005, 500 under D-978, 475 under D-945, 435 under D-826, 400 under D-749, 337 before) is not passed.",
   "step_rule": "The step is the launch's IV.3 forecast (the measured basis x the live price x 1.3). A forecast at or below step_preapproved_usd is admitted with no question; above it the launch needs the operator's approval of at least the forecast, naming its decision (loop_budget_guard.step_rule). The per-run cap may still reach 1.5 x the forecast, as IV.3 has it.",
   "history": [
-    {"decision": "D-599", "time": "2026-11-13T12:37:00+03:00", "remaining_limit_usd": 100.0, "baseline_usd": 197.0},
-    {"decision": "D-629", "time": "2026-11-14T18:11:00+03:00", "step_preapproved_usd": 3.0},
-    {"decision": "D-703", "time": "2026-11-16T17:39:00+03:00", "remaining_limit_usd": 120.0, "step_preapproved_usd": 3.0},
-    {"decision": "D-708", "time": "2026-11-16T20:14:00+03:00", "remaining_limit_usd": 140.0, "step_preapproved_usd": 5.0},
-    {"decision": "D-749", "time": "2026-11-18T19:25:00+03:00", "remaining_limit_usd": 203.0, "step_preapproved_usd": 5.0},
-    {"decision": "D-826", "time": "2026-11-20T08:50:00+03:00", "remaining_limit_usd": 238.0, "step_preapproved_usd": 5.0},
-    {"decision": "D-945", "time": "2026-11-23T16:25:00+03:00", "remaining_limit_usd": 278.0, "step_preapproved_usd": 5.0}
-  ]
+    {
+      "decision": "D-599",
+      "time": "2026-11-13T12:37:00+03:00",
+      "remaining_limit_usd": 100.0,
+      "baseline_usd": 197.0
+    },
+    {
+      "decision": "D-629",
+      "time": "2026-11-14T18:11:00+03:00",
+      "step_preapproved_usd": 3.0
+    },
+    {
+      "decision": "D-703",
+      "time": "2026-11-16T17:39:00+03:00",
+      "remaining_limit_usd": 120.0,
+      "step_preapproved_usd": 3.0
+    },
+    {
+      "decision": "D-708",
+      "time": "2026-11-16T20:14:00+03:00",
+      "remaining_limit_usd": 140.0,
+      "step_preapproved_usd": 5.0
+    },
+    {
+      "decision": "D-749",
+      "time": "2026-11-18T19:25:00+03:00",
+      "remaining_limit_usd": 203.0,
+      "step_preapproved_usd": 5.0
+    },
+    {
+      "decision": "D-826",
+      "time": "2026-11-20T08:50:00+03:00",
+      "remaining_limit_usd": 238.0,
+      "step_preapproved_usd": 5.0
+    },
+    {
+      "decision": "D-945",
+      "time": "2026-11-23T16:25:00+03:00",
+      "remaining_limit_usd": 278.0,
+      "step_preapproved_usd": 5.0
+    },
+    {
+      "decision": "D-978",
+      "time": "2026-11-26T12:23:00+03:00",
+      "remaining_limit_usd": 303,
+      "step_preapproved_usd": 5
+    },
+    {
+      "decision": "D-1005",
+      "time": "2026-11-26T23:04:10+03:00",
+      "remaining_limit_usd": 313,
+      "step_preapproved_usd": 5
+    },
+    {
+      "decision": "D-1094",
+      "time": "2026-11-29T14:48:54+03:00",
+      "remaining_limit_usd": 328,
+      "step_preapproved_usd": 5
+    },
+    {
+      "decision": "D-1123",
+      "time": "2026-12-01T12:08:00+03:00",
+      "remaining_limit_usd": 368,
+      "step_preapproved_usd": 5
+    },
+    {
+      "decision": "D-1127",
+      "time": "2026-12-01 16:15 +0300",
+      "remaining_limit_usd": 503,
+      "total_cap_usd": 700,
+      "source": "Seckin 15:59, G-20261201-1600: hard limit 700 USD, every spend under it approved"
+    },
+    {
+      "decision": "D-1160",
+      "time": "2026-12-02 12:40 +0300",
+      "remaining_limit_usd": 533,
+      "total_cap_usd": 730,
+      "source": "Seckin 12:26, G-20261202-1238: hard limit 730 USD, every spend under it approved"
+    },
+    {
+      "decision": "D-1164",
+      "time": "2026-12-02 12:45 +0300",
+      "remaining_limit_usd": 553,
+      "total_cap_usd": 750,
+      "source": "Seckin 12:37, G-20261202-1238b: hard limit 750 USD, every spend under it approved"
+    }
+  ],
+  "step_rule_note_D1127": "1 Dec 2026, Seckin 15:59 and 16:03 (G-20261201-1600, -1604): every spend under the 700 USD hard limit is approved; the single-step pre-approval rises from 5 to 50 USD so no step waits for a question (the 1.5 x forecast cap and the total limit still hold).",
+  "step_rule_note_D1160": "2 Dec 2026, Seckin 12:26 (G-20261202-1238): the hard limit rises to 730 USD; every spend under it stays approved, the 50 USD single-step pre-approval of D-1127 is unchanged.",
+  "step_rule_note_D1164": "2 Dec 2026, Seckin 12:37 (G-20261202-1238b): the hard limit rises to 750 USD; every spend under it stays approved, the 50 USD single-step pre-approval of D-1127 is unchanged."
 }

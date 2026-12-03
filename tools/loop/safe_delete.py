@@ -44,6 +44,12 @@ def is_link(path):
     return os.path.islink(p) or os.path.isjunction(p)
 
 
+def link_count(path):
+    """Hard-link count of one regular file, never following a link. os.scandir's DirEntry.stat() gives
+    st_nlink 0 on Windows; only os.lstat on the full path fills it (issue #328)."""
+    return os.lstat(str(path)).st_nlink
+
+
 def scan(root):
     """Walk root without entering links. Returns (links, entries) where entries are (path, is_dir, nlink)."""
     root = Path(root)
@@ -53,7 +59,7 @@ def scan(root):
     if not root.exists():
         return [], []
     if root.is_file():
-        return [], [(root, False, os.stat(root, follow_symlinks=False).st_nlink)]
+        return [], [(root, False, link_count(root))]
     stack = [root]
     while stack:
         d = stack.pop()
@@ -66,7 +72,7 @@ def scan(root):
                 elif e.is_dir(follow_symlinks=False):
                     stack.append(p)
                 else:
-                    entries.append((p, False, e.stat(follow_symlinks=False).st_nlink))
+                    entries.append((p, False, link_count(p)))
     return links, entries
 
 
@@ -119,7 +125,9 @@ def delete(entries):
         if is_dir:
             os.rmdir(path)
         else:
-            os.chmod(path, stat.S_IWRITE)
+            mode = os.lstat(path).st_mode
+            if not mode & stat.S_IWUSR:
+                os.chmod(path, mode | stat.S_IWUSR)
             os.unlink(path)
 
 

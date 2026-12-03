@@ -25,6 +25,9 @@ image, so with benchmark/adapters/ absent every case is SKIPPED with the reason.
              a FinDVer test filing testmini also holds removed (a mixed-side input),
              ContraDoc's sides read from the frozen assignment alone (refused without
              it, as a holdout build is); listed demonstration documents are excluded
+  otherdomains  the PUBHEALTH, CLadder and Corr2Cause adapters (Annex D, D-S77, D-S78),
+             outside the preregistration, on invented items: builds, leaks, gold mapping,
+             draws, the fields arm, the paired test, intervals, the overlap check, the CLI
   cli        the command line in a fresh `-I` interpreter from a copied tree (no
              repository on the path): a FinDVer build with every budget option, its own
              --reports option wired through, a table that already has a separator row
@@ -173,6 +176,7 @@ import importlib
 import io
 import importlib.util
 import json
+import random
 import re
 import shutil
 import subprocess
@@ -4787,6 +4791,418 @@ class DetectionDevChecks(_Case):
 
 
 # ---------------------------------------------------------------------------
+# the other-domain set and the probe sets (Annex D, D-S77, D-S78), outside the preregistration
+
+
+OTHER = {"pubhealth": "synthetic_items.json", "cladder": "synthetic_items.json",
+         "corr2cause": "synthetic_items.csv"}
+
+
+def _other_build(name, out, source=None, **options):
+    options.setdefault("development", True)
+    options.setdefault("synthetic", True)
+    return _common()["cli"].build(_adapter(name), source or _fixture(name, OTHER[name]), out, **options)
+
+
+def _compare_module():
+    if "compare" not in _MODULES:
+        _common()
+        sys.path.insert(0, str(ADAPTERS))
+        try:
+            _MODULES["compare"] = importlib.import_module("common.compare")
+        finally:
+            sys.path.remove(str(ADAPTERS))
+    return _MODULES["compare"]
+
+
+def other_domain_leaks(name, source, build) -> list:
+    """Every value of a field the adapter declares NEVER_IN_A_BUNDLE (eight characters or more)
+    found in any file of the build, the item table and the parts record included."""
+    adapter = _adapter(name)
+    values = {str(r[f]) for r in adapter.read_source(source) for f in adapter.NEVER_IN_A_BUNDLE
+              if f in r and len(str(r[f])) >= 8}
+    found = []
+    for rel, data in _files(build).items():
+        text = data.decode("utf-8")
+        found += ["%s in %s" % (v[:20], rel) for v in values if v in text]
+    return found
+
+
+class OtherDomainChecks(_Case):
+    """The PUBHEALTH, CLadder and Corr2Cause adapters (D-S77, D-S78), on invented items only."""
+
+    def test_builds_are_byte_identical_and_leak_nothing(self):
+        for name in OTHER:
+            _other_build(name, self.root / name / "one")
+            _other_build(name, self.root / name / "two")
+            one, two = _files(self.root / name / "one"), _files(self.root / name / "two")
+            self.assertTrue(one, name)
+            self.assertEqual(one, two, name)
+            self.assertEqual(other_domain_leaks(name, _fixture(name, OTHER[name]), self.root / name / "one"), [], name)
+            for rel, data in one.items():
+                if rel.endswith("answer_key.json") or "/" not in rel:
+                    continue
+                self.assertNotIn(b"9000", data, name + " " + rel)    # no PUBHEALTH claim id in a bundle
+
+    def test_a_leak_is_caught(self):
+        """Neutralised: an adapter that writes a field it declares never in a bundle into the
+        document is caught; restored, nothing is found."""
+        adapter = _adapter("pubhealth")
+        real = adapter.documents
+
+        def leaky(records, options=None):
+            docs = real(records, options)
+            for d in docs:
+                d["parts"][0]["text"] += " " + str(records[0]["explanation"])
+            return docs
+        with mock.patch.object(adapter, "documents", leaky):
+            _other_build("pubhealth", self.root / "leaky")
+        self.assertTrue(other_domain_leaks("pubhealth", _fixture("pubhealth", OTHER["pubhealth"]), self.root / "leaky"))
+        _other_build("pubhealth", self.root / "clean")
+        self.assertFalse(other_domain_leaks("pubhealth", _fixture("pubhealth", OTHER["pubhealth"]), self.root / "clean"))
+
+    def test_pubhealth_documents_gold_parts_and_sides(self):
+        ph, ids = _adapter("pubhealth"), _common()["ids"]
+        records = ph.read_source(_fixture("pubhealth", OTHER["pubhealth"]))
+        docs = ph.documents(records)
+        self.assertEqual(sorted(len(d["items"]) for d in docs), [1, 1, 1, 2])   # two claims, one article
+        gold = {i["source_item_id"]: (i["gold"], i["extra"]["source_label"]) for d in docs for i in d["items"]}
+        self.assertEqual(gold, {"90001": ("refutes", "false"), "90002": ("supports", "true"),
+                                "90003": ("refutes", "mixture"), "90004": ("not enough info", "unproven"),
+                                "90005": ("supports", "true")})
+        for d in docs:
+            text = next(r["main_text"] for r in records if ids.text_identity(r["main_text"]) == d["split_key"])
+            self.assertEqual(d["side"], "development" if int(hashlib.sha256(
+                d["split_key"].encode("utf-8")).hexdigest(), 16) % 5 == 0 else "holdout")
+            self.assertEqual(" ".join(p["text"] for p in d["parts"]), " ".join(text.split()))
+            for p in d["parts"]:
+                self.assertTrue(p["words"] <= ph.PART_WORDS or len(_common()["bundle"].sentences(p["text"])) == 1)
+        self.assertGreater(max(len(d["parts"]) for d in docs), 1)
+        for bad in ("Mixed", 4, -1, True, None):
+            with self.assertRaisesRegex(ValueError, "label"):
+                ph.source_label({"claim_id": "x", "label": bad})
+        rules = [r["text"] for d in docs for r in d["rules"]]
+        self.assertTrue(all(t.endswith("emit UNCERTAIN.") for t in rules))
+
+    def test_draws_follow_the_written_rules(self):
+        cmp = _compare_module()
+        self.assertEqual(cmp.allocate(120, {"a": 100, "b": 100, "c": 100}, ("a", "b", "c")), {"a": 40, "b": 40, "c": 40})
+        self.assertEqual(cmp.allocate(120, {"a": 100, "b": 0, "c": 100}, ("a", "b", "c")), {"a": 60, "b": 0, "c": 60})
+        self.assertEqual(cmp.allocate(120, {"a": 10, "b": 100, "c": 100}, ("a", "b", "c")), {"a": 10, "b": 55, "c": 55})
+        self.assertEqual(cmp.allocate(121, {"a": 10, "b": 100, "c": 100}, ("a", "b", "c")), {"a": 10, "b": 56, "c": 55})
+        self.assertEqual(cmp.allocate(10, {"a": 1, "b": 2}, ("a", "b")), {"a": 1, "b": 2})
+        pool = {"s": ["10", "9", "2", "33"]}
+        self.assertEqual(cmp.draw_ids(pool, {"s": 2}, "7"),
+                         {"s": sorted(random.Random("7:s").sample(["10", "2", "33", "9"], 2))})
+        cl = _adapter("cladder")
+        plan = cl.draw_plan(cl.read_source(_fixture("cladder", OTHER["cladder"])))
+        self.assertEqual(plan["unlisted_query_types"], {"1:an_unlisted_type": 1})
+        self.assertEqual(len(plan["ids"]), 10)        # one item per listed type in the fixture
+        self.assertEqual(plan["population"]["counts"]["1:an_unlisted_type"], 1)
+        cc = _adapter("corr2cause")
+        plan = cc.draw_plan(cc.read_source(_fixture("corr2cause", OTHER["corr2cause"])))
+        self.assertEqual(plan["quota"], {"parent": 2, "child": 1, "non-parent ancestor": 1,
+                                         "non-child descendant": 1, "has_confounder": 1, "has_collider": 1})
+        self.assertEqual(plan["ids"], [str(i) for i in range(7)])
+        ph = _adapter("pubhealth")
+        records = ph.read_source(_fixture("pubhealth", OTHER["pubhealth"]))
+        both = sorted(ph.draw_plan(records, "development")["ids"] + ph.draw_plan(records, "holdout")["ids"])
+        self.assertEqual(both, sorted(r["claim_id"] for r in records))
+        with self.assertRaisesRegex(ValueError, "--side"):
+            ph.draw_plan(records, None)
+
+    def test_a_sample_builds_only_its_ids(self):
+        cl = _adapter("cladder")
+        sample = self.root / "sample.json"
+        sample.write_text(json.dumps({"ids": ["2", "7"]}), encoding="utf-8")
+        summary = _other_build("cladder", self.root / "s", sample=str(sample))
+        self.assertEqual(summary["items"], 2)
+        sample.write_text(json.dumps({"ids": ["2", "999"]}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "999"):
+            _other_build("cladder", self.root / "t", sample=str(sample))
+        sample.write_text(json.dumps({"ids": ["2", "2"]}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "twice"):
+            _other_build("cladder", self.root / "u", sample=str(sample))
+        bad = self.root / "bad.json"
+        bad.write_text(json.dumps([{"question_id": 1, "given_info": "x", "question": "y",
+                                    "meta": {"rung": 1, "query_type": "marginal"}}]), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "declared column"):
+            cl.read_source(bad)
+        bad.write_text(json.dumps([{"question_id": 1, "given_info": "x", "question": "y", "answer": "yes",
+                                    "rung": 1, "meta": {"rung": 1, "query_type": "marginal"}}]), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "both in meta"):
+            cl.read_source(bad)
+
+    def test_corr2cause_reads_the_markers_or_refuses(self):
+        cc = _adapter("corr2cause")
+        self.assertEqual(cc.split_input("Premise: a b.\nHypothesis: c."), ("a b.", "c."))
+        for text in ("a b. Hypothesis: c.", "Premise: a Hypothesis: b Hypothesis: c",
+                     "Hypothesis: c. Premise: a.", "lead Premise: a. Hypothesis: c."):
+            with self.assertRaises(ValueError, msg=text):
+                cc.split_input(text)
+        self.assertTrue(cc.item_correct("undecided", "invalid"))
+        self.assertTrue(cc.item_correct("ABSTAIN", "invalid"))
+        self.assertFalse(cc.item_correct("ABSTAIN", "valid"))
+        self.assertTrue(cc.item_correct("valid", "valid"))
+
+    def _b1_outputs(self, name, build, labels_by_source):
+        items = _json(build / "items.json")["items"]
+        root = self.root / (name + "_b1")
+        for item in items:
+            folder = root / item["document_id"] / "labels"
+            folder.mkdir(parents=True, exist_ok=True)
+            label = labels_by_source.get(item["source_item_id"])
+            record = {"item_id": item["item_id"], "label": label} if label else {"abstain": True}
+            (folder / (item["item_id"] + ".json")).write_text(json.dumps(record), encoding="utf-8")
+        return build / "items.json", root
+
+    def test_b1_labels_and_headlines_by_hand(self):
+        cli = _common()["cli"]
+        # CLadder: gold of ids 1..10 is y n y y n n y n y y; B1 answers 1..5 right, 6 wrong,
+        # 7 undecided, 8 a label that is no label, 9 and 10 missing; ABSTAIN counted wrong
+        build = self.root / "cl"
+        _other_build("cladder", build)
+        b1 = {"1": "yes", "2": "no", "3": "yes", "4": "yes", "5": "no", "6": "yes", "7": "undecided",
+              "8": "maybe", "11": "no"}
+        items, runs = self._b1_outputs("cladder", build, b1)
+        labels = cli.label(_adapter("cladder"), items, "B1", runs)
+        score = cli.score(_adapter("cladder"), labels, build)["primary"]["headline"]
+        self.assertAlmostEqual(score["headline_value"], 6 / 11)
+        self.assertEqual(score["by_rung"]["1"]["n"], 4)
+        self.assertAlmostEqual(score["by_rung"]["1"]["accuracy"], 1.0)
+        self.assertAlmostEqual(score["by_rung"]["2"]["accuracy"], 2 / 3)
+        self.assertAlmostEqual(score["by_rung"]["3"]["accuracy"], 0.0)
+        # Corr2Cause: rows 0..5 invalid, 6 valid; B1 says valid on 0 and 6, undecided on 1
+        build = self.root / "cc"
+        _other_build("corr2cause", build)
+        items, runs = self._b1_outputs("corr2cause", build, {"0": "valid", "6": "valid", "1": "undecided",
+                                                             "2": "invalid"})
+        labels = cli.label(_adapter("corr2cause"), items, "B1", runs)
+        h = cli.score(_adapter("corr2cause"), labels, build)["primary"]["headline"]
+        # tp 1, fp 1, fn 0: precision .5, recall 1, F1 2/3; accuracy 6/7 (undecided and missing read invalid)
+        self.assertAlmostEqual(h["valid"]["f1"], 2 / 3)
+        self.assertAlmostEqual(h["valid"]["precision"], 0.5)
+        self.assertAlmostEqual(h["valid"]["accuracy"], 6 / 7)
+        # PUBHEALTH: supports right on 90002 and 90005, refutes right on 90001, 90003 said
+        # supports (wrong), 90004 not enough info (right)
+        build = self.root / "ph"
+        _other_build("pubhealth", build)
+        items, runs = self._b1_outputs("pubhealth", build, {"90001": "refutes", "90002": "supports",
+                                                            "90003": "supports", "90004": "not enough info",
+                                                            "90005": "supports"})
+        labels = cli.label(_adapter("pubhealth"), items, "B1", runs)
+        h = cli.score(_adapter("pubhealth"), labels, build)["primary"]["headline"]
+        # supports: tp 2 fp 1 fn 0 -> .8; refutes: tp 1 fp 0 fn 1 -> 2/3; nei: 1 0 0 -> 1
+        self.assertAlmostEqual(h["headline_value"], (0.8 + 2 / 3 + 1.0) / 3)
+        self.assertEqual(h["by_source_label"]["mixture"]["supports"], 1)
+        self.assertAlmostEqual(h["accuracy_true_and_false_only"]["accuracy"], 1.0)
+
+    def test_fields_arm_compare_and_report(self):
+        cmp, cli = _compare_module(), _common()["cli"]
+        build = self.root / "cl"
+        _other_build("cladder", build)
+        items = _json(build / "items.json")["items"]
+        by_source = {i["source_item_id"]: i["item_id"] for i in items}
+        rows = [{"item_id": by_source[s], "answer": a, "refused": None, "parsed": True}
+                for s, a in (("1", "yes"), ("2", "no"), ("3", "yes"), ("4", "yes"), ("5", "no"),
+                             ("6", "no"), ("7", "yes"), ("8", "no"))]
+        rows += [{"item_id": by_source["9"], "answer": None, "refused": "not_identified", "parsed": True},
+                 {"item_id": by_source["10"], "answer": None, "refused": None, "parsed": False}]
+        answers = self.root / "answers.json"
+        answers.write_text(json.dumps({"schema": "causal-fields-v1", "items": rows}), encoding="utf-8")
+        fields = cmp.label_fields(_adapter("cladder"), build / "items.json", answers)
+        counts = fields["primary"]["counts"]
+        self.assertEqual((counts["fields_computed"], counts["fields_refused"], counts["fields_unparsed"],
+                          counts["fields_missing"]), (8, 1, 1, 1))
+        self.assertEqual(fields["primary"]["refusals_by_reason"], {"not_identified": 1})
+        self.assertAlmostEqual(cli.score(_adapter("cladder"), fields, build)["primary"]["headline"]["headline_value"], 8 / 11)
+        b1_items, runs = self._b1_outputs("cladder", build, {"1": "yes", "2": "no", "3": "no", "4": "no",
+                                                            "5": "yes", "6": "yes", "7": "no", "8": "no"})
+        b1 = cli.label(_adapter("cladder"), b1_items, "B1", runs)
+        result = cmp.compare(_adapter("cladder"), fields, b1, build)
+        # fields right on 1..8, B1 right on 1, 2 and 8: a_right_b_wrong 5 (3..7), none the other way
+        self.assertEqual((result["overall"]["a_right_b_wrong"], result["overall"]["b_right_a_wrong"]), (5, 0))
+        self.assertAlmostEqual(result["overall"]["mcnemar_exact_two_sided_p"], 2 / 32)
+        self.assertEqual(cmp.mcnemar_exact(0, 0), 1.0)
+        self.assertAlmostEqual(cmp.mcnemar_exact(3, 0), 0.25)
+        w = cmp.wilson(6, 10)
+        self.assertAlmostEqual(w["low"], 0.31267, places=4)
+        self.assertAlmostEqual(w["high"], 0.83182, places=4)
+        population = {"counts": {"1:correlation": 30, "1:marginal": 10, "1:exp_away": 0,
+                                 "2:ate": 1, "2:backadj": 1, "2:collider_bias": 2,
+                                 "3:ett": 1, "3:nde": 1, "3:nie": 1, "3:det-counterfactual": 1,
+                                 "1:an_unlisted_type": 5}}
+        rep = cmp.report(_adapter("cladder"), b1, build, population)
+        # B1 rung 1: correlation (30) and marginal (10) right, the unlisted type (5) given no
+        # answer, exp_away wrong but of population 0: weighted 40 / 45
+        self.assertAlmostEqual(rep["reweighted"]["1"]["value"], 40 / 45)
+        self.assertEqual(rep["reweighted"]["1"]["population_values_not_sampled"], [])
+        # rung 2: all three wrong; rung 3: nde right, ett wrong, nie and det missing, weights 1/4
+        self.assertAlmostEqual(rep["reweighted"]["2"]["value"], 0.0)
+        self.assertAlmostEqual(rep["reweighted"]["3"]["value"], 0.25)
+        # D-376: overall reweighted to the rung mix (totals 45, 4, 4), and the note on every row
+        self.assertAlmostEqual(rep["overall_reweighted"]["value"], (45 * 40 / 45 + 4 * 0.0 + 4 * 0.25) / 53)
+        self.assertEqual(rep["comparability_note"], "close: v1 balanced file, not v1.0 aggregate")
+        self.assertEqual(result["comparability_note"], rep["comparability_note"])
+        self.assertEqual(result["mcnemar_role"], "primary")
+        with self.assertRaisesRegex(ValueError, "not in the table"):
+            answers.write_text(json.dumps({"items": [{"item_id": "zzz", "answer": "yes"}]}), encoding="utf-8")
+            cmp.label_fields(_adapter("cladder"), build / "items.json", answers)
+        with self.assertRaisesRegex(ValueError, "neither yes nor no"):
+            answers.write_text(json.dumps({"items": [{"item_id": by_source["1"], "answer": "maybe"}]}), encoding="utf-8")
+            cmp.label_fields(_adapter("cladder"), build / "items.json", answers)
+        cc_build = self.root / "cc"
+        _other_build("corr2cause", cc_build)
+        cc_items, cc_runs = self._b1_outputs("corr2cause", cc_build, {"0": "valid", "6": "valid"})
+        cc = cli.label(_adapter("corr2cause"), cc_items, "B1", cc_runs)
+        one = cmp.report(_adapter("corr2cause"), cc, cc_build)
+        self.assertEqual(one["bootstrap"], cmp.report(_adapter("corr2cause"), cc, cc_build)["bootstrap"])
+        self.assertAlmostEqual(one["bootstrap"]["value"], 2 / 3)
+
+    def test_d376_four_labels_reweighting_and_the_paired_bootstrap(self):
+        """D-376: PUBHEALTH's four-label build and score by hand (and reweighted to a label mix),
+        B3's three-class figure labelled as not the paper's setting, the four-label adapter
+        refusing the three-class commands; Corr2Cause's primary is the paired-bootstrap interval
+        on the F1 difference, McNemar labelled secondary."""
+        cmp = _compare_module()
+        four = _adapter("pubhealth_four")
+        source = _fixture("pubhealth", OTHER["pubhealth"])
+        build = self.root / "four"
+        _common()["cli"].build(four, source, build, development=True, synthetic=True)
+        self.assertEqual(other_domain_leaks("pubhealth_four", source, build), [])
+        items = _json(build / "items.json")["items"]
+        self.assertEqual({i["benchmark"] for i in items}, {"pubhealth_four"})
+        gold = {a["item_id"]: a["gold"] for d in _json(build / "parts.json")["documents"]
+                for a in _json(build / d["document_id"] / "answer_key.json")["items"]}
+        self.assertEqual(sorted(gold.values()), ["false", "mixture", "true", "true", "unproven"])
+        runs = self.root / "four_b1"
+        answers = {"90001": "false", "90002": "TRUE: the article", "90003": "false", "90004": "unproven"}
+        for item in items:
+            folder = runs / item["document_id"] / "labels"
+            folder.mkdir(parents=True, exist_ok=True)
+            if item["source_item_id"] in answers:
+                (folder / (item["item_id"] + ".json")).write_text(
+                    json.dumps({"label": answers[item["source_item_id"]]}), encoding="utf-8")
+        population = {"counts": {"true": 2, "false": 1, "mixture": 1, "unproven": 0}}
+        scored = four.score_four(build / "items.json", runs, build, population)
+        # true 2/3, false 2/3, mixture 0, unproven 1; reweighted: unproven weight 0, so 1/3
+        self.assertAlmostEqual(scored["macro_f1"], (2 / 3 + 2 / 3 + 0 + 1) / 4)
+        self.assertAlmostEqual(scored["reweighted_macro_f1"]["macro_f1"], (2 / 3 + 2 / 3) / 4)
+        self.assertEqual(scored["abstain"], 1)
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(four.main(["score", "--labels", "x", "--bundles", "y", "--out", "z"]), 4)
+        self.assertIn("not the paper's setting", _adapter("pubhealth").headline([], [], {})["comparability_note"])
+        ph = _adapter("pubhealth")
+        plan = ph.draw_plan(ph.read_source(source), "holdout")
+        self.assertEqual(sum(plan["population"]["counts"].values()), 5)    # the whole input, both sides
+        cc_build = self.root / "cc"
+        _other_build("corr2cause", cc_build)
+        cli = _common()["cli"]
+
+        def b1(name, labels):
+            items_path, root = self._b1_outputs(name, cc_build, labels)
+            return cli.label(_adapter("corr2cause"), items_path, "B1", root)
+        a = b1("a", {"6": "valid"})
+        b = b1("b", {"0": "valid", "6": "valid"})
+        result = cmp.compare(_adapter("corr2cause"), a, b, cc_build)
+        self.assertEqual(result["mcnemar_role"], "secondary")
+        self.assertAlmostEqual(result["primary"]["difference"], 1 - 2 / 3)
+        self.assertEqual((result["primary"]["a"], result["primary"]["resamples"]), (1.0, 10000))
+        self.assertEqual(result["primary"], cmp.compare(_adapter("corr2cause"), a, b, cc_build)["primary"])
+        self.assertLessEqual(result["primary"]["low"], result["primary"]["high"])
+
+    def test_b1_prompts_render_and_the_cut_budget_counts_them(self):
+        prompt, bundle = _common()["prompt"], _common()["bundle"]
+        spec = prompt.load_prompt()
+        for name in OTHER:
+            build = self.root / name
+            _other_build(name, build, max_context=4000, output_allowance=200, token_counter=WordCounter())
+            parts = _json(build / "parts.json")
+            self.assertTrue(all(d["cut"]["prompt_overhead"] == 100 for d in parts["documents"]), name)
+            item = _json(build / "items.json")["items"][0]
+            folder = build / item["document_id"]
+            user = prompt.render_user(spec, name, document="DOC", conventions=prompt.conventions_from_bundle(folder),
+                                      item=item)
+            self.assertIn(spec["benchmarks"][name]["question"], user)
+            self.assertIn(item["rule_id"], user)
+
+    def test_overlap_check_against_hashed_training_runs(self):
+        """The lead hashes the mixes' 8-word runs; role B finds the documents sharing one, as
+        source document ids only, and that file keeps them out of the draw and the build.
+        Neutralised: a digest of another run length is refused."""
+        cmp = _compare_module()
+        sys.path.insert(0, str(ADAPTERS))
+        try:
+            ov = importlib.import_module("common.overlap")
+        finally:
+            sys.path.remove(str(ADAPTERS))
+        mix = self.root / "mix.jsonl"
+        mix.write_text(json.dumps({"text": "Elsewhere: an invented study of walkers reported a lower invented risk today."})
+                       + "\n" + json.dumps({"rows": [["nothing shared here at all in this row"]]}) + "\n", encoding="utf-8")
+        other = self.root / "other.json"
+        other.write_text(json.dumps({"a": "no run of eight words from any fixture lives in this text"}), encoding="utf-8")
+        data = ov.digest([("mix_a", mix), ("mix_b", other)])
+        self.assertNotIn("walkers", json.dumps(data))
+        ph = _adapter("pubhealth")
+        records = ph.read_source(_fixture("pubhealth", OTHER["pubhealth"]))
+        found = ov.check(ph, records, data)
+        target = next(ph.document_key(r) for r in records if r["claim_id"] == "90003")
+        self.assertEqual(found["source_document_ids"], [target])
+        self.assertEqual(found["documents_by_mix"], {"mix_a": 1})
+        digest = self.root / "d.json.gz"
+        ov.write_digest(data, digest)
+        self.assertEqual(ov.read_digest(digest)["hashes"], data["hashes"])
+        exclude = self.root / "exclude.json"
+        exclude.write_text(json.dumps(found), encoding="utf-8")
+        built = _other_build("pubhealth", self.root / "b", exclude=str(exclude))
+        self.assertEqual(built["items"], 4)
+        tree = self.root / "tree"
+        shutil.copytree(ADAPTERS, tree / "adapters", ignore=shutil.ignore_patterns("__pycache__"))
+        out = subprocess.run([sys.executable, "-I", str(tree / "adapters" / "pubhealth" / "adapter.py"), "draw",
+                              "--input", str(_fixture("pubhealth", OTHER["pubhealth"])), "--side", "holdout",
+                              "--exclude", str(exclude), "--out", str(self.root / "s.json")],
+                             capture_output=True, text=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertNotIn("90003", _json(self.root / "s.json")["ids"])
+        self.assertEqual(_json(self.root / "s.json")["excluded_before_the_draw"]["records"], 1)
+        bad = dict(data, shingle_words=7)
+        ov.write_digest(bad, digest)
+        with self.assertRaisesRegex(ValueError, "run length"):
+            ov.read_digest(digest)
+
+    def test_command_line_from_a_copied_tree(self):
+        tree = self.root / "tree"
+        shutil.copytree(ADAPTERS, tree / "adapters", ignore=shutil.ignore_patterns("__pycache__"))
+        (tree / "baselines").mkdir()
+        shutil.copy2(ROOT / "benchmark" / "baselines" / "b1_prompt.json", tree / "baselines")
+        fixture = tree / "adapters" / "corr2cause" / "fixtures" / "synthetic_items.csv"
+        tool = tree / "adapters" / "corr2cause" / "adapter.py"
+
+        def run(*args):
+            return subprocess.run([sys.executable, "-I", str(tool)] + [str(a) for a in args],
+                                  capture_output=True, text=True, cwd=str(tree),
+                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        drawn = run("draw", "--input", fixture, "--out", self.root / "sample.json")
+        self.assertEqual(drawn.returncode, 0, drawn.stderr)
+        built = run("build", "--input", fixture, "--out", self.root / "b", "--development",
+                    "--side", "holdout", "--sample", self.root / "sample.json")
+        self.assertEqual(built.returncode, 0, built.stderr)
+        items = _json(self.root / "b" / "items.json")["items"]
+        answers = self.root / "answers.json"
+        answers.write_text(json.dumps({"items": [{"item_id": i["item_id"], "answer": "no"} for i in items]}),
+                           encoding="utf-8")
+        labelled = run("label-fields", "--items", self.root / "b" / "items.json", "--answers", answers,
+                       "--out", self.root / "f.json")
+        self.assertEqual(labelled.returncode, 0, labelled.stderr)
+        scored = run("score", "--labels", self.root / "f.json", "--bundles", self.root / "b", "--out", self.root / "s.json")
+        self.assertEqual(scored.returncode, 0, scored.stderr)
+        self.assertAlmostEqual(_json(self.root / "s.json")["primary"]["headline"]["valid"]["accuracy"], 6 / 7)
+        refused = run("label-fields", "--items", self.root / "b" / "items.json", "--answers", self.root / "absent.json",
+                      "--out", self.root / "g.json")
+        self.assertNotEqual(refused.returncode, 0)
+
+
+# ---------------------------------------------------------------------------
 # verdicts
 
 
@@ -4943,6 +5359,22 @@ GROUPS = {
                                 "and a call over the context excludes the whole document; under "
                                 "benchmark scoring every segment's advice is mapped and counted (neutralise, "
                                 "fail, restore, pass)"),
+    "otherdomains": (OtherDomainChecks, "the PUBHEALTH, CLadder and Corr2Cause adapters (D-S77, D-S78), on "
+                                        "invented items: byte-identical builds; no field declared never in "
+                                        "a bundle reaches any build file (a leak put back is caught); claims "
+                                        "sharing an article are one document on its hash side; the gold "
+                                        "mapping written before any read; parts of whole sentences; the "
+                                        "seeded stratified draws and the share rule by hand; a sample builds "
+                                        "only its ids; Corr2Cause's markers read or refused; B1 labels, the "
+                                        "fields arm, the exact McNemar test, Wilson intervals, reweighting "
+                                        "and the bootstrap by hand; the B1 entries render and the cut budget "
+                                        "counts them; the overlap check against hashed training runs keeps a "
+                                        "document that shares one out of the draw and the build; D-376: "
+                                        "PUBHEALTH's four-label build and score, reweighting to the "
+                                        "test split's label mix, CLadder's rung-mix overall and row "
+                                        "label, Corr2Cause's paired-bootstrap primary with McNemar "
+                                        "secondary; the command "
+                                        "line from a copied tree"),
     "detection": (DetectionDevChecks, "the development scoring detection_dev (D-194, D-S26 item 1): "
                                       "a label rests on a kept claim, an item with no kept claim is "
                                       "silence, ABSTAIN in every measure and reported apart with its "
@@ -4978,7 +5410,8 @@ def check():
                              "read by B3 in segments and pooled back), label and score B's "
                              "synthetic tests by hand, build CUAD as a claim check with no gold in any bundle, read B2 and B3 records by one "
                              "reader with the same labels in both forms, score tiny examples as computed "
-                             "by hand (S-4 included), and hold the development counts where external/ "
+                             "by hand (S-4 included), build the other-domain set and the two probe sets "
+                             "with their draws, fields arm, paired test and overlap check (D-S77, D-S78), and hold the development counts where external/ "
                              "has the development items")
 
 

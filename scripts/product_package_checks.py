@@ -47,6 +47,7 @@ _TOOL = {}
 GUIDES = {"en": ROOT / "docs" / "GUIDE_EN.md", "tr": ROOT / "docs" / "GUIDE_TR.md"}
 CONSOLE = ROOT / "scripts" / "ui" / "console.html"
 CATALOG = ROOT / "scripts" / "ui" / "localization_catalog.js"
+DESK = ROOT / "scripts" / "ui" / "desk.html"
 STARTER = ROOT / "scripts" / "desktop_launcher.py"
 # Bold text in the guides that is not a label of a screen: the two backends' names and the
 # second-language guide's words for what it explains.
@@ -70,13 +71,19 @@ def _starter_labels():
     return set(re.findall(r'text="([^"]{3,60})"', _text(STARTER)))
 
 
+def _desk_labels(language):
+    """The texts of the review desk page, in the guide's language (its one table, DESK_TEXT)."""
+    rows = re.findall(r'\{ en: "((?:[^"\\]|\\.)*)", tr: "((?:[^"\\]|\\.)*)" \}', _text(DESK))
+    return {tr if language == "tr" else en for en, tr in rows}
+
+
 def _shown(language):
     """The strings a user of this guide sees."""
     console = _text(CONSOLE)
     english = {k for k in _catalog() if k in console} | {
         m for m in re.findall(r">([^<>]{3,80})<", console)}
     shown = set(_catalog().values()) if language == "tr" else english
-    return shown | _starter_labels()
+    return shown | _starter_labels() | _desk_labels(language)
 
 
 def unknown_labels(language):

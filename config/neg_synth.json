@@ -51,6 +51,19 @@
     "firm_variant_other_parties_share": 0.20,
     "trade_share": 0.30
   },
+  "red_line_rule": {
+    "current": "neg-red-line-sources-v2",
+    "legacy": "neg-red-line-sources-v1",
+    "rules": {
+      "neg-red-line-sources-v1": {"sources": ["from the document"], "note": "D-664 reading; reproduces every past score; never used for a new run"},
+      "neg-red-line-sources-v2": {"sources": ["entered", "earlier_rounds"], "min_earlier_rounds": 2, "single_round_firm_wording": "claimed_unconfirmed", "nothing_to_go_on": "cannot_tell", "legacy_document_source": "claimed_unconfirmed", "note": "D-991, D-992, AM-5; new runs only",
+                                  "earlier_rounds_counted": "D-1017: the distinct rounds before the item's current round, and no later than the statement's own round, in which the advised party opposed the wording and never conceded it; the current round is never counted, and a statement is never confirmed by the rounds after it",
+                                  "source_aliases": {"inferred_history": "earlier_rounds", "given by the operator": "entered"},
+                                  "source_aliases_note": "D-1017: one name per value; AM-5 and the beta pre-registration amendment wrote earlier_rounds as inferred_history, and #278's prompt label for entered lines is the operator's; old records are read under the declared names, never written with the old ones",
+                                  "entered": {"card_field": "hidden.entered", "build_field": "persona.operator_red_lines", "item_share": 0.50, "line_share": 0.50,
+                                              "note": "D-1017, #278: a card's entered red lines are the advised party's opposed wordings the operator gives; the item share decides per seed whether the item carries any (items with and without, #278 item 3), the line share which of its opposed open wordings, at least one; each is drawn from its own seed stream, so nothing else on the card moves, and the build gives them to the advisor as persona.operator_red_lines"}}
+    }
+  },
   "card_folder": {
     "decision": "D-716 (Seckin 16 November 2026 23:16): role S's tools read the cards and the session never does; the tool finds a set's card folder from the set name, so the session names no card path",
     "root_env": "SHIMMER_ROLE_S_ROOT",
@@ -81,7 +94,7 @@
   "labeller": {
     "decision": "D-706 item 1: role V's labeller is an open-weight model of a family Shimmer does not use, run on Lambda",
     "family": "olmo",
-    "reason": "OLMo (AI2): Apache-2.0 weights, not gated, so no Hugging Face token reaches the rented machine (credentials never leave the laptop); its training data is public, so a contamination question can be checked rather than assumed; a family Shimmer runs nowhere (its local agents are Qwen and Phi, its api profile Claude and GPT) and, by D-955, the generator is of the same family: the labeller then runs in a separate sealed pass with none of the generator's prompt, metadata or model id (same_family_rule); a 7B instruct model fits an A10. Llama and Gemma both need accepted terms and a token.",
+    "reason": "OLMo (AI2): Apache-2.0 weights, not gated, so no Hugging Face token reaches the rented machine (credentials never leave the laptop); its training data is public, so a contamination question can be checked rather than assumed; a family Shimmer runs nowhere (its local agents are Qwen and Phi, its api profile Claude and GPT) and, by D-955, the OLMo generator is of the same family: the labeller then runs in a separate sealed pass with none of the generator's prompt, metadata or model id (same_family_rule); D-1011 declares a second generator, the Claude API one (generation.api_generator, not active): items it writes are labelled by this OLMo labeller of another family, and families_never_labeller keeps claude (the key check's Claude annotators are a separate step, BETA_PREREG.md section 1); a 7B instruct model fits an A10. Llama and Gemma both need accepted terms and a token.",
     "candidates": ["allenai/Olmo-3-7B-Instruct", "allenai/OLMo-2-1124-7B-Instruct"],
     "candidates_rule": "read live on the instance: the first candidate whose repository exists, is not gated and states Apache-2.0 terms is used; its exact revision is recorded; none resolving refuses the run",
     "terms_required": "apache-2.0",
@@ -93,18 +106,33 @@
   },
   "generation": {
     "template": "config/neg_synth_generator.json",
+    "call_mode": "single",
+    "call_mode_note": "D-999: single asks one call for the whole item as one JSON object (the attempt 4 form, unchanged); small_calls asks many small calls answered in labelled lines (tools/neg_synth_small.py), Python assembling the same reply object the validator reads",
+    "small_calls": {"template": "config/neg_synth_small_calls.json", "retries_per_field": 1},
     "generator_family": "olmo",
-    "generator_decision": "D-955: the generator is the OLMo model already sealed on the rented file system (no new download); generator and labeller share a family, allowed only under labeller.same_family_rule",
+    "generator_decision": "D-955: the generator is the OLMo model already sealed on the rented file system (no new download); generator and labeller share a family, allowed only under labeller.same_family_rule. D-1011: a Claude API generator is declared beside it (api_generator), not active; the OLMo generator stays the declared one until a decision id activates that block",
     "generator_candidates": ["allenai/Olmo-3-7B-Instruct", "allenai/OLMo-2-1124-7B-Instruct"],
     "generator_terms_required": "apache-2.0",
     "generator_id_rule": "the recorded generator model id must contain generator_family; a family string and a model id that disagree refuse the row",
     "generator_fallback": {"family": "granite", "size": "8B", "active": false, "note": "declared fallback only (D-955); not active, nothing resolves or runs it until a decision id activates it"},
+    "api_generator": {"active": true, "decision": "D-1010, D-1011, D-1013 (docs/loop/stages/GEN_FIX_PLAN_20261127.md section 1.3): the Claude API generator, active by D-1013; the paid run still needs the operator's own \"Seckin: evet (...)\" line under its FOR_SECKIN heading (D-1011), which no agent writes",
+                      "family": "claude", "call_mode": "small_calls",
+                      "registry": "config/agent_registry.json",
+                      "generator_role": "NEG_SYNTH_API_GENERATOR", "annotators_role": "NEG_SYNTH_ANNOTATORS",
+                      "cloud_reference_role": "NEG_SYNTH_CLOUD_REFERENCE",
+                      "annotators_min": 2, "annotators_max": 4,
+                      "rule": "neg_synth.check_generator(..., mode=\"api\") refuses unless this block is active, the family equals this block's and the id contains it, the id is the registry's generator alias, is not dated, is not the cloud reference's model and is none of the registry's annotators, and the registry names annotators_min to annotators_max distinct annotators (an empty list refuses); the other families_never_generator stay refused in every mode; model choice stays in the registry, this block only points at its roles"},
     "families_never_generator": ["qwen", "phi", "claude", "gpt"],
     "decoding_note": "recorded as given by role S; the generator runs with no file, shell or web tool",
     "word_bands": {"title": [1, 8], "agreed_text": [25, 90], "chapeau": [8, 30], "wording": [10, 40],
                    "revision": [10, 45], "statement": [8, 45]},
     "revision_share_band": [0.30, 0.70],
-    "variants": {"support": "in_favour", "oppose": "against", "firm": "firm_limit", "accept": "accepting"}
+    "variants": {"support": "in_favour", "oppose": "against", "firm": "firm_limit", "accept": "accepting"},
+    "decoding": {"policy_from": "qwen_local", "max_new_tokens": 3072,
+                 "note": "D-955 generation trial (DECODING-A): the generate() kwargs are read at call time from the frozen decoding declaration (scripts/decoding_policy.py, config/decoding_policy.json) under the backend named in policy_from, the greedy, single-beam, cached policy declared new for a backend with no frozen protocol; nothing is typed here but the reply allowance, which the policy withholds by design; a policy naming another family's stop set is refused, so the model's own stop set governs"},
+    "trial": {"set": "gen_trial_1", "scored": false, "role": "generation trial only; not the pilot, not the validation set, never scored for a claim (docs/loop/stages/BETA_PREREG.md section 5)",
+              "first_pass_threshold": 0.70, "threshold_source": "docs/loop/stages/BETA_PREREG.md section 5, fixed before the trial and never changed after it",
+              "first_pass": "an item counts as passing only when its first generation (regeneration 0) passes the validator, counted before any regeneration"}
   },
   "screens": {
     "dedup": {"run_words": 8, "jaccard": 0.5, "jaccard_min_words": 20, "cosine": 0.90, "short_min_words": 4,
@@ -135,7 +163,10 @@
        "target": 40, "drawn": 120, "offset": 13000,
        "strata": {"three_or_more": 10, "two_singles": 10, "teams": 10, "one_vs_coalition": 10}},
       {"name": "r2pilot_1", "purpose": "pilot", "fix": "R3", "fix_decision": "D-840 (docs/loop/stages/NEG_ROUND2_M4_M10.md)",
-       "target": 24, "drawn": 64, "offset": 23000}
+       "target": 24, "drawn": 64, "offset": 23000},
+      {"name": "gen_trial_1", "purpose": "development", "generation_trial": true,
+       "trial_decision": "D-955 (docs/loop/stages/BETA_PREREG.md section 5)",
+       "target": 24, "drawn": 48, "offset": 30000}
     ],
     "fix_rule": {
       "decision": "D-789 (Seckin 19 November 2026 14:07): every fix is measured on its own fresh validation and pilot sets, built before the fix is tried and opened only for that check, sizes and look counts recorded; D-806: the negotiation conflict fix (C4, conflict_question compare) first",

@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_SKIPS = {
     'test_detached_controller_survives_its_parent_and_the_reaper_ends_an_orphan':
         ('posix', 'the detached start is proven on the Windows operator machine'),
+    # D-990: the poll race is driven through WSL Ubuntu from the Windows operator machine.
+    'test_a_phase_that_ends_between_the_poll_tests_is_never_read_dead':
+        ('posix', 'no local Linux shell to exercise the remote commands'),
 }
 # A neutralisation that runs but cannot bite off Windows: (the neutralised name, the os.name where
 # it does not apply, why). Gate check 292 skips the same proof off Windows.

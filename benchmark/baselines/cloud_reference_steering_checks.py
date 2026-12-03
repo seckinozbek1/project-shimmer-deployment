@@ -332,6 +332,67 @@ def proof_paid_cloud_arm(gs=None):
     return ok, "rows %d, right %d, no claim mark %s; refusals %s" % (len(rows), right, all("claim" not in r for r in rows), out)
 
 
+def proof_declared_cloud_arm(gs=None):
+    """D-1110: the paid run's cloud arm (gate_score.cloud_arm) reads a run on a declared validation set
+    (config/cloud_reference_sets.json) on that set alone: one row per item, both groups through B1's
+    comparator rule; refused when the run names a set not declared, when the set file is no longer
+    the declared set's (a pin changed), and when a frozen-mode run is read on the declared set file."""
+    import gate_score
+    gs = gs or gate_score
+    out = {}
+    with contextlib.ExitStack() as stack, base.sandbox() as box, patch.dict(sys.modules, {"gate_score": gs}):
+        set_file, prompts = base.gate_files(box.tmp)
+        # D-1110: the frozen set files live under external/ (absent in a git checkout on a rented gate machine),
+        # so the proof supplies its own stand-in for them, as proof_gate_declared_sets does
+        frozen_paths = base.frozen_fixture(box.tmp)
+        frozen_patch = patch.object(gs, "_frozen_set_paths", lambda: frozen_paths)
+        frozen_patch.start()
+        stack.callback(frozen_patch.stop)
+        good = base.declared_sets_file(box.tmp, set_file, "good.json")
+        wrong = base.declared_sets_file(box.tmp, set_file, "wrong.json", pins=[
+            {"over": "document_ids", "forms": ["joined"], "sha256": "f" * 64}])
+        keys = write_keys(box.tmp)
+        with patch.object(gs, "CLOUD_SETS_PATH", good):
+            base.go_gate(box, GateClient(), set_file, prompts, gate_set_name="fixture_val")
+        folder = box.runs / "gate"
+
+        def variant(name, **fields):
+            import shutil
+            target = box.tmp / name
+            shutil.copytree(folder, target)
+            m = json.loads((target / cr.MEASUREMENT_FILE).read_text(encoding="utf-8"))
+            m.update(fields)
+            (target / cr.MEASUREMENT_FILE).write_text(json.dumps(m), encoding="utf-8")
+            return target
+
+        def why(call):
+            try:
+                call()
+            except ValueError as exc:
+                return str(exc)
+            return None
+        undeclared = variant("undeclared", gate_set_name="not_declared")
+        frozen_mode = variant("frozen_mode", gate_set_name=None)
+        with fake_scorer():
+            with patch.object(gs, "CLOUD_SETS_PATH", good):
+                rows = gs.cloud_arm("contradoc", prompts, folder, keys, set_file, "judge_direct", steering=False)
+                chosen, record = gs.cloud_reference_arm("contradoc", prompts, folder, keys, set_file, steering=False)
+                out["undeclared"] = why(lambda: gs.cloud_arm("contradoc", prompts, undeclared, keys, set_file, "judge_direct",
+                                                             steering=False))
+                out["frozen mode"] = why(lambda: gs.cloud_arm("contradoc", prompts, frozen_mode, keys, set_file,
+                                                              "judge_direct", steering=False))
+            with patch.object(gs, "CLOUD_SETS_PATH", wrong):
+                out["pin changed"] = why(lambda: gs.cloud_arm("contradoc", prompts, folder, keys, set_file, "judge_direct",
+                                                              steering=False))
+        spec = gs._adapter("contradoc").SPEC
+    right = sum(r["label"] == spec.label(GOLD[r["item_id"]]) for r in rows)
+    ok = (len(rows) == 3 and right == 3 and len(chosen) == 3 and record["group"] in cr.GROUP_ORDER
+          and out["undeclared"] and "not a declared set" in out["undeclared"]
+          and out["frozen mode"] and "claim set it ran on" in out["frozen mode"]
+          and out["pin changed"] and "are not declared set" in out["pin changed"])
+    return ok, "rows %d, right %d, comparator group %s; refusals %s" % (len(rows), right, record.get("group"), out)
+
+
 def gate_steer(g, caller, name="gate", mod=st):
     return mod.run(g.prompts, g.subset, cr.sha(g.subset), g.runs / name, caller=caller, runs_root=g.runs,
                    status=signed_in, sets_path=g.sets, fresh_source=g.tmp / "no_system_test.py")
@@ -481,6 +542,7 @@ PROOFS = [
      proof_cloud_arm_is_steering_only),
     ("the paid gate run's cloud arm reads the claim set into labelled rows; each wrong input refused", proof_paid_cloud_arm),
     ("the cloud arm takes B1's comparator rule over its two groups (D-554)", proof_cloud_arm_takes_b1_s_comparator_rule),
+    ("the paid cloud arm reads a run on a declared validation set on that set alone (D-1110)", proof_declared_cloud_arm),
     ("the call is headless Claude Code on the subscription, the registry's alias, no tools, no API credential",
      proof_call_is_the_subscription_with_the_registry_alias),
     ("every file the steering check writes carries the label and claim false", proof_every_file_carries_the_label),
@@ -491,6 +553,9 @@ PROOFS = [
 ]
 
 NEUTRALISATIONS = [
+    ("the declared set not checked again by the reader", "proof_declared_cloud_arm",
+     _swap_proof("proof_declared_cloud_arm", gs=lambda: _gate_score_with(
+         "            declared_set(set_file, benchmark, declared)\n", "            pass\n"))),
     ("the cloud arm always judge_direct, not B1's rule", "proof_cloud_arm_takes_b1_s_comparator_rule",
      _swap_proof("proof_cloud_arm_takes_b1_s_comparator_rule", gs=lambda: _gate_score_with(
          "chosen = choice_read.choose_group(benchmark, groups)", 'chosen = "judge_direct"'))),

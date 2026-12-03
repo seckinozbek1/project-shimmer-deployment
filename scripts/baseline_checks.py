@@ -472,7 +472,7 @@ class BareModelChecks(unittest.TestCase):
         for key in self.spec["benchmarks"]:
             system = self.tool.render_system(self.spec, key)
             self.assertNotIn("{", system.split("JSON object")[0], key)
-            self.assertEqual(invitation in system, key in ("scitab", "contractnli"), key)
+            self.assertEqual(invitation in system, key in ("scitab", "contractnli", "pubhealth"), key)
             self.assertIn("are markup that divides it into passages, not content", system)
             self.assertNotIn("{undecided_invitation}", system)
             user = self.tool.render_user(self.spec, key, document="d", conventions=[], item={
@@ -508,10 +508,38 @@ class BareModelChecks(unittest.TestCase):
             template = template.replace(slot, written)
         self.assertIn("```\n" + template + "\n```", section)
         for bench in self.spec["benchmarks"].values():
+            if "registered_in" in bench:
+                continue    # outside the preregistration: test_entries_outside_the_preregistration
             self.assertIn("Question: `%s`" % bench["question"], section)
             self.assertIn("Labels: " + " / ".join("`%s`" % line for line in bench["labels"]), section)
             self.assertIn("Undecided label: `%s`. Invited: %s." % (
                 bench["undecided"], "yes" if bench["invite_undecided"] else "no"), section)
+
+    def test_entries_outside_the_preregistration(self):
+        """D-S77, D-S78, D-376: the pubhealth, pubhealth_four, cladder and corr2cause entries are
+        written word for word in the file each names, not in the preregistration; only those four
+        carry the key, and the preregistration's own entries keep their text (neutralised: an entry
+        whose question is changed is caught)."""
+        outside = sorted(k for k, b in self.spec["benchmarks"].items() if "registered_in" in b)
+        self.assertEqual(outside, ["cladder", "corr2cause", "pubhealth", "pubhealth_four"])
+
+        def written(spec):
+            missing = []
+            for key in outside:
+                bench = spec["benchmarks"][key]
+                path = ROOT / bench["registered_in"]
+                text = path.read_text(encoding="utf-8") if path.is_file() else ""
+                for line in ["Question: `%s`" % bench["question"],
+                             "Labels: " + " / ".join("`%s`" % l for l in bench["labels"]),
+                             "Undecided label: `%s`. Invited: %s." % (
+                                 bench["undecided"], "yes" if bench["invite_undecided"] else "no")]:
+                    if line not in text:
+                        missing.append(key)
+            return missing
+        self.assertEqual(written(self.spec), [])
+        changed = json.loads(json.dumps(self.spec))
+        changed["benchmarks"]["cladder"]["question"] += " Think."
+        self.assertEqual(written(changed), ["cladder"])
 
     def test_one_cut_rule_and_one_renderer(self):
         for name in ("cut_document", "cut_budget", "cut_note", "prompt_overhead", "conventions_block"):

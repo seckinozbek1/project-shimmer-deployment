@@ -58,6 +58,10 @@ class RunCompletion:
             self.record["semantic_complete"] = False
             if state == "completed":
                 state = "stopped"
+        if getattr(self.run_context, "refusal_counts", None):   # #321, D-1036: counted apart, never the model's own empties
+            self.record["refusal_counts"] = dict(self.run_context.refusal_counts)
+        if getattr(self.run_context, "heading_skip_counts", None):   # #321, D-1039: spans Python skipped, apart from both
+            self.record["heading_skip_counts"] = dict(self.run_context.heading_skip_counts)
         self.record.update(state=state, exit_code=exit_code, finished_at=_now(),
                            error_type=type(error).__name__ if error is not None else None)
         self._write()

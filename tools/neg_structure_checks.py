@@ -59,6 +59,14 @@ def two_parties(kinds, **extra):
     return build(parties=parties, persona={"id": "ALPHA", "kind": kinds[0]}, **extra)
 
 
+def refusal_rule(cfg):
+    try:
+        na.red_line_rule(cfg, "no-such-rule")
+    except ValueError as e:
+        return "refused" if str(e).startswith("refused") else str(e)
+    return "accepted"
+
+
 def refusal(b):
     try:
         sc.build_item(b)
@@ -305,6 +313,27 @@ class RedLineChecks(_Proofs):
         self.assertEqual(observe(), want)
         self.prove("red_line_source_declared_and_checked", observe, want,
                    lambda: patch.object(na, "RED_LINE_SOURCES", ("from the document", "the operator")))
+
+    def test_03_red_line_rule_v2_sources(self):
+        cfg = json.loads((Path(__file__).resolve().parent.parent / "config" / "neg_synth.json").read_text(encoding="utf-8"))
+
+        def observe():
+            name, rule = na.red_line_rule(cfg)
+            old, old_rule = na.red_line_rule(cfg, cfg["red_line_rule"]["legacy"])
+            c = lambda **k: na.classify_red_line(name, **k)
+            return [name, tuple(rule["sources"]), old, tuple(old_rule["sources"]), na.RED_LINE_SOURCES,
+                    c(), c(firm_in_round=True), c(from_document=True),
+                    c(entered=True), c(earlier_rounds=2),
+                    c(earlier_rounds=1, firm_in_round=True),
+                    na.classify_red_line(old, from_document=True), refusal_rule(cfg)]
+        want = ["neg-red-line-sources-v2", ("entered", "earlier_rounds"), "neg-red-line-sources-v1",
+                ("from the document",), ("from the document",),
+                (False, "cannot_tell"), (False, "claimed_unconfirmed"), (False, "claimed_unconfirmed"),
+                (True, "entered"), (True, "earlier_rounds"), (False, "claimed_unconfirmed"),
+                (True, "from the document"), "refused"]
+        self.assertEqual(observe(), want)
+        self.prove("red_line_rule_v2_sources", observe, want,
+                   lambda: patch.object(na, "classify_red_line", lambda *a, **k: (True, "entered")))
 
     def test_02_checker_sheet_leaves_sources_out(self):
         def observe():

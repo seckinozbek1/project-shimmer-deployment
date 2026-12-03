@@ -79,15 +79,22 @@ Run `start_shimmer.bat` from the repository folder. A small window opens, titled
    documents goes to the providers, and each call is charged. To change it later, stop and start again: the server
    does not take a different backend per submission.
 2. Click **Check and start** and read anything it reports as missing. It starts the server on this computer only
-   ("Only this computer can connect.") and opens the console in your browser.
-3. Click **Copy access token** and paste the token into the console's access field. **Open console** opens the page
-   again; **View startup log** shows the start-up output.
+   ("Only this computer can connect.") and opens the review desk in your browser (see "The review desk" in
+   section 7). The full console is linked from the desk.
+3. In this version (v1.0-alpha) the starter uses the keyless local trial mode (`SHIMMER_KEYLESS_LOCAL=1`, loopback
+   only): the desk connects by itself and you paste no token. While that mode is on, every protected route of the
+   server is open without a token to any program or user on this computer, and other computers are refused. To
+   require the token, set `SHIMMER_KEYLESS_LOCAL=0` before starting; then click **Copy access token** and paste it
+   into the **Token** field. **Open review desk** opens the page again; **View startup log** shows the start-up
+   output.
 4. Keep the small window open. **Stop Shimmer** stops the server. Closing the browser leaves the server running.
 
 ### On Linux or macOS (menu launcher)
 
 Run `./shimmer.sh` and choose option 3 (server). Press Enter for Local or C for Cloud. It shows the token once and
-starts the server. Its banner names the two addresses that open without a token, `/health` and `/console`.
+starts the server. Its banner names the two addresses that open without a token, `/health` and `/console`. To open
+the review desk, add `?view=desk` to the console address; it asks for the token. Keyless local mode is set by the
+desktop starter, not by this launcher.
 
 ### The token
 
@@ -211,7 +218,7 @@ lists the requested changes to tests, read-only.
 ### The review desk
 
 One plain page for a single review, at `/console?view=desk`; its short guide is [DESK_GUIDE.md](DESK_GUIDE.md).
-The review desk was built for v1.0-alpha (the current state of the code, not a release that reached its targets) and was fixed after the alpha freeze, on 22 November 2026. English only in the alpha. The desktop starter opens it in keyless local mode, so it connects with no
+The review desk was built for v1.0-alpha (the current state of the code, not a release that reached its targets) and was fixed after the alpha freeze, on 22 November 2026. English by default, Turkish when chosen in its Language field ([Turkish guide](DESK_GUIDE_TR.md)). The desktop starter opens it in keyless local mode, so it connects with no
 token; while that mode is on, every protected route of the server (not only the desk) answers any program or
 user on this computer with no token, and other computers are refused (DESK_GUIDE section 1). When that mode is
 off, paste the access token into the **Token** field and click **Connect**. Then **In place** lists the

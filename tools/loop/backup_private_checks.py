@@ -542,6 +542,54 @@ class BackupChecks(unittest.TestCase):
                 record = fx.run()
             self.assertEqual(record['pushed'], [])
 
+    def skip_fixture(self, tmp, refs_):
+        fx = Fixture(tmp)
+        fx.branch('wed/one', 'k1.txt', 'k = "%s"\n' % FAKE_KEY)
+        fx.branch('wed/two', 'k2.txt', 'k = "%s"\n' % FAKE_KEY)
+        path = Path(tmp) / 'skip.json'
+        path.write_text(json.dumps([{'ref': r, 'reason': 'test', 'source': 'test', 'since': '2026-11-28'} for r in refs_]))
+        return fx, path
+
+    def test_a_declared_exact_ref_is_skipped_and_every_other_ref_is_still_scanned(self):
+        one, two = 'refs/heads/wed/one', 'refs/heads/wed/two'
+        with tempfile.TemporaryDirectory() as tmp:
+            fx, path = self.skip_fixture(tmp, [])
+            with patch.object(bp, 'SKIP_REFS', path):
+                record = fx.run(dry_run=True)
+            self.assertEqual({r['ref'] for r in record['refused']}, {one, two})
+            self.assertEqual(record['skipped_refs'], [])
+        with tempfile.TemporaryDirectory() as tmp:
+            fx, path = self.skip_fixture(tmp, [one])
+            with patch.object(bp, 'SKIP_REFS', path):
+                record = fx.run()
+            self.assertEqual(record['skipped_refs'], [one])
+            self.assertEqual([r['ref'] for r in record['refused']], [two])
+            self.assertNotIn(one, record['pushed'])
+            self.assertNotIn(one, fx.held())
+            self.assertIn('refs/heads/lane/good', record['pushed'])
+            self.assertEqual(fx.log()[-1]['skipped_refs'], [one])
+
+    def test_a_wildcard_prefix_or_main_skip_entry_makes_the_file_unusable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx, path = self.skip_fixture(tmp, ['refs/heads/wed/*'])
+            for bad in ('refs/heads/wed/*', 'refs/heads/wed/', 'wed/one', 'refs/heads/main'):
+                path.write_text(json.dumps([{'ref': bad, 'reason': 'r', 'source': 's'}]))
+                with self.assertRaises(bp.BackupError):
+                    bp.load_skip_refs(path)
+            path.write_text(json.dumps([{'ref': 'refs/heads/wed/one', 'reason': ' ', 'source': 's'}]))
+            with self.assertRaises(bp.BackupError):
+                bp.load_skip_refs(path)
+            path.write_text(json.dumps([{'ref': 'refs/heads/wed/*', 'reason': 'r', 'source': 's'}]))
+            with patch.object(bp, 'SKIP_REFS', path):
+                record = fx.run()
+            self.assertEqual(record['pushed'], [])
+            self.assertTrue(record['refused'])
+
+    def test_the_committed_skip_file_is_usable_and_names_exact_refs(self):
+        for ref in bp.load_skip_refs():
+            self.assertTrue(ref.startswith('refs/heads/') and '*' not in ref and ref != 'refs/heads/main')
+
+
 _REAL_REF_REFUSALS = bp.ref_refusals
 _REAL_LOAD = bp.load_allowlist
 _SEEN = []
@@ -555,6 +603,11 @@ def _skip_by_ref_name(root, ref, *args, **kwargs):
         return []
     _SEEN.append(ref)
     return _REAL_REF_REFUSALS(root, ref, *args, **kwargs)
+
+
+class _PrefixSkip(list):
+    def __contains__(self, key):
+        return any(key.startswith(item) for item in self)
 
 
 class _AnyBlob(set):
@@ -583,6 +636,13 @@ NEUTRALISED = [
     ('load_allowlist', lambda path=None: [(i['path'], i['blob'], i['rule'], bool(i.get('public')))
                                           for i in json.loads(Path(path or bp.ALLOWLIST).read_text())],
      ['test_an_allowlist_entry_without_a_reason_is_unusable']),
+    ('load_skip_refs', lambda path=None: [],
+     ['test_a_declared_exact_ref_is_skipped_and_every_other_ref_is_still_scanned']),
+    ('load_skip_refs', lambda path=None: _PrefixSkip(['refs/heads/wed/']),
+     ['test_a_declared_exact_ref_is_skipped_and_every_other_ref_is_still_scanned']),
+    ('load_skip_refs', lambda path=None: [i['ref'] for i in json.loads(Path(path or bp.SKIP_REFS).read_text())]
+     if Path(path or bp.SKIP_REFS).is_file() else [],
+     ['test_a_wildcard_prefix_or_main_skip_entry_makes_the_file_unusable']),
     ('visibility_refusal', lambda read, url: (None, 'true/private'),
      ['test_a_public_target_is_refused_and_nothing_is_pushed',
       'test_an_api_error_is_refused_and_nothing_is_pushed']),

@@ -1,0 +1,26 @@
+{
+  "_doc": "tools/loop/sealed_rehearsal.py (D-972, L-19): per pass, the laptop-side and test-only files added beside a commit's sealed file list, and the proofs run from it in isolated mode before any paid step of that pass. A laptop-side file must be reached by no instance pass (the closure proves it); a support file is one the runner puts on the instance itself.",
+  "dispatcher": "benchmark/baselines/replay_prompts.py",
+  "passes": {
+    "gen": {
+      "handler": "benchmark/baselines/neg_synth_gen_pass.py",
+      "laptop_side": ["tools/neg_synth_gen.py", "tools/neg_synth_label.py", "tools/neg_synth_dedup.py",
+                      "tools/neg_synth_cue.py", "tools/neg_synth_checks.py", "tools/neg_synth_gen_checks.py",
+                      "tools/neg_synth_gen_rehearsal.py", "docs/loop/stages/BETA_PREREG.md"],
+      "support": ["tools/ordinary_final_run.py"],
+      "proofs": [["tools/neg_synth_gen_checks.py"], ["tools/neg_synth_gen_rehearsal.py", "24"],
+                 ["tools/neg_synth_gen_rehearsal.py", "6", "small"]],
+      "pass_line": ["730 ('PASS'", "731 ('PASS'", "732 ('PASS'", "733 ('PASS'", "734 ('PASS'", "760 ('PASS'",
+                    "761 ('PASS'", "762 ('PASS'", "763 ('PASS'", "764 ('PASS'", "765 ('PASS'", "766 ('PASS'", "767 ('PASS'", "768 ('PASS'", "769 ('PASS'", "REHEARSAL PASS", "REHEARSAL PASS small"]
+    },
+    "label": {
+      "handler": "benchmark/baselines/neg_synth_label_pass.py",
+      "laptop_side": ["tools/neg_synth_gen.py", "tools/neg_synth_label.py", "tools/neg_synth_dedup.py",
+                      "tools/neg_synth_cue.py", "tools/neg_synth_checks.py", "tools/neg_synth_label_pass_checks.py",
+                      "docs/loop/stages/BETA_PREREG.md"],
+      "support": ["tools/ordinary_final_run.py"],
+      "proofs": [["tools/neg_synth_label_pass_checks.py", "520"]],
+      "pass_line": ["PASS "]
+    }
+  }
+}

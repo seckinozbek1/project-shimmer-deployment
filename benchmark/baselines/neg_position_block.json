@@ -1,0 +1,16 @@
+{
+ "schema": "neg-position-block-v1",
+ "note": "D-1245, D-1249 (new Shimmer): the declared texts of the advisor's position block and its two retry notes, copied whole into a prompts config's advice.position_block when its system advice group declares position_checks on (neg_position_checks.check_switch). Nothing else reads this file; the attempt 3 base variant (D-1249 item 3) carries these texts.",
+ "texts": {
+  "head": "POSITIONS ON RECORD BY PROPOSAL (computed by Python from the record above; ids, parties and rounds only):",
+  "own": "YOUR positions on this proposal (latest round first):",
+  "others": "OTHER parties' positions on this proposal:",
+  "no_own": "you have no recorded position on this proposal",
+  "no_others": "no other party has a recorded position on this proposal",
+  "red_line": "RED LINE",
+  "whole_article": "(on the whole article)",
+  "rule": "A conflict is only against your own recorded position: another party's objection is never your conflict. With no position of your own on a proposal, its conflict is not_stated and its basis inferred. A proposal your RED LINE applies to is rejected or countered, never accepted and never given in a trade.",
+  "retry_json": "YOUR PREVIOUS REPLY COULD NOT BE READ AS ONE JSON OBJECT. Reply again with one complete JSON object and nothing else.",
+  "retry_unsupported": "A CHECK FOUND YOUR PREVIOUS ADVICE ON {ids} NOT SUPPORTED BY WHAT IT CITES. Reply again with the whole JSON object; for those proposals cite only passages and positions that support the advice, and use your own positions on record for a conflict."
+ }
+}

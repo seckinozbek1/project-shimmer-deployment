@@ -252,6 +252,64 @@ class StandingOrdersChecks(unittest.TestCase):
             fx.write('cloud_reference_spend.jsonl', '\n'.join([old, line('r1', good), bad]))
             self.assertFalse(soc.check_api_key(fx.ctx(), names)[0], bad)
 
+    def test_api_key_rule4_line_stands_in_for_an_evet(self):
+        # 2 Dec 2026, audit G-20261202-1320 item 4b: rules 3 and 4 approve spend up to the hard limit with no question;
+        # the lead's "Onay: kural 4, D-n (...)" line under the heading stands in for an evet, never beside one.
+        fx = self.fx
+        fx.write('FOR_SECKIN.md', '# For Seckin\n\n## 2026-12-02 13:30 +0300: Bilgi: paid run\n\nOnay: kural 4, D-1164 (13:30)\n\n'
+                                  '## 2026-12-02 13:40 +0300: Bilgi: both\n\nOnay: kural 4, D-1164 (13:40)\nSeckin: evet (13:41)\n\n'
+                                  '## 2026-12-02 13:50 +0300: Bilgi: malformed\n\nOnay: kural 4 (13:50)\n')
+        names = {'SHIMMER_CONFIG_PATH'}
+        row = lambda run, heading: json.dumps({'event': 'close', 'run_id': run, 'time_utc': AFTER.isoformat(),
+                                               'key_source': 'SHIMMER_CONFIG_PATH', 'seckin_approved_heading': heading})
+        fx.write('cloud_reference_spend.jsonl', row('r1', '## 2026-12-02 13:30 +0300: Bilgi: paid run'))
+        self.assertEqual(state(soc.check_api_key(fx.ctx(), names)), 'kept')
+        for heading in ('## 2026-12-02 13:40 +0300: Bilgi: both', '## 2026-12-02 13:50 +0300: Bilgi: malformed'):
+            fx.write('cloud_reference_spend.jsonl', row('r2', heading))
+            self.assertFalse(soc.check_api_key(fx.ctx(), names)[0], heading)
+
+    def test_api_key_chain_read_from_the_measurement_file_when_the_close_row_has_none(self):
+        # 30 Nov 2026, D-1119: a close row without chain_run_ids_before reads it from its run folder's measurement
+        fx = self.fx
+        fx.write('FOR_SECKIN.md', '# For Seckin\n\n## 2026-11-09 19:00 +0300: SORU: paid run\n\nSeckin: evet (19:05)\n')
+        names = {'SHIMMER_CONFIG_PATH'}
+        good = '## 2026-11-09 19:00 +0300: SORU: paid run'
+        row = lambda run, **kw: json.dumps(dict({'event': 'close', 'run_id': run, 'time_utc': AFTER.isoformat(),
+                                                 'key_source': 'SHIMMER_CONFIG_PATH',
+                                                 'seckin_approved_heading': good}, **kw))
+        fx.write('cloud_reference_spend.jsonl', '\n'.join([row('r1'), row('r2', run_folder='f2')]))
+        self.assertFalse(soc.check_api_key(fx.ctx(), names)[0])   # no file: the old reading
+        folder = fx.root / 'output' / 'cloud_reference' / 'f2'
+        folder.mkdir(parents=True)
+        measurement = lambda **kw: (folder / 'replay_measurement.json').write_text(json.dumps(kw), encoding='utf-8')
+        measurement(run_id='r2', chain_run_ids_before=['r1'])
+        self.assertEqual(state(soc.check_api_key(fx.ctx(), names)), 'kept')
+        measurement(chain_run_ids_before=['r1'])                    # run id absent: read
+        self.assertEqual(state(soc.check_api_key(fx.ctx(), names)), 'kept')
+        measurement(run_id='other', chain_run_ids_before=['r1'])    # a mismatching run id: not read
+        self.assertEqual(state(soc.check_api_key(fx.ctx(), names)), 'broken')
+        (folder / 'replay_measurement.json').write_text('not json', encoding='utf-8')
+        self.assertEqual(state(soc.check_api_key(fx.ctx(), names)), 'broken')
+
+    def test_api_key_not_read_passes_only_with_no_spend_incomplete_and_no_model(self):
+        # D-1061: RUN3 stopped before reading any key (D-1046); its honest key_source 'not read' blocked every launch
+        fx = self.fx
+        fx.write('FOR_SECKIN.md', '# For Seckin\n\n## 2026-11-09 19:00 +0300: SORU: paid run\n\nSeckin: evet (19:05)\n')
+        names = {'SHIMMER_CONFIG_PATH'}
+        good = '## 2026-11-09 19:00 +0300: SORU: paid run'
+        row = lambda **kw: json.dumps(dict({'event': 'close', 'run_id': 'r1', 'time_utc': AFTER.isoformat(),
+                                            'key_source': 'not read', 'seckin_approved': {'heading': good},
+                                            'spent_usd': 0.0, 'complete': False, 'model': ''}, **kw))
+        fx.write('cloud_reference_spend.jsonl', row())
+        result = soc.check_api_key(fx.ctx(), names)
+        self.assertEqual(state(result), 'kept')
+        self.assertIn('1 with no key read and no spend', result[1])
+        for bad in (row(spent_usd=0.01), row(spent_usd='0'), row(spent_usd=False), row(spent_usd=None),
+                    row(complete=True), row(model='claude-sonnet'), row(key_source='env var'),
+                    row(seckin_approved={'heading': ''})):
+            fx.write('cloud_reference_spend.jsonl', bad)
+            self.assertFalse(soc.check_api_key(fx.ctx(), names)[0], bad)
+
     def test_rule_names_read_from_the_real_wrapper(self):
         # The live rule, not a fixture set: order 2 refused the judge seal when this read raised (15 Nov).
         before = os.environ.pop('SHIMMER_CONFIG_PATH', None)
@@ -424,6 +482,36 @@ class StandingOrdersChecks(unittest.TestCase):
             status['total_spend_usd'] = 100.0
             fx.write('cloud_reference_spend.jsonl', ceiling + '\n' + spent(10) + '\n')
             self.assertEqual(instance_reaper.note_warnings(status, store, now), [])   # below both warnings
+
+    def test_warning_once_per_crossing_and_names_the_hard_stop(self):
+        """Audit G-20261202-1320 item 4d: the Lambda warning names the hard stop (750), not the budget (751); a raised
+        limit whose new warning the spend already passed writes no second entry and order 3 holds; a later real
+        crossing of a higher warning writes a new one."""
+        fx = self.fx
+        now = datetime.now(timezone.utc)
+        store = fx.private / 'cloud_reference_spend.jsonl'
+        fx.write('cloud_reference_spend.jsonl', json.dumps({'event': 'ceiling', 'time_utc': '2026-11-09T20:00:00+00:00',
+                                                            'ceiling_usd': 160, 'warning_usd': 140}) + '\n')
+        fx.write('FOR_SECKIN.md', '# For Seckin\n\n## 2026-12-02 12:00 +0300: an older entry\n')
+
+        def at(warning, spend):
+            fx.write('budget_ledger.jsonl', json.dumps({'event': 'budget_change', 'budget_usd': 751, 'hard_stop_usd': 750,
+                                                        'warning_usd': warning, 'time_utc': '2026-12-02T09:38:00+00:00'}) + '\n')
+            status = {'total_spend_usd': spend, 'budget_usd': 751.0, 'hard_stop_usd': 750.0, 'warning_usd': warning,
+                      'last_run_utc': now.isoformat(), 'error': None}
+            fx.write('reaper_status.json', json.dumps(status))
+            with patch.object(instance_reaper, 'FOR_SECKIN', fx.private / 'FOR_SECKIN.md'):
+                return instance_reaper.note_warnings(status, store, now)
+        first = at(563.0, 663.19)
+        text = (fx.private / 'FOR_SECKIN.md').read_text(encoding='utf-8')
+        self.assertEqual(first, ['Lambda'])
+        self.assertIn('durma 750 USD', text)
+        self.assertNotIn('durma 751', text)
+        self.assertEqual(at(579.0, 663.19), [])                       # the limit raised, spend already past: no repeat
+        self.assertEqual(state(soc.check_budget(fx.ctx())), 'kept')   # order 3 holds on the one entry
+        self.assertEqual(at(700.0, 663.19), [])                       # below the new warning: nothing due
+        self.assertEqual(at(700.0, 705.0), ['Lambda'])                # a real crossing: written again
+        self.assertEqual((fx.private / 'FOR_SECKIN.md').read_text(encoding='utf-8').count('UYARI:'), 2)
 
     def test_the_fresh_read_waits_for_a_passing_row(self):
         fx = self.fx
@@ -734,7 +822,13 @@ NEUTRALISED = (
     (session_start, 'stale_reasons', lambda last, text, now=None: [],
      ('test_the_run_writes_its_result_and_the_session_start_prints_it',)),
     (soc, 'check_image', NEVER, ('test_image_every_east_launch_since_5_november_starts_from_the_copy',)),
-    (soc, 'check_api_key', NEVER, ('test_api_key_runs_need_one_evet_one_chain_and_a_rule_key',)),
+    (soc, 'check_api_key', NEVER, ('test_api_key_runs_need_one_evet_one_chain_and_a_rule_key',
+                                'test_api_key_chain_read_from_the_measurement_file_when_the_close_row_has_none')),
+    (soc, 'RULE4', re.compile(r'(?!x)x'), ('test_api_key_rule4_line_stands_in_for_an_evet',)),
+    (instance_reaper, 'announced', lambda text, kind, warning: False,
+     ('test_warning_once_per_crossing_and_names_the_hard_stop',)),
+    (soc, 'unread_and_unspent', lambda row: True, ('test_api_key_not_read_passes_only_with_no_spend_incomplete_and_no_model',)),
+    (soc, 'NOT_READ', 'never written', ('test_api_key_not_read_passes_only_with_no_spend_incomplete_and_no_model',)),
     (soc, 'load_wrapper', unregistered_wrapper, ('test_rule_names_read_from_the_real_wrapper',)),
     (soc, 'rule_names', lambda: {n for n, _ in soc.load_wrapper(soc.ROOT / 'scripts' / 'agent_wrapper.py').candidate_config_paths()},
      ('test_rule_names_read_from_the_real_wrapper',)),

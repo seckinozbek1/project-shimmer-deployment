@@ -518,8 +518,8 @@ def batch_run_folder(folder, step, bundles):
     return logs[0].parent if logs else None
 
 
-def evidence_exit_code(path):
-    """pipeline_exit_code of evidence/result.json in one collected_evidence.tar.gz (only that member is read)."""
+def evidence_result(path):
+    """evidence/result.json of one collected_evidence.tar.gz as a dict (only that member is read), else None."""
     import tarfile
     try:
         with tarfile.open(path, 'r:gz') as tar:
@@ -530,7 +530,26 @@ def evidence_exit_code(path):
             result = json.loads(handle.read().decode('utf-8')) if handle else None
     except (OSError, KeyError, ValueError, EOFError, tarfile.TarError):
         return None
-    return result.get('pipeline_exit_code') if isinstance(result, dict) else None
+    return result if isinstance(result, dict) else None
+
+
+def evidence_exit_code(path):
+    """pipeline_exit_code of evidence/result.json in one collected_evidence.tar.gz (only that member is read)."""
+    result = evidence_result(path)
+    return result.get('pipeline_exit_code') if result else None
+
+
+def evidence_ok(path):
+    """True for an evidence whose pipeline_exit_code is 0, or a B1 arm evidence (the bare model runs no pipeline,
+    so tools/ordinary_final_run.py writes pipeline_exit_code None by design) with pipeline_exit_code None,
+    execution_integrity_passed true and no reasons; the 30 Nov BETA_ST_B u2 batch was read as failed without it."""
+    result = evidence_result(path)
+    if not result:
+        return False
+    if result.get('pipeline_exit_code') == 0 and not isinstance(result.get('pipeline_exit_code'), bool):
+        return True
+    return (result.get('arm') == 'B1' and result.get('pipeline_exit_code') is None
+            and result.get('execution_integrity_passed') is True and result.get('reasons') in ([], None))
 
 
 def batch_form(folder, step, bundles):
@@ -607,12 +626,12 @@ def batch_state(folder, step, row, bundles):
                                           if not through_links(folder, p))
     if len(found) != n:
         problems.append('%d of %d batch evidences' % (len(found), n))
-    bad = [p.parent.name for p in found if evidence_exit_code(p) != 0]
+    bad = [p.parent.name for p in found if not evidence_ok(p)]
     if bad:
-        problems.append('%d evidences without pipeline_exit_code 0 (%s)' % (len(bad), ', '.join(bad[:3])))
+        problems.append('%d evidences without pipeline_exit_code 0 or a clean B1 arm (%s)' % (len(bad), ', '.join(bad[:3])))
     if problems:
         return 'failed', 'ended batch of %d: %s (%.3f USD)' % (n, '; '.join(problems), cost)
-    return 'done', 'ended batch, %d of %d batch evidences with pipeline_exit_code 0, terminated_and_cleaned (%.3f USD)' % (
+    return 'done', 'ended batch, %d of %d batch evidences with pipeline_exit_code 0 or a clean B1 arm, terminated_and_cleaned (%.3f USD)' % (
         len(found), n, cost)
 
 

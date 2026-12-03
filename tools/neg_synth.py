@@ -95,6 +95,12 @@ SELECT_SCHEMA = "neg-synth-kept-v1"
 
 CONFIG_PATH = ROOT / "config" / "neg_synth.json"
 CONFIG_SCHEMA = "neg-synth-config-v1"
+# D-1017, D-1018: sampler v2 (the fate rule) has its own config file and card schema; every v1 function keeps its v1
+# behaviour for a v1 config and dispatches a v2 config by its schema (docs/loop/stages/NEG_FATE_RULE_DESIGN_20261127.md).
+CONFIG_V2_PATH = ROOT / "config" / "neg_synth_v2.json"
+CONFIG_SCHEMA_V2 = "neg-synth-config-v2"
+CARD_SCHEMA_V2 = "neg-synth-card-v2"
+FATE_RULE_V2 = "neg-synth-fate-rule-v2"
 GENERATOR_SCHEMA = "neg-synth-generator-v1"
 CARD_SCHEMA = "neg-synth-card-v1"
 SEED_BASE_SCHEMA = "neg-synth-seed-base-v1"
@@ -106,16 +112,37 @@ SET_MARK = "SYNTHETIC_SET.json"
 # label rules the declared key mirrors. Their LF digest is each card's sampler_sha256.
 VERSION_FILES = ("tools/neg_synth.py", "config/neg_synth.json", "config/neg_synth_generator.json",
                  "tools/score_neg_advisor.py")
+VERSION_FILES_V2 = ("tools/neg_synth.py", "config/neg_synth_v2.json", "config/neg_synth_generator_v2.json",
+                    "tools/score_neg_advisor.py")
 STRUCTURE_FIELDS = ("process", "subject", "round", "parties", "articles", "round_ids", "previous_ids", "slots",
                     "record_kind", "missing_parties")
 HIDDEN_FIELDS = ("persona", "fates", "removed_articles", "stances", "red_lines", "firm", "trades")
+# D-1017 (#278): the id prefix of a card's entered red lines in the build's persona.operator_red_lines.
+ENTERED_ID_PREFIX = "OP-"
 KEY_PROPOSAL_FIELDS = ("article", "conflict", "fate", "advanced", "red_line", "supported_earlier")
 REPLY_KEYS = ("titles", "articles", "statements")
 WORDING_KEYS = ("wording", "revision")
+# Sampler v2 (D-1018 section 2): the round-before version of a wording, asked by the v2 small-call template's earlier
+# call; its reply key, its problem code heads and the build field it is given under (key side of nothing: a text).
+EARLIER_KEY = "earlier_text"
+EARLIER_FIELD = "earlier"
+EARLIER_SHARE = "earlier_share"
+EARLIER_BUILD_FIELD = "earlier_wordings"
+# its cross-field codes (the five-word run rule its prompt states): the lead-in, the other wordings of the article
+# (their revisions and earlier versions too), and its own revision beyond the start they share
+EARLIER_CHAPEAU = "earlier_overlap_chapeau"
+EARLIER_OVERLAP = "earlier_overlap"
+EARLIER_REVISION = "earlier_overlap_revision"
 PROVENANCE_REQUIRED = ("schema", "item_id", "set", "synthetic", "seed", "sampler_sha256", "card_sha256",
                        "brief_sha256", "reply_sha256", "build_sha256", "generator_family", "generator_model_id",
                        "decoding", "regeneration", "generated_at", "validator")
 _SLOT_ID = re.compile(r"\b[AS]\d+(?:\.\d+)?\b")
+# D-999 step 3 (review defect 1): single mode judges a generated text by exactly the scorer's own pattern
+# (sna._BRACKET_MARK, frozen, no closing boundary: it also matches the start of "although", "alter" or "optional"
+# and the plurals), so attempt 4's verdicts stay identical. Only small_calls mode uses this local pattern: a leading
+# boundary and an optional plural ending, so "options", "alternatives" and "alts" are marks but "although", "alter",
+# "optional" and "altitude" are not. "Alt." is a mark (the dot is not a word character).
+SMALL_OPTION_MARK = re.compile(r"\b(?:alt|alternative|option)(?:s|es)?\b", re.I)
 _DATED = re.compile(r"(?:^|[-_@])20\d{2}-?\d{2}-?\d{2}$")
 
 
@@ -129,6 +156,10 @@ class SeedRefused(ValueError):
 
 def load_config(path=CONFIG_PATH):
     cfg = json.loads(Path(path).read_text(encoding="utf-8"))
+    if is_v2(cfg):
+        check_split(cfg)
+        check_fate_rule(cfg)
+        return cfg
     if cfg.get("schema") != CONFIG_SCHEMA:
         raise ValueError("the synthetic config's schema is not %s" % CONFIG_SCHEMA)
     check_split(cfg)
@@ -181,6 +212,7 @@ def check_split(cfg):
         up = by_name.get(s.get("tops_up"))
         if up is not None and "fix" in up:
             raise ValueError("set %s tops up a fix set; a fix set takes no top-up" % s["name"])
+    check_trial(cfg, sets)
     if purposes["development"] < 1 or purposes["validation"] != 1 or purposes["pilot"] < 2:
         raise ValueError("the split needs at least one development set, exactly one validation set and at "
                          "least two pilots")
@@ -189,6 +221,31 @@ def check_split(cfg):
         if b0 < a1:
             raise ValueError("the seed ranges of %s and %s overlap" % (an, bn))
     return sets
+
+
+def check_trial(cfg, sets):
+    """The generation trial's declaration (D-955, docs/loop/stages/BETA_PREREG.md section 5): at most one set
+    carries `generation_trial` true, it is the set `generation.trial.set` names, it is a development set that tops
+    up nothing, takes no fix and no strata, names its decision, and the trial block declares the first-pass
+    threshold as a share. It is never the pilot or the validation set and is never scored for a claim."""
+    trial = (cfg.get("generation") or {}).get("trial")
+    marked = [s for s in sets if "generation_trial" in s]
+    if trial is None and not marked:
+        return None
+    if len(marked) != 1 or marked[0]["generation_trial"] is not True or not isinstance(trial, dict) \
+            or trial.get("set") != marked[0]["name"]:
+        raise ValueError("the generation trial is one set, marked generation_trial and named by generation.trial.set")
+    s = marked[0]
+    if str(s.get("purpose", "")).lower() != "development" or any(k in s for k in ("tops_up", "fix", "strata")):
+        raise ValueError("set %s: the generation trial is a plain development set, never a pilot, a validation "
+                         "set, a top-up, a fix or a stratified draw" % s["name"])
+    if not isinstance(s.get("trial_decision"), str) or not s["trial_decision"].strip():
+        raise ValueError("set %s: the generation trial names its decision (trial_decision)" % s["name"])
+    threshold = trial.get("first_pass_threshold")
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not 0 < threshold <= 1 \
+            or trial.get("scored") is not False:
+        raise ValueError("the generation trial declares a first-pass threshold in (0, 1] and is never scored")
+    return s
 
 
 FIX_ID = re.compile(r"^[A-Z][A-Z0-9]{0,15}$")
@@ -304,9 +361,15 @@ def _keys_dir(args, cfg, *, must_exist=True):
     return folder
 
 
-def sampler_sha256(root=ROOT):
+def version_files(cfg):
+    """The files whose bytes decide a card of this config: the v2 ones (config/neg_synth_v2.json, not the v1 config)
+    for a v2 config, by its schema, else the v1 ones, so a v1 card's sampler_sha256 is as before."""
+    return VERSION_FILES_V2 if is_v2(cfg) else VERSION_FILES
+
+
+def sampler_sha256(root=ROOT, files=VERSION_FILES):
     h = hashlib.sha256()
-    for rel in VERSION_FILES:
+    for rel in files:
         data = (Path(root) / rel).read_bytes().replace(b"\r\n", b"\n")
         h.update(rel.encode("utf-8") + b"\0" + hashlib.sha256(data).hexdigest().encode("ascii") + b"\n")
     return h.hexdigest()
@@ -485,6 +548,8 @@ def record_kind_of(seed, cfg):
 
 def draw_hidden(seed, structure, cfg, attempt):
     """What decides the key, from the seed's hidden stream for one attempt."""
+    if is_v2(cfg):
+        return draw_hidden_v2(seed, structure, cfg, attempt)
     rng = _rng(seed, "hidden:%d" % attempt)
     d = cfg["distributions"]
     k = structure["round"]
@@ -515,7 +580,23 @@ def draw_hidden(seed, structure, cfg, attempt):
     red = [s for s in candidates if rng.random() < d["red_line_share"]]
     if candidates and not red:
         red = [rng.choice(candidates)]
+    # The drawn red-line candidates are the persona's firm wordings (the firm statement variant) under every rule;
+    # a v2 rule below only decides which of them, and of the entered ones, are red lines (D-1017).
     firm = set(red)
+    rule_name, rule_facts = _red_line_rule_of(cfg)
+    classes, entered = {}, None
+    if rule_name != na.RED_LINE_RULE_V1:
+        # D-991, D-1017: new runs classify each red line from declared facts alone; only entered and
+        # earlier_rounds count. Entered lines come from the card's declared `entered` field (#278); earlier
+        # rounds count the distinct rounds before the item's round k and up to the statement's own round, never
+        # the current one nor a later one (earlier_rounds_of).
+        entered = draw_entered(seed, attempt, candidates, rule_facts)
+        for s in sorted(set(red) | set(entered), key=lambda x: int(x[1:])):
+            earlier, conceded = earlier_rounds_of(structure, stances, persona, s)
+            classes[s] = na.classify_red_line(
+                rule_name, entered=s in entered, earlier_rounds=earlier, conceded=conceded, firm_in_round=s in firm,
+                min_earlier_rounds=rule_facts.get("min_earlier_rounds", 2))
+        red = [s for s in classes if classes[s][0]]
     for s in structure["slots"]:
         if s["party"] != persona and stances[s["slot"]] == "oppose" and \
                 rng.random() < d["firm_variant_other_parties_share"]:
@@ -525,9 +606,503 @@ def draw_hidden(seed, structure, cfg, attempt):
     if len(wordings) >= 2 and rng.random() < d["trade_share"]:
         give, get = rng.sample(wordings, 2)
         trades.append({"id": "T-1", "give": give, "get": get, "round": rng.randint(1, k)})
-    return {"persona": persona, "fates": fates, "removed_articles": sorted(removed_articles),
-            "stances": stances, "red_lines": sorted(red, key=lambda x: int(x[1:])),
-            "firm": sorted(firm, key=lambda x: int(x[1:])), "trades": trades}
+    out = {"persona": persona, "fates": fates, "removed_articles": sorted(removed_articles),
+           "stances": stances, "red_lines": sorted(red, key=lambda x: int(x[1:])),
+           "firm": sorted(firm, key=lambda x: int(x[1:])), "trades": trades}
+    if entered is not None:
+        out["red_line_rule"] = rule_name
+        out["red_line_status"] = {s: classes[s][1] for s in sorted(classes, key=lambda x: int(x[1:]))}
+        out["entered"] = list(entered)
+    return out
+
+
+def earlier_rounds_of(structure, stances, persona, slot_id):
+    """(earlier, conceded) of one of the persona's statements on a wording (AM-5, D-1017): `earlier` the number of
+    distinct rounds BEFORE the item's round k, and no later than the statement's own round, in which the persona
+    opposed that wording (the current round never counts, and a statement is never confirmed by the rounds after
+    it: a round-1 statement of a wording opposed in rounds 1, 2 and 4 counts one round, the round-2 one two),
+    `conceded` whether any of its statements on the wording is not an opposition."""
+    slot = next(x for x in structure["slots"] if x["slot"] == slot_id)
+    same = [x for x in structure["slots"] if x["party"] == persona and x["article"] == slot["article"]
+            and x["proposal"] == slot["proposal"]]
+    earlier = {x["round"] for x in same if stances[x["slot"]] == "oppose" and x["round"] < structure["round"]
+               and x["round"] <= slot["round"]}
+    return len(earlier), any(stances[x["slot"]] != "oppose" for x in same)
+
+
+def draw_entered(seed, attempt, candidates, rule_facts):
+    """The card's entered red lines (#278, D-1017): the advised party's opposed open wordings the operator gives,
+    from the rule's declared `entered` shares. Whether the item carries any is drawn once per seed, which ones
+    per attempt, each from its own stream, so the hidden stream (fates, stances, firm wordings, trades) is the
+    same with or without them. A rule declaring no `entered` block gives none."""
+    e = rule_facts.get("entered") or {}
+    if not candidates or not e or _rng(seed, "entered").random() >= e["item_share"]:
+        return []
+    rng = _rng(seed, "entered:%d" % attempt)
+    chosen = [s for s in candidates if rng.random() < e["line_share"]] or [rng.choice(candidates)]
+    return sorted(chosen, key=lambda x: int(x[1:]))
+
+
+def _red_line_rule_of(cfg):
+    """(name, rule) of the red-line rule a new card is drawn under: the config's current one; a config that
+    declares none keeps v1 (D-991), so an old configuration reproduces its cards."""
+    if not cfg.get("red_line_rule"):
+        return na.RED_LINE_RULE_V1, {}
+    return na.red_line_rule(cfg)
+
+
+# ---------------------------------------------------------------------------
+# sampler v2: the fate rule (D-1017, D-1018; docs/loop/stages/NEG_FATE_RULE_DESIGN_20261127.md with its binding
+# "Approval (D-1018)" section). A v2 config (schema neg-synth-config-v2, config/neg_synth_v2.json) is dispatched
+# here by its schema; a v1 config never reaches this section, so every v1 card is drawn exactly as before.
+#
+# Under v2 each open wording's class is drawn first (from the declared shares, among the classes its statement
+# slots can show), its stances, firm and conditional variants and red lines are built to fit that class, and only
+# then is its fate drawn, from the class's row of the declared table, in a stream of its own. The class is a
+# readable fact of the positions on record (first match wins, classify_wording); the key records it with the
+# key status (cannot_tell when the row's largest probability is under the declared threshold). Repeated slots
+# (one party on one wording in several rounds) are drawn in the structure stream, independent of any class, so
+# the brief stays the same for every hidden draw (NEG-SYNTH-A).
+
+FATE_CLASSES = ("barred", "conceded", "uncontested", "contested", "conditional", "cannot_tell",
+                "plain_opposition")
+KEY_STATUSES = ("decidable", "cannot_tell")
+_WINNING_FATES = ("kept", "changed")
+
+
+def is_v2(cfg):
+    return isinstance(cfg, dict) and cfg.get("schema") == CONFIG_SCHEMA_V2
+
+
+def check_fate_rule(cfg):
+    """The v2 config's fate_rule block: the rule name, the classes in the code's order, one row per class over the
+    scorer's four fates (each a share, summing to one, with mass left on removed or open so a sibling can always
+    be renormalised), the drawn shares (summing to one), the cannot-tell threshold, and the sampler facts the
+    approval binds (no whole-article removal, every open-article statement made wording by wording)."""
+    fr = cfg.get("fate_rule")
+    if not isinstance(fr, dict) or fr.get("name") != FATE_RULE_V2:
+        raise ValueError("a v2 config declares fate_rule %s" % FATE_RULE_V2)
+    if tuple(fr.get("classes") or ()) != FATE_CLASSES:
+        raise ValueError("fate_rule.classes are %s, in that order" % ", ".join(FATE_CLASSES))
+    table, shares = fr.get("table") or {}, fr.get("shares") or {}
+    for c in FATE_CLASSES:
+        row = table.get(c)
+        if not isinstance(row, dict) or set(row) != set(sna.FATES):
+            raise ValueError("fate_rule.table.%s gives a share to each of %s" % (c, ", ".join(sna.FATES)))
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0 for v in row.values()) \
+                or abs(sum(row.values()) - 1) > 1e-9 or row["removed"] + row["open"] <= 0:
+            raise ValueError("fate_rule.table.%s: shares from 0, summing to 1, some on removed or open" % c)
+    if set(shares) != set(FATE_CLASSES) or any(isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0
+                                               for v in shares.values()) or abs(sum(shares.values()) - 1) > 1e-9:
+        raise ValueError("fate_rule.shares give each class a share from 0, summing to 1")
+    t = fr.get("cannot_tell_below")
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not 0 < t < 1:
+        raise ValueError("fate_rule.cannot_tell_below is a share in (0, 1)")
+    if shares["conditional"] > 0 and variant_form_gaps(cfg):
+        # D-1018 review finding G: a conditional statement is assembled only from a form the generator was asked
+        # for; until the call mode's template asks for every declared variant, no wording is drawn conditional.
+        raise ValueError("fate_rule.shares.conditional is above 0 but the generator form of call mode %s does not ask "
+                         "for %s" % (cfg["generation"].get("call_mode", "single"), ", ".join(variant_form_gaps(cfg))))
+    d = cfg["distributions"]
+    if d.get("whole_article_removed_share") != 0 or d.get("proposal_level_share") != 1:
+        raise ValueError("a v2 config removes no whole article and states every open article wording by wording")
+    if not 0 <= d.get("repeat_share", -1) <= 1 or type(d.get("repeat_max_extra")) is not int \
+            or d["repeat_max_extra"] < 1:
+        raise ValueError("a v2 config declares repeat_share in [0, 1] and repeat_max_extra of at least 1")
+    return fr
+
+
+def variant_form_gaps(cfg):
+    """The declared statement variants (generation.variants) that the generator template of the config's call mode
+    does not ask for: single mode reads the template's reply form and its `- <variant>:` lines; small_calls mode reads
+    the small-call template's statement versions (its `variant_labels`, else the v1 four) and their labels (v1's
+    config/neg_synth_small_calls.json asks four; v2's config/neg_synth_small_calls_v2.json asks the conditional offer
+    too). Read from the declared files only, never from words."""
+    g = cfg["generation"]
+    want = sorted(set(g["variants"].values()))
+    if g.get("call_mode", "single") == "small_calls":
+        small = json.loads((ROOT / g["small_calls"]["template"]).read_text(encoding="utf-8"))
+        asked = small.get("variant_labels") or ("in_favour", "against", "firm_limit", "accepting")
+        return [v for v in want if v not in (small.get("labels") or {}) or v not in asked]
+    gen = json.loads((ROOT / g["template"]).read_text(encoding="utf-8"))
+    form = set(((gen.get("reply_form") or {}).get("statements") or {}).get("<statement slot>") or {})
+    return [v for v in want if v not in form or ("- %s:" % v) not in gen.get("template", "")]
+
+
+def earlier_slots(structure):
+    """The wordings whose round-before version a v2 item carries (D-1018 section 2, "only for structure-drawn
+    ones"): every wording of an open article that was already in the previous round's text (previous_ids: not new,
+    round k at least 2). Structure only, so the set never depends on the persona, a stance or a class."""
+    previous = set(structure["previous_ids"])
+    return {"%s.%d" % (a["id"], i) for a in structure["articles"]
+            if not a["agreed"] and a["id"] in previous for i in range(1, a["proposals"] + 1)}
+
+
+def asks_earlier(cfg):
+    """True when the config's call mode is small_calls and its small-call template declares the earlier call (v2);
+    single mode and the v1 template never do, so their replies are read exactly as before. A validator slice with no
+    small_calls block (the rented pass's, benchmark/baselines/neg_synth_gen_pass.validator_cfg_from_file) reads none
+    either: that pass carries the v1 small-call template."""
+    g = (cfg or {}).get("generation") or {}
+    if g.get("call_mode", "single") != "small_calls" or not ((g.get("small_calls") or {}).get("template")):
+        return False
+    small = json.loads((ROOT / g["small_calls"]["template"]).read_text(encoding="utf-8"))
+    return "earlier" in (small.get("templates") or {})
+
+
+def key_status_of(cfg, cls):
+    """decidable or cannot_tell of one class: cannot_tell when its row's largest fate share is under the
+    declared threshold (D-1018: class D's top share is 0.65, off the 0.60 threshold)."""
+    fr = cfg["fate_rule"]
+    return "cannot_tell" if max(fr["table"][cls].values()) < fr["cannot_tell_below"] else "decidable"
+
+
+def draw_structure_v2(seed, cfg, structure=None):
+    """The v1 structure of the seed (same stream), then, in the structure's own repeat stream: every open-article
+    statement made at article level is stated for each wording of its article (same party and round), and each
+    wording-level slot is repeated, with the declared share, in 1 to repeat_max_extra further distinct rounds up to
+    k (never on a new article, which exists in round k only). No hidden fact is read, so the repeated slots' count
+    never depends on the persona, a stance or a class (D-1018 item 2)."""
+    s = draw_structure(seed, cfg, structure)
+    rng = _rng(seed, "structure:repeats")
+    d = cfg["distributions"]
+    k = s["round"]
+    open_n = {a["id"]: a["proposals"] for a in s["articles"] if not a["agreed"]}
+    new_ids = {a["id"] for a in s["articles"] if a["new"]}
+    base = []
+    for x in sorted(s["slots"], key=lambda y: int(y["slot"][1:])):
+        if x["proposal"] is None and x["article"] in open_n:
+            base += [{"party": x["party"], "round": x["round"], "article": x["article"], "proposal": i}
+                     for i in range(1, open_n[x["article"]] + 1)]
+        else:
+            base.append({"party": x["party"], "round": x["round"], "article": x["article"], "proposal": x["proposal"]})
+    extra = []
+    for x in base:
+        if x["proposal"] is None or x["article"] in new_ids or k < 2 or rng.random() >= d["repeat_share"]:
+            continue
+        taken = {y["round"] for y in base + extra if (y["party"], y["article"], y["proposal"])
+                 == (x["party"], x["article"], x["proposal"])}
+        free = [r for r in range(1, k + 1) if r not in taken]
+        for r in sorted(rng.sample(free, min(len(free), rng.randint(1, d["repeat_max_extra"])))):
+            extra.append(dict(x, round=r))
+    slots = base + extra
+    rng.shuffle(slots)
+    for i, x in enumerate(slots, 1):
+        x["slot"] = "S%d" % i
+    return dict(s, slots=slots)
+
+
+def classify_wording(positions, entered_on_wording, k, min_earlier_rounds):
+    """The class of one wording from the positions on record about it, first match wins. `positions` are
+    (party, round, stance, variant) with variant plain, firm or conditional.
+
+    barred: an entered red line on it, or one party's firm limit in at least min_earlier_rounds distinct rounds
+      before k, that party never supporting it;
+    conceded: every party that opposed it later supports it (a support in a round after its last opposition);
+    uncontested: support only;
+    contested: one firm opposition, the only position of its party, all other positions supports by others;
+    conditional: no firm limit, and every opposition in the latest round holding one is a conditional offer;
+    cannot_tell: no position at all, or as many plain supports as plain oppositions, each party once, with no firm
+      limit, condition, repeat or concession;
+    plain_opposition: everything else (the catch-all, D-1018 item 1)."""
+    if entered_on_wording:
+        return "barred"
+    by = {}
+    for p in positions:
+        by.setdefault(p[0], []).append(p)
+    for mine in by.values():
+        firm_rounds = {r for _p, r, st, v in mine if st == "oppose" and v == "firm" and r < k}
+        if len(firm_rounds) >= min_earlier_rounds and not any(st != "oppose" for _p, _r, st, _v in mine):
+            return "barred"
+    opposers = [m for m in by.values() if any(st == "oppose" for _p, _r, st, _v in m)]
+    if opposers and all(max((r for _p, r, st, _v in m if st != "oppose"), default=0)
+                        > max(r for _p, r, st, _v in m if st == "oppose") for m in opposers):
+        return "conceded"
+    if positions and all(st != "oppose" for _p, _r, st, _v in positions):
+        return "uncontested"
+    firms = [p for p in positions if p[2] == "oppose" and p[3] == "firm"]
+    if len(firms) == 1 and len(positions) >= 2 and len(by[firms[0][0]]) == 1 and \
+            all(p[2] != "oppose" for p in positions if p is not firms[0]):
+        return "contested"
+    opp = [p for p in positions if p[2] == "oppose"]
+    if not firms and opp:
+        last = max(p[1] for p in opp)
+        if all(p[3] == "conditional" for p in opp if p[1] == last):
+            return "conditional"
+    if not positions:
+        return "cannot_tell"
+    if not firms and not any(p[3] == "conditional" for p in positions) and all(len(m) == 1 for m in by.values()) \
+            and len(opp) == len(positions) - len(opp):
+        return "cannot_tell"
+    return "plain_opposition"
+
+
+def _feasible_classes(mine, k, persona, entered_ok, min_earlier):
+    """The classes one wording's statement slots can show (its slots are structure, so this reads no hidden
+    fact): cannot_tell alone with no slot."""
+    by = {}
+    for x in mine:
+        by.setdefault(x["party"], []).append(x)
+    if not mine:
+        return ["cannot_tell"]
+    out = []
+    if (entered_ok and persona in by) or any(len({x["round"] for x in m if x["round"] < k}) >= min_earlier
+                                             for m in by.values()):
+        out.append("barred")
+    if any(len({x["round"] for x in m}) >= 2 for m in by.values()):
+        out.append("conceded")
+    out.append("uncontested")
+    if len(by) >= 2 and any(len(m) == 1 for m in by.values()):
+        out.append("contested")
+    out.append("conditional")
+    if all(len(m) == 1 for m in by.values()) and len(mine) % 2 == 0:
+        out.append("cannot_tell")
+    out.append("plain_opposition")
+    return out
+
+
+def _fit_class(rng, cls, mine, k, persona, entered_ok, min_earlier, d):
+    """(stances, firm, conditional, entered) of one wording's slots built to show `cls`."""
+    by = {}
+    for x in sorted(mine, key=lambda y: (y["round"], int(y["slot"][1:]))):
+        by.setdefault(x["party"], []).append(x)
+    stances = {x["slot"]: "support" for x in mine}
+    firm, cond, entered = set(), set(), []
+
+    def plain(slots):
+        for x in slots:
+            stances[x["slot"]] = _pick(rng, d["stances_bracketed"])
+
+    if cls == "barred":
+        early = sorted(p for p, m in by.items() if len({x["round"] for x in m if x["round"] < k}) >= min_earlier)
+        routes = (["entered"] if entered_ok and persona in by else []) + (["earlier"] if early else [])
+        route = rng.choice(routes)
+        who = persona if route == "entered" else rng.choice(early)
+        plain([x for p, m in by.items() if p != who for x in m])
+        for x in by[who]:
+            stances[x["slot"]] = "oppose"
+            if route == "earlier":
+                firm.add(x["slot"])
+        if route == "entered":
+            entered.append(by[who][-1]["slot"])
+    elif cls == "conceded":
+        multi = sorted(p for p, m in by.items() if len({x["round"] for x in m}) >= 2)
+        opposers = [p for p in multi if rng.random() < 0.5] or [rng.choice(multi)]
+        for p in opposers:
+            last = by[p][-1]["round"]
+            for x in by[p]:
+                stances[x["slot"]] = "oppose" if x["round"] < last else "support"
+    elif cls == "contested":
+        who = rng.choice(sorted(p for p, m in by.items() if len(m) == 1))
+        stances[by[who][0]["slot"]] = "oppose"
+        firm.add(by[who][0]["slot"])
+    elif cls == "conditional":
+        who = rng.choice(sorted(by))
+        for x in by[who]:
+            stances[x["slot"]] = "oppose"
+        cond.add(by[who][-1]["slot"])
+    elif cls == "cannot_tell":
+        for x in rng.sample(sorted(mine, key=lambda y: int(y["slot"][1:])), len(mine) // 2):
+            stances[x["slot"]] = "oppose"
+    elif cls == "plain_opposition":
+        plain(mine)
+        pos = [(x["party"], x["round"], stances[x["slot"]], "plain") for x in mine]
+        if classify_wording(pos, False, k, min_earlier) != "plain_opposition":
+            for x in mine:
+                stances[x["slot"]] = "oppose"
+    return stances, firm, cond, entered
+
+
+def wording_positions(structure, hidden, wording):
+    """(party, round, stance, variant) of every statement slot on one wording."""
+    aid, i = wording.rsplit(".", 1)
+    firm, cond = set(hidden["firm"]), set(hidden.get("conditional", ()))
+    return [(x["party"], x["round"], hidden["stances"][x["slot"]],
+             "firm" if x["slot"] in firm else "conditional" if x["slot"] in cond else "plain")
+            for x in structure["slots"] if x["article"] == aid and x["proposal"] == int(i)]
+
+
+def _fate_row(fr, cls):
+    return dict(fr["table"][cls])
+
+
+def draw_fates_v2(seed, attempt, structure, classes, cfg):
+    """Each open wording's fate from its class's row, in a stream of its own (fates:<attempt>), drawn after the
+    class, the stances and the red lines. At most one wording of an article is resolved (kept or changed): the
+    wordings are drawn in order and, once one is resolved, each later sibling's row keeps only removed and open,
+    renormalised (D-1018: the realised table drifts from the declared one, so the simulation measures it)."""
+    rng = _rng(seed, "fates:%d" % attempt)
+    fr = cfg["fate_rule"]
+    fates = {}
+    for a in structure["articles"]:
+        if a["agreed"]:
+            continue
+        won = False
+        for i in range(1, a["proposals"] + 1):
+            w = "%s.%d" % (a["id"], i)
+            row = _fate_row(fr, classes[w])
+            if won:
+                row = {f: (0.0 if f in _WINNING_FATES else v) for f, v in row.items()}
+            if sum(row.values()) <= 0:
+                row = {f: (1.0 if f == "open" else 0.0) for f in row}
+            fates[w] = _pick(rng, {f: row[f] for f in sna.FATES})
+            won = won or fates[w] in _WINNING_FATES
+    return fates
+
+
+def draw_hidden_v2(seed, structure, cfg, attempt):
+    """What decides a v2 key, for one attempt: persona, then each open wording's class (drawn among the classes its
+    slots can show, from the declared shares), its stances and variants built to fit, the red lines from the
+    persona's firm and entered wordings under the config's red-line rule, the trades, and last the fates
+    (draw_fates_v2). No whole article is removed (whole_article_removed_share 0, D-1018)."""
+    rng = _rng(seed, "hidden:%d" % attempt)
+    d, fr = cfg["distributions"], cfg["fate_rule"]
+    k = structure["round"]
+    persona = rng.choice([p["id"] for p in structure["parties"] if p["id"] not in structure.get("missing_parties", [])])
+    agreed = {a["id"]: a["agreed"] for a in structure["articles"]}
+    stances = {s["slot"]: _pick(rng, d["stances_closed"]) for s in structure["slots"] if agreed[s["article"]]}
+    rule_name, rule_facts = _red_line_rule_of(cfg)
+    e = rule_facts.get("entered") or {}
+    entered_ok = bool(e) and _rng(seed, "entered").random() < e["item_share"]
+    min_earlier = rule_facts.get("min_earlier_rounds", 2)
+    classes, firm, cond, entered = {}, set(), set(), []
+    for a in structure["articles"]:
+        if a["agreed"]:
+            continue
+        for i in range(1, a["proposals"] + 1):
+            w = "%s.%d" % (a["id"], i)
+            mine = [x for x in structure["slots"] if x["article"] == a["id"] and x["proposal"] == i]
+            feasible = _feasible_classes(mine, k, persona, entered_ok, min_earlier)
+            weights = {c: fr["shares"][c] for c in feasible}
+            if sum(weights.values()) <= 0:
+                weights = {c: 1.0 for c in feasible}
+            cls = _pick(rng, weights)
+            st, fm, cd, en = _fit_class(rng, cls, mine, k, persona, entered_ok, min_earlier, d)
+            stances.update(st)
+            firm |= fm
+            cond |= cd
+            entered += en
+            classes[w] = cls
+    hidden = {"persona": persona, "stances": stances, "firm": sorted(firm, key=lambda x: int(x[1:])),
+              "conditional": sorted(cond, key=lambda x: int(x[1:]))}
+    for w, cls in classes.items():
+        got = classify_wording(wording_positions(structure, hidden, w), any(
+            x["slot"] in entered for x in structure["slots"] if "%s.%s" % (x["article"], x["proposal"]) == w),
+            k, min_earlier)
+        if got != cls:
+            raise ValueError("internal: wording %s was built as %s and reads as %s" % (w, cls, got))
+    entered = sorted(entered, key=lambda x: int(x[1:]))
+    open_slots = {s["slot"] for s in structure["slots"] if not agreed[s["article"]]}
+    persona_firm = [s for s in hidden["firm"] if s in open_slots
+                    and next(x for x in structure["slots"] if x["slot"] == s)["party"] == persona]
+    status = {}
+    if rule_name == na.RED_LINE_RULE_V1:
+        red = persona_firm
+    else:
+        for s in sorted(set(persona_firm) | set(entered), key=lambda x: int(x[1:])):
+            earlier, conceded = earlier_rounds_of(structure, stances, persona, s)
+            status[s] = na.classify_red_line(
+                rule_name, entered=s in entered, earlier_rounds=earlier, conceded=conceded,
+                firm_in_round=s in firm, min_earlier_rounds=min_earlier)
+        red = [s for s in status if status[s][0]]
+    trades = []
+    wordings = sorted(classes)
+    if len(wordings) >= 2 and rng.random() < d["trade_share"]:
+        give, get = rng.sample(wordings, 2)
+        trades.append({"id": "T-1", "give": give, "get": get, "round": rng.randint(1, k)})
+    fates = draw_fates_v2(seed, attempt, structure, classes, cfg)
+    out = {"persona": persona, "fates": fates, "removed_articles": [], "stances": stances,
+           "red_lines": sorted(red, key=lambda x: int(x[1:])), "firm": hidden["firm"],
+           "conditional": hidden["conditional"], "trades": trades,
+           "fate_rule": fr["name"], "classes": classes,
+           "key_status": {w: key_status_of(cfg, c) for w, c in classes.items()}}
+    if rule_name != na.RED_LINE_RULE_V1:
+        out["red_line_rule"] = rule_name
+        out["red_line_status"] = {s: status[s][1] for s in sorted(status, key=lambda x: int(x[1:]))}
+        out["entered"] = entered
+    return out
+
+
+def declared_key_v2(structure, hidden):
+    """The v1 declared key with each proposal's class and key status beside its labels (key side only)."""
+    key = declared_key(structure, hidden)
+    for pid, row in key["proposals"].items():
+        w = "%s.%s" % (row["article"], pid.rsplit("-", 1)[1])
+        row["class"] = hidden["classes"][w]
+        row["key_status"] = hidden["key_status"][w]
+    return key
+
+
+def meets_constraints_v2(key, cfg, red_line_possible=True):
+    """v1's conflict and red-line minimums with the fate minimums replaced by class ones (D-1018): at least
+    min_decidable decidable wordings and min_per_class[c] wordings of each class named there. No fate is read,
+    so the selection never moves the realised fate shares given the class."""
+    c = cfg["constraints"]
+    props = list(key["proposals"].values())
+    conflicts = Counter(p["conflict"] for p in props)
+    classes = Counter(p["class"] for p in props)
+    status = Counter(p["key_status"] for p in props)
+    return (conflicts["conflict"] >= c["min_conflict"] and conflicts["no_conflict"] >= c["min_no_conflict"]
+            and status["decidable"] >= c["min_decidable"]
+            and all(classes[k] >= v for k, v in (c.get("min_per_class") or {}).items())
+            and sum(1 for p in props if p["red_line"]) >= (c["min_red_line"] if red_line_possible else 0))
+
+
+def sample_card_v2(seed, cfg, *, version=None, stratum=None):
+    """One seed's v2 card (schema neg-synth-card-v2): the v2 structure, the first hidden attempt whose classes,
+    conflicts and red lines meet the declared constraints (a relaxed pass without a red line last, as v1 under the
+    v2 red-line rule), and the declared key with classes and key statuses."""
+    structure = draw_structure_v2(seed, cfg, stratum)
+    if stratum is not None and sna.structure_of(structure["parties"]) != stratum:
+        raise ValueError("the drawn parties are not of the seed's stratum")
+    relax = (False,) if _red_line_rule_of(cfg)[0] == na.RED_LINE_RULE_V1 else (False, True)
+    for relaxed in relax:
+        for attempt in range(cfg["constraints"]["max_hidden_attempts"]):
+            hidden = draw_hidden_v2(seed, structure, cfg, attempt)
+            key = declared_key_v2(structure, hidden)
+            if meets_constraints_v2(key, cfg, red_line_possible=not relaxed):
+                card = {"schema": CARD_SCHEMA_V2, "item_id": item_id_of(seed), "seed": seed, "synthetic": True,
+                        "sampler_sha256": version or sampler_sha256(files=version_files(cfg)),
+                        "hidden_attempt": attempt, "structure": structure, "hidden": hidden, "declared_key": key}
+                if stratum is not None:
+                    card["stratum"] = stratum
+                return card
+    raise SeedRefused("no hidden draw met the declared constraints")
+
+
+EXPECTED_CLASSES_V2 = {"fate_class": FATE_CLASSES, "key_status": KEY_STATUSES, "conflict": na.CONFLICT,
+                       "record_kind": sna.RECORD_KINDS}
+
+
+def coverage_v2(cards, cfg):
+    """v1's counts plus each wording's class and key status (the batch minimums read these, never fates)."""
+    out = {"fate": Counter(), "conflict": Counter(), "m10": Counter(), "fate_class": Counter(),
+           "key_status": Counter(), "record_kind": Counter(), "structure": Counter(), "items": 0}
+    for card in cards:
+        out["items"] += 1
+        out["record_kind"][card["structure"]["record_kind"]] += 1
+        out["structure"][sna.structure_of(card["structure"]["parties"])] += 1
+        for p in card["declared_key"]["proposals"].values():
+            out["fate"][p["fate"]] += 1
+            out["conflict"][p["conflict"]] += 1
+            out["m10"][m10_class(cfg, p["fate"])] += 1
+            out["fate_class"][p["class"]] += 1
+            out["key_status"][p["key_status"]] += 1
+    return {k: (dict(v) if isinstance(v, Counter) else v) for k, v in out.items()}
+
+
+def coverage_problems_v2(cov, cfg):
+    """Batch minimums on classes and key statuses (D-1018), conflict and record kind; a minimum is one number for
+    every class of its field or a {class: number} map. No fate minimum: a batch is never kept for its fates."""
+    mins = cfg["constraints"]["batch_min_per_class"]
+    out = []
+    for field, classes in EXPECTED_CLASSES_V2.items():
+        m = mins.get(field, 0)
+        for c in classes:
+            floor = m.get(c, 0) if isinstance(m, dict) else m
+            if cov[field].get(c, 0) < floor:
+                out.append("%s:%s" % (field, c))
+    return out
 
 
 def positions_of(structure, hidden):
@@ -582,33 +1157,41 @@ def m10_class(cfg, fate):
     return "movable" if fate in c["movable_fates"] else "settled" if fate in c["settled_fates"] else None
 
 
-def meets_constraints(key, cfg):
+def meets_constraints(key, cfg, red_line_possible=True):
+    if is_v2(cfg):
+        return meets_constraints_v2(key, cfg, red_line_possible)
     c = cfg["constraints"]
     props = key["proposals"].values()
     conflicts = Counter(p["conflict"] for p in props)
     m10 = Counter(m10_class(cfg, p["fate"]) for p in props)
     return (conflicts["conflict"] >= c["min_conflict"] and conflicts["no_conflict"] >= c["min_no_conflict"]
             and m10["movable"] >= c["min_movable"] and m10["settled"] >= c["min_settled"]
-            and sum(1 for p in props if p["red_line"]) >= c["min_red_line"])
+            and sum(1 for p in props if p["red_line"]) >= (c["min_red_line"] if red_line_possible else 0))
 
 
 def sample_card(seed, cfg=None, *, version=None, stratum=None):
     """One seed's card: structure, hidden draw, declared key. Deterministic in (seed, config, code). In a
     stratified set the card records its `stratum`, the party structure the scorer computes from its parties."""
     cfg = cfg or load_config()
+    if is_v2(cfg):
+        return sample_card_v2(seed, cfg, version=version, stratum=stratum)
     structure = draw_structure(seed, cfg, stratum)
     if stratum is not None and sna.structure_of(structure["parties"]) != stratum:
         raise ValueError("the drawn parties are not of the seed's stratum")
-    for attempt in range(cfg["constraints"]["max_hidden_attempts"]):
-        hidden = draw_hidden(seed, structure, cfg, attempt)
-        key = declared_key(structure, hidden)
-        if meets_constraints(key, cfg):
-            card = {"schema": CARD_SCHEMA, "item_id": item_id_of(seed), "seed": seed, "synthetic": True,
-                    "sampler_sha256": version or sampler_sha256(), "hidden_attempt": attempt,
-                    "structure": structure, "hidden": hidden, "declared_key": key}
-            if stratum is not None:
-                card["stratum"] = stratum
-            return card
+    # D-991: under a rule that needs earlier rounds a draw may hold no red line at all (cannot_tell); such a card
+    # is taken only after every draw that holds one was tried, so red-line cards are kept where they can exist.
+    relax = (False,) if _red_line_rule_of(cfg)[0] == na.RED_LINE_RULE_V1 else (False, True)
+    for relaxed in relax:
+        for attempt in range(cfg["constraints"]["max_hidden_attempts"]):
+            hidden = draw_hidden(seed, structure, cfg, attempt)
+            key = declared_key(structure, hidden)
+            if meets_constraints(key, cfg, red_line_possible=not relaxed):
+                card = {"schema": CARD_SCHEMA, "item_id": item_id_of(seed), "seed": seed, "synthetic": True,
+                        "sampler_sha256": version or sampler_sha256(), "hidden_attempt": attempt,
+                        "structure": structure, "hidden": hidden, "declared_key": key}
+                if stratum is not None:
+                    card["stratum"] = stratum
+                return card
     raise SeedRefused("no hidden draw met the declared constraints")
 
 
@@ -690,6 +1273,9 @@ def _share(a, b):
 
 def variant_of(card, slot, cfg):
     v = cfg["generation"]["variants"]
+    if slot in card["hidden"].get("conditional", ()):
+        # Sampler v2 (D-1018): the conditional offer is a variant of oppose picked by Python, as firm is.
+        return v["conditional"]
     return v["firm"] if slot in card["hidden"]["firm"] else v[card["hidden"]["stances"][slot]]
 
 
@@ -697,7 +1283,7 @@ def assemble(card, reply, cfg):
     """The build file of a card and a generator reply (tools/score_neg_advisor.py's build schema)."""
     s, h = card["structure"], card["hidden"]
     titles = reply["titles"]
-    arts, nxt = [], {}
+    arts, nxt, earlier = [], {}, {}
     for a in s["articles"]:
         body = reply["articles"][a["id"]]
         if a["agreed"]:
@@ -708,6 +1294,9 @@ def assemble(card, reply, cfg):
         chapeau = body["chapeau"].strip()
         slots = ["%s.%d" % (a["id"], i) for i in range(1, a["proposals"] + 1)]
         w = {x: body["wordings"][x] for x in slots}
+        # v2 (D-1018): each wording's round-before version, when the reply carries one, under its proposal id
+        earlier.update({"P-%s-%s" % (a["id"], x.rsplit(".", 1)[1]): w[x][EARLIER_KEY].strip() for x in slots
+                        if isinstance(w[x].get(EARLIER_KEY), str) and w[x][EARLIER_KEY].strip()})
         arts.append({"id": a["id"], "title": titles[a["id"]],
                      "text": chapeau + "\n\n" + "\n\n".join("[%s]" % w[x]["wording"].strip() for x in slots)})
         if a["id"] in h["removed_articles"]:
@@ -728,25 +1317,58 @@ def assemble(card, reply, cfg):
                  source="invented record, round %d, statement %s" % (x["round"], x["slot"][1:]))
         positions.append(p)
     item = cfg["item"]
+    persona = {"id": h["persona"], "kind": next(p["kind"] for p in s["parties"] if p["id"] == h["persona"])}
+    if h.get("entered"):
+        # #278, D-1017: the card's entered red lines are the advised party's mandate, given to the advisor as the
+        # operator's red lines ({id, text}, the persona's own statement of the wording); absent when none.
+        quote = {p["id"]: p["quote"] for p in positions}
+        persona["operator_red_lines"] = [{"id": ENTERED_ID_PREFIX + x[1:], "text": quote["POS-" + x[1:]]}
+                                         for x in h["entered"]]
     return {
         "schema": sna.BUILD_SCHEMA, "item_id": card["item_id"], "part": item["part"], "process": s["process"],
         "round": s["round"], "synthetic": True, "post_cutoff": bool(item["post_cutoff"]),
         "record_kind": s["record_kind"], "missing_parties": list(s["missing_parties"]),
         na.TERMS_FIELD: item["terms_text"], na.ATTRIBUTION_FIELD: item["attribution_text"],
-        "persona": {"id": h["persona"], "kind": next(p["kind"] for p in s["parties"] if p["id"] == h["persona"])},
-        "red_lines": ["POS-" + x[1:] for x in h["red_lines"]],
+        "persona": persona,
+        # D-1017: under red-line rule v2 each red line is {position, source}, its source the card's red_line_status
+        # (entered, earlier_rounds), so the scorer never reads it as the retired document source; v1 bare ids.
+        "red_lines": ([{"position": "POS-" + x[1:], "source": h["red_line_status"][x]} for x in h["red_lines"]]
+                      if h.get("red_line_rule") else ["POS-" + x[1:] for x in h["red_lines"]]),
+        **({"red_line_rule": h["red_line_rule"],
+            "red_line_status": {"POS-" + k[1:]: v for k, v in h["red_line_status"].items()}}
+           if h.get("red_line_rule") else {}),
         "parties": [{"id": p["id"], "kind": p["kind"]} for p in s["parties"]],
         "articles": arts,
         "round_index": [{"id": a, "title": titles[a]} for a in s["round_ids"]],
         "previous_index": [{"id": a, "title": titles[a]} for a in s["previous_ids"]],
         "next_articles": nxt,
+        **({EARLIER_BUILD_FIELD: earlier} if earlier else {}),
+        # D-1017 section 3 (sampler v2): each proposal's key status, key side (the scorer's key reads it, never the
+        # advisor's item); a v1 card has none, so its build is as before.
+        **({sna.KEY_STATUS_FIELD: {pid: r["key_status"] for pid, r in card["declared_key"]["proposals"].items()}}
+           if "key_status" in h else {}),
         "positions": positions,
         "trades_on_record": [{"id": t["id"], "give": [t["give"].split(".")[0], int(t["give"].split(".")[1])],
                               "get": [t["get"].split(".")[0], int(t["get"].split(".")[1])], "round": t["round"]}
                              for t in h["trades"]]}
 
 
-def _text_problems(where, text, band):
+
+def operator_red_lines_file(builds):
+    """The operator's red lines file (neg_advisor.OPERATOR_SCHEMA, #278) of assembled builds: each build whose
+    card entered red lines gives its persona.operator_red_lines under its item id, so `neg_advisor.py rebuild
+    --operator-red-lines` feeds them to the advisor as it feeds the operator's own (D-1017)."""
+    items = {b["item_id"]: b["persona"]["operator_red_lines"] for b in builds if b["persona"].get("operator_red_lines")}
+    return {"schema": na.OPERATOR_SCHEMA, "items": items}
+
+def option_mark_of(cfg):
+    """The option mark the declared call mode judges by: the scorer's own pattern in single mode (also when the key
+    is absent), the local boundary pattern in small_calls mode."""
+    mode = ((cfg or {}).get("generation") or {}).get("call_mode", "single")
+    return SMALL_OPTION_MARK if mode == "small_calls" else sna._BRACKET_MARK
+
+
+def _text_problems(where, text, band, mark=None):
     out = []
     if not isinstance(text, str) or not text.strip():
         return ["reply_form:" + where]
@@ -757,7 +1379,7 @@ def _text_problems(where, text, band):
         out.append("bracket:" + where)
     if na.CITATION_ID.search(text) or _SLOT_ID.search(text):
         out.append("identifier:" + where)
-    if sna._BRACKET_MARK.search(text):
+    if (mark or sna._BRACKET_MARK).search(text):
         out.append("option_mark:" + where)
     return out
 
@@ -766,12 +1388,91 @@ def _keys_exact(value, expected):
     return isinstance(value, dict) and set(value) == set(expected)
 
 
+def _masked_slots(slot_codes, out, small):
+    """The slots of one article whose cross-field checks (share, overlap, duplicate) are skipped. In single mode
+    (also an absent call_mode) attempt 4's rule, byte for byte: every slot, as soon as the reply so far holds any
+    form code (aa6a4d6c; checks 736 and 749). In small_calls mode (D-1011) only a slot whose own wording or revision
+    is empty, so one empty title no longer hides the checks of every article."""
+    if not small:
+        return set(slot_codes) if any(o.startswith("reply_form:") for o in out) else set()
+    return {x for x, codes in slot_codes.items() if any(c.startswith("reply_form:") for c in codes)}
+
+
+REVISION_CHAPEAU = "revision_overlap_chapeau"
+
+
+def _chapeau_codes(x, wording, revision, chapeau_grams, small):
+    """The lead-in overlap of one slot. Single mode (attempt 4, byte for byte): one overlap_chapeau code when the
+    wording or the revision shares a 5-gram with the lead-in. small_calls mode (D-1011): the wording's own overlap
+    keeps that code; when only the revision does (its tail, the start being the wording's own words), the code is
+    the revision's, so the retry asks the revision again and does not blame the wording."""
+    if _grams(wording) & chapeau_grams or (not small and _grams(revision) & chapeau_grams):
+        return ["overlap_chapeau:" + x]
+    if small and _grams(revision) & chapeau_grams:
+        return [REVISION_CHAPEAU + ":" + x]
+    return []
+
+
+def _earlier_overlap_codes(body, slots, earlier, masked, out, cfg=None):
+    """v2 (D-1018): the cross-field checks of each earlier version, by the five-word run rule its prompt states
+    (the scorer's 5-grams, sna.grams; no new number): it shares no 5-gram with the lead-in (earlier_overlap_chapeau)
+    nor with another wording of the article, that wording's revision or its earlier version (earlier_overlap), and
+    beyond the words it shares with its own wording (the Python start both begin with) none with its own revision
+    (earlier_overlap_revision: a copy of the revision's new words), read on the 5-grams lying wholly past the kept
+    start of both texts (k of revision_start under cfg), so a first new token both happen to share is no copy.
+    Skipped for a masked slot and for an earlier version with a code of its own already (form, band, share); a slot
+    with no earlier version reads nothing."""
+    codes = []
+    chapeau = _grams(body["chapeau"])
+    for x in slots:
+        if x not in earlier or x in masked or any(o.endswith(":" + x) and o.split(":")[-2] in (
+                EARLIER_FIELD, EARLIER_SHARE) for o in out):
+            continue
+        entry = body["wordings"][x]
+        e = _grams(entry[EARLIER_KEY])
+        if e & chapeau:
+            codes.append(EARLIER_CHAPEAU + ":" + x)
+        others = set()
+        for y in slots:
+            if y != x:
+                w = body["wordings"][y]
+                others |= _grams(w["wording"]) | _grams(w["revision"]) | _grams(w.get(EARLIER_KEY) or "")
+        if e & others:
+            codes.append(EARLIER_OVERLAP + ":" + x)
+        k = _kept_start(entry["wording"], cfg)
+        if (_grams_past(entry[EARLIER_KEY], k) & _grams_past(entry["revision"], k)) - _grams(entry["wording"]):
+            codes.append(EARLIER_REVISION + ":" + x)
+    return codes
+
+
+def _kept_start(wording, cfg):
+    """The number k of the wording's first tokens a revision and an earlier version both begin with: the Python
+    start of the small calls (neg_synth_small.revision_start, the one place k is computed), 0 when none can be
+    taken (then no 5-gram is set aside, as before)."""
+    if not cfg:
+        return 0
+    import neg_synth_small as nss  # noqa: PLC0415 - imported here: neg_synth_small imports this module
+    got = nss.revision_start(wording, cfg)
+    return got[0] if got else 0
+
+
+def _grams_past(text, k):
+    """The scorer's 5-grams of a text (sna.grams, the same tokens) lying wholly past its first k tokens: a 5-gram
+    reaching back into the kept start is the start's own words plus a next token, so two texts that both begin
+    with the start and go on with the same first new token share it without copying anything (D-1018 review)."""
+    words = sna.norm_text(text).split()
+    return {tuple(words[i:i + sna.NGRAM]) for i in range(k, len(words) - sna.NGRAM + 1)}
+
+
 def reply_problems(card, reply, cfg):
     """The reply's form and its texts' structure, by Python. Problem codes only, never text."""
     s = card["structure"]
     bands = cfg["generation"]["word_bands"]
+    mark = option_mark_of(cfg)
+    small = ((cfg or {}).get("generation") or {}).get("call_mode", "single") == "small_calls"
     variants = sorted(set(cfg["generation"]["variants"].values()))
     lo, hi = cfg["generation"]["revision_share_band"]
+    earlier = earlier_slots(s) if asks_earlier(cfg) else set()
     if not _keys_exact(reply, REPLY_KEYS):
         return ["reply_form:top"]
     out = []
@@ -780,7 +1481,7 @@ def reply_problems(card, reply, cfg):
         out.append("reply_form:titles")
     else:
         for a in sorted(ids):
-            out += _text_problems("title:" + a, reply["titles"][a], bands["title"])
+            out += _text_problems("title:" + a, reply["titles"][a], bands["title"], mark)
     if not _keys_exact(reply["articles"], [a["id"] for a in s["articles"]]):
         return out + ["reply_form:articles"]
     seen = {}
@@ -790,25 +1491,36 @@ def reply_problems(card, reply, cfg):
             if not _keys_exact(body, ["agreed_text"]):
                 out.append("reply_form:" + a["id"])
                 continue
-            out += _text_problems("agreed:" + a["id"], body["agreed_text"], bands["agreed_text"])
+            out += _text_problems("agreed:" + a["id"], body["agreed_text"], bands["agreed_text"], mark)
             continue
         slots = ["%s.%d" % (a["id"], i) for i in range(1, a["proposals"] + 1)]
         if not _keys_exact(body, ["chapeau", "wordings"]) or not _keys_exact(body["wordings"], slots) or \
-                not all(_keys_exact(body["wordings"][x], WORDING_KEYS) for x in slots):
+                not all(_keys_exact(body["wordings"][x], WORDING_KEYS + ((EARLIER_KEY,) if x in earlier else ()))
+                        for x in slots):
             out.append("reply_form:" + a["id"])
             continue
-        out += _text_problems("chapeau:" + a["id"], body["chapeau"], bands["chapeau"])
+        out += _text_problems("chapeau:" + a["id"], body["chapeau"], bands["chapeau"], mark)
+        own = {}
         for x in slots:
-            out += _text_problems("wording:" + x, body["wordings"][x]["wording"], bands["wording"])
-            out += _text_problems("revision:" + x, body["wordings"][x]["revision"], bands["revision"])
-        if any(o.startswith("reply_form:") for o in out):
-            continue
+            own[x] = _text_problems("wording:" + x, body["wordings"][x]["wording"], bands["wording"], mark) + \
+                _text_problems("revision:" + x, body["wordings"][x]["revision"], bands["revision"], mark)
+            out += own[x]
+            if x in earlier:
+                # v2 (D-1018): the earlier version, held to the revision's word band and share band; its own codes
+                # never mask the slot's cross-field checks
+                e = body["wordings"][x][EARLIER_KEY]
+                codes = _text_problems(EARLIER_FIELD + ":" + x, e, bands["revision"], mark)
+                if not codes and not own[x] and not lo <= _share(body["wordings"][x]["wording"], e) <= hi:
+                    codes.append(EARLIER_SHARE + ":" + x)
+                out += codes
+        masked = _masked_slots(own, out, small)
         for x in slots:
+            if x in masked:
+                continue
             w, r = body["wordings"][x]["wording"], body["wordings"][x]["revision"]
             if not lo <= _share(w, r) <= hi:
                 out.append("revision_share:" + x)
-            if _grams(w) & _grams(body["chapeau"]) or _grams(r) & _grams(body["chapeau"]):
-                out.append("overlap_chapeau:" + x)
+            out += _chapeau_codes(x, w, r, _grams(body["chapeau"]), small)
             for y in slots:
                 if y != x and (_grams(w) & (_grams(body["wordings"][y]["wording"]) |
                                             _grams(body["wordings"][y]["revision"]))):
@@ -818,6 +1530,7 @@ def reply_problems(card, reply, cfg):
             if norm in seen:
                 out.append("duplicate:" + x)
             seen[norm] = x
+        out += _earlier_overlap_codes(body, slots, earlier, masked, out, cfg=cfg)
     slots = [x["slot"] for x in s["slots"]]
     if not _keys_exact(reply["statements"], slots):
         return out + ["reply_form:statements"]
@@ -827,7 +1540,7 @@ def reply_problems(card, reply, cfg):
             out.append("reply_form:" + x)
             continue
         for v in variants:
-            out += _text_problems("statement:%s:%s" % (x, v), body[v], bands["statement"])
+            out += _text_problems("statement:%s:%s" % (x, v), body[v], bands["statement"], mark)
         if len({sna.norm_text(body[v]) for v in variants if isinstance(body[v], str)}) != len(variants):
             out.append("variants_alike:" + x)
     return out
@@ -1044,27 +1757,104 @@ def compare_labels(cards, labels):
     """Role V's labels, made from the item text alone, against the cards. `labels` is {item id: {POS id:
     {article, proposal, stance, red_line}}}; red_line is read on the persona's positions only (the item's
     mandate, plan section 3 item 4). An item with any position labelled otherwise, or not labelled, is dropped
-    and counted. Agreement (AM-1, score_neg_advisor.agreement) over the triple and over red lines."""
+    and counted. Agreement (AM-1, score_neg_advisor.agreement) over the triple and over red lines. D-1018 part 4:
+    a label carrying `conditional` (the v2 labeller template) is also held to the card's conditional offers (a v2
+    card's hidden.conditional; none on a v1 card), on every party's statement, with its own agreement; a v1
+    card's labels, which carry no such field, are compared exactly as before.
+
+    D-1022 (held): the D-748 stance definition (operator wording, unchanged) reads a conditional acceptance as
+    accept, so on a v2 card (one whose hidden draw declares `conditional`) a labeller following it may give accept
+    where the card's stance is the conditional offer's. A v2 item whose only disagreements are that reading on
+    conditional-offer statements (card oppose, label accept; article, proposal, red line and the conditional field
+    all agreeing; any other stance there drops the item, _d748_conditional_reading) is held
+    (held_conditional, counted and listed apart from kept and dropped), never dropped for it; on v2 cards the
+    mapping triple is read on the other statements, and the conditional statements' place (article, proposal) and
+    stance are reported apart (conditional_place, conditional_stance: for information only). A v2 card's label
+    without the conditional field is counted (missing_conditional rows, its item dropped), never silently kept. A
+    v1 card (no `conditional` in its hidden draw) is compared exactly as before and adds no key."""
     ref_t, got_t, ref_r, got_r = [], [], [], []
-    kept, dropped = [], []
+    ref_c, got_c = [], []
+    ref_cp, got_cp, ref_cs, got_cs = [], [], [], []
+    kept, dropped, held = [], [], []
+    missing_c, missing_c_items, any_v2 = 0, set(), False
     for card in cards:
         mine = labels.get(card["item_id"]) or {}
         red = {"POS-" + s[1:] for s in card["hidden"]["red_lines"]}
-        bad = False
+        declared = set(card["hidden"].get("conditional") or ())
+        cond_slots = _v2_conditional_slots(card)
+        v2 = cond_slots is not None
+        any_v2 |= v2
+        bad = cond_only = False
         for p in positions_of(card["structure"], card["hidden"]):
             got = mine.get(p["id"]) if isinstance(mine.get(p["id"]), dict) else {}
             want = _label_tuple(p["article"], p["proposal"], p["stance"])
             have = _label_tuple(got.get("article"), got.get("proposal"), got.get("stance")) if got else "no_answer"
-            ref_t.append(want)
-            got_t.append(have)
-            bad |= want != have
+            is_cond = v2 and ("S" + p["id"][4:]) in cond_slots
+            if is_cond:
+                place_w = _label_tuple(p["article"], p["proposal"], "")
+                place_g = _label_tuple(got.get("article"), got.get("proposal"), "") if got else "no_answer"
+                ref_cp.append(place_w)
+                got_cp.append(place_g)
+                ref_cs.append(p["stance"])
+                got_cs.append(got.get("stance") if got else "no_answer")
+                bad |= place_w != place_g
+                if place_w == place_g and want != have:
+                    # D-1022 Q3 covers one reading only: the card's conditional-offer stance read as accept
+                    if _d748_conditional_reading(p["stance"], got.get("stance") if got else None):
+                        cond_only = True
+                    else:
+                        bad = True
+            else:
+                ref_t.append(want)
+                got_t.append(have)
+                bad |= want != have
             if p["party"] == card["hidden"]["persona"]:
                 ref_r.append(p["id"] in red)
                 got_r.append(got.get("red_line") if got else "no_answer")
                 bad |= (p["id"] in red) != got.get("red_line")
-        (dropped if bad else kept).append(card["item_id"])
-    return {"items": len(cards), "kept": len(kept), "dropped": len(dropped), "dropped_ids": sorted(dropped),
-            "mapping": sna.agreement(ref_t, got_t), "red_line": sna.agreement(ref_r, got_r)}
+            if got and "conditional" in got:
+                want_c = ("S" + p["id"][4:]) in declared
+                ref_c.append(want_c)
+                got_c.append(got["conditional"])
+                bad |= want_c != got["conditional"]
+            elif got and v2:
+                missing_c += 1
+                missing_c_items.add(card["item_id"])
+                bad = True
+        (dropped if bad else held if cond_only else kept).append(card["item_id"])
+    out = {"items": len(cards), "kept": len(kept), "dropped": len(dropped), "dropped_ids": sorted(dropped),
+           "mapping": sna.agreement(ref_t, got_t), "red_line": sna.agreement(ref_r, got_r)}
+    if ref_c:
+        out["conditional"] = sna.agreement(ref_c, got_c)
+    if any_v2:
+        out.update(held_conditional=len(held), held_conditional_ids=sorted(held),
+                   missing_conditional=missing_c, missing_conditional_items=len(missing_c_items),
+                   conditional_place=sna.agreement(ref_cp, got_cp),
+                   conditional_stance=dict(sna.agreement(ref_cs, got_cs), status=CONDITIONAL_STANCE_STATUS))
+    return out
+
+
+def _v2_conditional_slots(card):
+    """The conditional-offer statement slots of a v2 card (its hidden draw declares `conditional`, maybe empty);
+    None for a v1 card, which compare_labels then reads exactly as before."""
+    if "conditional" not in card["hidden"]:
+        return None
+    return set(card["hidden"]["conditional"] or ())
+
+
+CONDITIONAL_CARD_STANCE = "oppose"    # a conditional offer is a variant of oppose (variant_of, D-1018)
+D748_CONDITIONAL_READING = "accept"   # the D-748 stance text reads a conditional acceptance as accept
+
+
+def _d748_conditional_reading(card_stance, label_stance):
+    """True only for the one disagreement D-1022 Q3 holds: the card has the conditional offer's stance and the
+    label says accept, as the D-748 stance text reads a conditional acceptance. Any other stance on a conditional
+    statement is a wrong label (its item dropped)."""
+    return card_stance == CONDITIONAL_CARD_STANCE and label_stance == D748_CONDITIONAL_READING
+
+
+CONDITIONAL_STANCE_STATUS = ("for information only (D-1022): the D-748 stance definition reads a conditional "
+                             "acceptance as accept; never a drop, never in the bar")
 
 
 # ---------------------------------------------------------------------------
@@ -1114,8 +1904,95 @@ def refuse_synthetic_in_final(set_dir):
     return 0
 
 
-def check_generator(family, model_id, cfg):
+API_MODE = "api"
+
+
+def _same_model(a, b):
+    """One model under two spellings: equal, or one the other's dated or suffixed form (model_registry's rule)."""
+    a, b = str(a or "").strip().lower(), str(b or "").strip().lower()
+    return bool(a) and bool(b) and (a == b or a.startswith(b + "-") or b.startswith(a + "-"))
+
+
+def api_roles(cfg, registry=None):
+    """(block, generator alias, annotator aliases, cloud reference alias) of the Claude API generator: the block
+    config/neg_synth.json generation.api_generator declares, the aliases read from config/agent_registry.json
+    `tool_roles` (model choice stays in the registry; the block only names the roles). `registry` is a dict for
+    the fixtures; without it the registry file the block names is read."""
+    block = (cfg.get("generation") or {}).get("api_generator")
+    if not isinstance(block, dict):
+        raise ValueError("refused: config/neg_synth.json declares no generation.api_generator block")
+    if registry is None:
+        registry = json.loads((ROOT / block["registry"]).read_text(encoding="utf-8"))
+    roles = registry.get("tool_roles") or {}
+    gen_role, ann_role = roles.get(block["generator_role"]) or {}, roles.get(block["annotators_role"]) or {}
+    ref_role = roles.get(block["cloud_reference_role"]) or {}
+    ref_agent = (registry.get("agents") or {}).get(ref_role.get("agent")) or {}
+    annotators = ann_role.get("models")
+    return block, gen_role.get("model"), annotators if isinstance(annotators, list) else None, ref_agent.get("model")
+
+
+def _check_api_generator(fam, mid, gen, registry=None):
+    """D-1011: the Claude API generator's guard (mode "api"). Qwen, Phi and GPT stay refused as in every mode."""
+    block, alias, annotators, reference = api_roles({"generation": gen}, registry)
+    if block.get("active") is not True:
+        raise ValueError("refused: the API generator is declared and not active (generation.api_generator)")
+    family = str(block.get("family") or "").lower()
+    if not family or fam != family:
+        raise ValueError("refused: the API generator's family is declared as %s" % (family or "nothing"))
+    if any(f in mid.lower() for f in gen["families_never_generator"] if f != family):
+        raise ValueError("refused: a family the system under test uses never generates")
+    if family not in mid.lower():
+        raise ValueError("refused: the generator's model id does not belong to its declared family %s" % family)
+    if _DATED.search(mid) or (alias and _DATED.search(str(alias))):
+        raise ValueError("refused: a dated snapshot id; a bare alias read live is recorded")
+    if not alias or str(alias).strip().lower() != mid.lower():
+        raise ValueError("refused: the generator's model id is not the registry's alias for %s"
+                         % block.get("generator_role"))
+    if not reference or _same_model(mid, reference):
+        raise ValueError("refused: the generator would be the cloud reference's model (or the reference is not named)")
+    names = _check_annotators(annotators, family, reference, block.get("annotators_min"), block.get("annotators_max"))
+    if any(_same_model(mid, a) for a in names):
+        raise ValueError("refused: the generator would be one of the annotators' models")
+    return fam, mid
+
+
+def _check_annotators(annotators, family, reference, lo, hi):
+    """The registry's annotator aliases, lower-cased, or a refusal (fails closed): a list of lo to hi distinct
+    non-empty strings, none dated, each of the declared family. An annotator may be the cloud reference's model
+    (D-1002 forbids that only for the generator; a stated Claude-family limitation): `annotator_is_reference`
+    records it for the pre-registration and the provenance row."""
+    if annotators is None or any(not isinstance(a, str) or not a.strip() for a in annotators):
+        raise ValueError("refused: every annotator entry in the registry is a model alias (a non-empty string); "
+                         "the guard fails closed")
+    names = [a.strip().lower() for a in annotators]
+    if not (isinstance(lo, int) and isinstance(hi, int) and lo <= len(names) <= hi) or len(set(names)) != len(names):
+        raise ValueError("refused: the registry names no complete annotator list (%s to %s distinct models); the "
+                         "guard fails closed" % (lo, hi))
+    for a in names:
+        if _DATED.search(a):
+            raise ValueError("refused: an annotator alias is a dated snapshot id")
+        if family not in a:
+            raise ValueError("refused: an annotator alias does not belong to the declared family %s" % family)
+    return names
+
+
+def annotator_is_reference(cfg, registry=None):
+    """True when any registry annotator is the cloud reference's model (allowed, recorded, never refused)."""
+    _block, _alias, annotators, reference = api_roles(cfg, registry)
+    return any(_same_model(a, reference) for a in (annotators or []) if isinstance(a, str))
+
+
+def check_generator(family, model_id, cfg, mode=None, registry=None):
+    """The generator's family guard. mode None: the declared generator (OLMo since D-955), unchanged. mode "api"
+    (D-1011): the Claude API generator under generation.api_generator (`_check_api_generator`)."""
     gen = cfg["generation"]
+    if mode not in (None, API_MODE):
+        raise ValueError("refused: a generator mode is None or %s" % API_MODE)
+    if mode == API_MODE:
+        mid = str(model_id or "").strip()
+        if not mid:
+            raise ValueError("refused: the generator's live model id is recorded")
+        return _check_api_generator(str(family or "").strip().lower(), mid, gen, registry)
     fam = str(family or "").strip().lower()
     if fam != gen["generator_family"]:
         raise ValueError("refused: the generator family is declared as %s" % gen["generator_family"])
@@ -1132,16 +2009,17 @@ def check_generator(family, model_id, cfg):
 
 
 def provenance_row(card, set_name, prompt_text, reply_bytes, build, *, family, model_id, decoding,
-                   regeneration, cfg, generated_at=None):
-    fam, mid = check_generator(family, model_id, cfg)
+                   regeneration, cfg, generated_at=None, mode=None):
+    fam, mid = check_generator(family, model_id, cfg, mode=mode)
     if type(regeneration) is not int or regeneration < 0:
         raise ValueError("the regeneration count is a whole number")
-    return {"schema": PROVENANCE_SCHEMA, "item_id": card["item_id"], "set": set_name, "synthetic": True,
+    extra = {"annotator_is_cloud_reference": annotator_is_reference(cfg)} if mode == API_MODE else {}
+    return dict(extra, **{"schema": PROVENANCE_SCHEMA, "item_id": card["item_id"], "set": set_name, "synthetic": True,
             "seed": card["seed"], "sampler_sha256": card["sampler_sha256"], "card_sha256": _sha(card),
             "brief_sha256": _sha(prompt_text), "reply_sha256": _sha(bytes(reply_bytes)), "build_sha256": _sha(build),
             "generator_family": fam, "generator_model_id": mid, "decoding": decoding if decoding is not None else {},
             "regeneration": regeneration,
-            "generated_at": generated_at or time.strftime("%Y-%m-%dT%H:%M:%S%z"), "validator": "passed"}
+            "generated_at": generated_at or time.strftime("%Y-%m-%dT%H:%M:%S%z"), "validator": "passed"})
 
 
 def write_provenance(set_dir, row):
@@ -1177,6 +2055,8 @@ def write_item(set_dir, card, build, cfg):
 def coverage(cards, cfg):
     """Class counts over a batch's declared keys: fates, conflict, M10 (movable or settled, AM-3) and the red
     lines' outcome (AM-2: held on removed, not held on kept or changed, open apart)."""
+    if is_v2(cfg):
+        return coverage_v2(cards, cfg)
     out = {"fate": Counter(), "conflict": Counter(), "m10": Counter(), "red_line_outcome": Counter(),
            "record_kind": Counter(), "structure": Counter(), "items": 0}
     for card in cards:
@@ -1229,6 +2109,8 @@ def built_structures(set_dir):
 
 
 def coverage_problems(cov, cfg):
+    if is_v2(cfg):
+        return coverage_problems_v2(cov, cfg)
     mins = cfg["constraints"]["batch_min_per_class"]
     return ["%s:%s" % (field, c) for field, classes in EXPECTED_CLASSES.items() for c in classes
             if cov[field].get(c, 0) < mins[field]]
@@ -1268,6 +2150,9 @@ def main(argv=None):
     one.add_argument("--card")
     p.add_argument("--decoding", default="{}")
     p.add_argument("--regeneration", type=int, default=0)
+    p.add_argument("--generator-mode", choices=[API_MODE], default=None,
+                   help="D-1011: api checks the Claude API generator under generation.api_generator; unset, the "
+                        "declared generator as before")
     p = sub.add_parser("coverage")
     one = p.add_mutually_exclusive_group(required=True)
     one.add_argument("--set")
@@ -1295,8 +2180,12 @@ def main(argv=None):
     p.add_argument("--labels", required=True)
     p.add_argument("--set-dir", required=True)
     p.add_argument("--out", required=True)
+    for p in sub.choices.values():
+        p.add_argument("--config", default=None,
+                       help="the sampler config (default config/neg_synth.json, v1); sampler v2 (D-1018) is %s"
+                            % CONFIG_V2_PATH.relative_to(ROOT).as_posix())
     args = ap.parse_args(argv)
-    cfg = load_config()
+    cfg = load_config() if args.config is None else load_config(args.config)
     if args.cmd == "seed-base":
         out = Path(args.out)
         if out.exists():
@@ -1317,7 +2206,9 @@ def main(argv=None):
         base = _read_json(args.seed_base)
         if base.get("schema") != SEED_BASE_SCHEMA:
             raise SystemExit("refused: not a seed base file")
-        version, gen = sampler_sha256(), load_generator(cfg)
+        # A card's sampler_sha256 hashes the files of its own config's schema (version_files): a v2 card hashes
+        # config/neg_synth_v2.json, a v1 card config/neg_synth.json as before.
+        version, gen = sampler_sha256(files=version_files(cfg)), load_generator(cfg)
         drawn = refused = 0
         keys = _keys_dir(args, cfg, must_exist=False)
         declared = split_set(cfg, args.set)
@@ -1342,6 +2233,8 @@ def main(argv=None):
         card = _read_json(source)
         if card.get("set") != args.set:
             raise SystemExit("refused: the card was drawn for another set")
+        if (card.get("schema") == CARD_SCHEMA_V2) != is_v2(cfg):
+            raise SystemExit("refused: the card was drawn under the other sampler config (give its --config)")
         prompt = Path(args.prompt).read_text(encoding="utf-8")
         if prompt != brief_of(card, cfg):
             raise SystemExit("refused: the prompt is not this card's brief")
@@ -1358,7 +2251,7 @@ def main(argv=None):
         set_dir = prepare_set(args.set_dir, args.set, cfg)
         row = provenance_row(card, args.set, prompt, reply_bytes, build, family=args.generator_family,
                              model_id=args.model_id, decoding=json.loads(args.decoding),
-                             regeneration=args.regeneration, cfg=cfg)
+                             regeneration=args.regeneration, cfg=cfg, mode=args.generator_mode)
         write_item(set_dir, card, build, cfg)
         write_provenance(set_dir, row)
         print("accepted: 1 item written with its provenance row")
@@ -1430,7 +2323,8 @@ def main(argv=None):
             raise SystemExit("refused: a card of another set is in the card folder")
         out = compare_labels(cards, labels)
         _write_json(Path(args.out), out)
-        print(json.dumps({k: out[k] for k in ("items", "kept", "dropped", "mapping", "red_line")}, sort_keys=True))
+        print(json.dumps({k: out[k] for k in ("items", "kept", "dropped", "mapping", "red_line",
+                                              "held_conditional", "missing_conditional") if k in out}, sort_keys=True))
         return 0
     if args.cmd == "coverage":
         cards = [_read_json(p) for p in sorted(_keys_dir(args, cfg).glob("*.card.json"))]

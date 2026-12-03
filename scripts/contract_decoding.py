@@ -17,7 +17,9 @@ reply of the declared canonical shape can be generated, with the validator uncha
   * status extracted exactly when claims, questions or uncertainty is non-empty;
   * questions and uncertainty stay the model's own JSON strings (any valid escape), non-blank
     and not repeated, the two things the validator's array rule refuses;
-  * or the refusal object, which stays the model's to give and the validator refuses as before.
+  * or the refusal object, which stays the model's to give and the validator refuses as before,
+    except on a last ask (the changed-input retry's own asks) under a declaration whose
+    last_ask_refusal is "withheld" (#321, D-947: withholds_refusal).
 
 Nothing else changes. The frozen decoding policy is untouched (greedy stays greedy; the
 constraint is a logits processor beside it, not a decoding value), and where the model's own
@@ -59,6 +61,20 @@ def require(ok, reason):
         raise RuntimeError(reason)
 
 
+SPEED_SWITCHES = 'config/speed_switches.json'
+
+
+def speed_switch(name, root=None):
+    """One switch of config/speed_switches.json (SPEED_PLAN_V1 ranks 2, 4, 5; v105:A1), read at call time:
+    False when the file or the switch is absent, refused when it is not a boolean."""
+    path = Path(root or ROOT) / SPEED_SWITCHES
+    if not path.is_file():
+        return False
+    flag = json.loads(path.read_text(encoding='utf-8')).get(name, False)
+    require(type(flag) is bool, 'A speed switch is true or false: ' + name)
+    return flag
+
+
 def canonical(value):
     """The serialisation the producer was trained and evaluated on (compact_contracts.canonical)."""
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
@@ -80,7 +96,39 @@ def declaration(root=None):
     refusal = canonical(value['refusal'])
     require(refusal.startswith('{"%s":[' % value['envelope_key']), 'The refusal opens with the envelope')
     require(value.get('status') in ('active', 'off'), 'The constraint is active or off')
+    require(value.get('last_ask_refusal', LAST_ASK_ADMITTED) in (LAST_ASK_ADMITTED, LAST_ASK_WITHHELD),
+            'The last ask admits or withholds the refusal')
+    require(value.get('heading_span_skip', HEADING_SKIP_OFF) in (HEADING_SKIP_OFF, HEADING_SKIP_ON),
+            'The heading span skip is off or on')
     return value, hashlib.sha256(data).hexdigest()
+
+
+# #321, D-947 (the four half-finished tables, OPEN_ITEMS 175): the refusal object stays the model's to
+# give on every first ask, where the validator's refusal of it starts the changed-input retry
+# (semantic_waves.retry_plan). On that retry's own asks (semantic_waves.changed_input_retry marks
+# each clone `_last_ask`) no further retry exists, so an admitted refusal can only end the run
+# semantic_incomplete (exit 2). With `last_ask_refusal` "withheld" those asks decode without the
+# refusal: the reply is the model's best admitted answer, held to the unchanged validator, and the
+# reply record says so (refusal_withheld, and refusal_prevented when the model's own top token was
+# the refusal). A reply the model would have given anyway is unchanged token for token.
+LAST_ASK_ADMITTED = 'admitted'
+LAST_ASK_WITHHELD = 'withheld'
+
+
+# #321, D-1039 (R1): `heading_span_skip` "on" lets semantic_waves.execute_plans skip, before any call, a
+# span whose text holds no sentence end (heading_span_skipped); shipped "off", read at call time.
+HEADING_SKIP_OFF = 'off'
+HEADING_SKIP_ON = 'on'
+
+
+def skips_heading_spans(root=None):
+    """True when the declaration switches the pre-call heading span skip on (shipped off)."""
+    return declaration(root)[0].get('heading_span_skip', HEADING_SKIP_OFF) == HEADING_SKIP_ON
+
+
+def withholds_refusal(wrapper, spec):
+    """True when this compact producer call is a last ask and the declaration withholds the refusal."""
+    return bool(getattr(wrapper, '_last_ask', False)) and spec.get('last_ask_refusal') == LAST_ASK_WITHHELD
 
 
 class Contract:
@@ -147,12 +195,14 @@ class Grammar:
     ch) is the next state or None. States are tuples, so a token is tried by walking its
     characters without touching the state it started from."""
 
-    def __init__(self, contract, spec):
+    def __init__(self, contract, spec, refusal=True):
         self.contract, self.spec = contract, spec
         self.keys = spec['item_keys']
         self.semantic = set(spec['semantic_keys'])
         self.statuses = spec['status_values']
         self.open = '{"%s":[' % spec['envelope_key']
+        # False on a last ask under a withholding declaration (withholds_refusal): only items.
+        self.refusal_admitted = bool(refusal)
         self.refusal = canonical(spec['refusal'])[len(self.open):]
 
     def start(self):
@@ -213,7 +263,7 @@ class Grammar:
         if kind == 'items':
             if ch == '{':
                 return self.resolve(('key', 0, 0, (False, None)))
-            if ch == self.refusal[0]:
+            if ch == self.refusal[0] and self.refusal_admitted:
                 return ('lit', self.refusal[1:], DONE)
             return None
         if kind in ('ids', 'strs'):
@@ -280,7 +330,7 @@ class Grammar:
         if kind == 'lit':
             return {state[1][0]}
         if kind == 'items':
-            return {'{', self.refusal[0]}
+            return {'{', self.refusal[0]} if self.refusal_admitted else {'{'}
         if kind in ('ids', 'strs'):
             return {'"', ',', ']'}
         if kind == 'id':
@@ -716,6 +766,32 @@ class TokenTable:
                 self.quote_tokens.append(t)
         self.safe = safe
         self.admitted_cache = {}
+        self._fast = None
+
+    def fast_index(self):
+        """Rank 5 (cached_constraint_mask): every non-empty token text in sorted order (the tokens a
+        literal's rest begins are one contiguous run), the ids of each text, and the quote tokens split
+        at their first quote or backslash. A token whose first is a quote and whose tail after it holds
+        neither a quote nor a backslash is grouped by that tail; the rest are walked as before. Built
+        once per tokenizer, only when the switch is on."""
+        if self._fast is None:
+            order = sorted((t for t in range(self.size) if self.strings[t]), key=lambda t: self.strings[t])
+            by_text, groups, prefix_of, other = {}, {}, {}, []
+            for t in order:
+                by_text.setdefault(self.strings[t], []).append(t)
+            for t in self.quote_tokens:
+                s = self.strings[t]
+                p = next(i for i, c in enumerate(s) if c in '"\\')
+                tail = s[p + 1:]
+                if s[p] == '"' and '"' not in tail and '\\' not in tail:
+                    prefix_of[t] = s[:p]
+                    groups.setdefault(tail, []).append(t)
+                else:
+                    other.append(t)
+            self._fast = dict(order=order, texts=[self.strings[t] for t in order], by_text=by_text,
+                              groups=groups, prefix_of=prefix_of, other=other,
+                              nonblank={t: bool(p.strip()) for t, p in prefix_of.items()})
+        return self._fast
 
     @classmethod
     def of(cls, tok):
@@ -724,6 +800,82 @@ class TokenTable:
             entry = (tok, cls(tok))
             cls._CACHE[id(tok)] = entry
         return entry[1]
+
+
+class FastAdmitted:
+    """SPEED_PLAN_V1 rank 5 (switch cached_constraint_mask in config/speed_switches.json, off as shipped):
+    the compact producer grammar's admitted set, the same set ContractProcessor._admitted computes, without
+    walking every candidate token on every step. None for a state it does not cover (the old walk runs).
+
+      * a literal: the tokens whose text is a proper prefix of its rest (looked up by text), and those
+        that begin with its rest (one contiguous run of the sorted texts), each of the longer walked on
+        from the state the literal resolves to;
+      * a string's free text: a quote token closes the string after its prefix, so it is admitted when
+        the closed content is non-blank, not already used, and its tail walks on. With no quote or
+        backslash in the tail the walk past the close reads the used set only as non-empty, so its answer
+        is kept per (item, key, item state, tail), and the whole list per (item, key, item state, content
+        non-blank) while no used string starts with the content. Other quote tokens are walked as before."""
+
+    def __init__(self, grammar, table):
+        self.grammar, self.table = grammar, table
+        self.index = table.fast_index()
+        self.tails, self.lists = {}, {}
+
+    def admitted(self, state):
+        kind = state[0]
+        if kind == 'lit':
+            return self.literal(state), False
+        if kind == 'str' and state[5] is None:
+            return self.free(state), True
+        return None
+
+    def literal(self, state):
+        import bisect
+        _, rest, nxt = state
+        ix, grammar = self.index, self.grammar
+        ids = []
+        for i in range(1, len(rest)):
+            ids.extend(ix['by_text'].get(rest[:i], ()))
+        after = None
+        texts = ix['texts']
+        n = bisect.bisect_left(texts, rest)
+        while n < len(texts) and texts[n].startswith(rest):
+            s = texts[n]
+            if len(s) == len(rest):
+                ids.append(ix['order'][n])
+            else:
+                after = grammar.resolve(nxt) if after is None else after
+                if grammar.walk(after, s[len(rest):]) is not None:
+                    ids.append(ix['order'][n])
+            n += 1
+        return ids
+
+    def tail_ok(self, k, j, it, used, closed, tail):
+        key = (k, j, it, tail)
+        found = self.tails.get(key)
+        if found is None:
+            found = self.tails[key] = self.grammar.walk(('strs', k, j, used + (closed,), False, it), tail) is not None
+        return found
+
+    def free(self, state):
+        _, k, j, used, content, _, it = state
+        ix, grammar, strings = self.index, self.grammar, self.table.strings
+        nonblank = bool(content.strip())
+        excluded = {u[len(content):] for u in used if u.startswith(content)}
+        key = (k, j, it, nonblank)
+        ids = None if excluded else self.lists.get(key)
+        if ids is None:
+            ids = []
+            for tail, group in ix['groups'].items():
+                for t in group:
+                    prefix = ix['prefix_of'][t]
+                    if (nonblank or ix['nonblank'][t]) and prefix not in excluded \
+                            and self.tail_ok(k, j, it, used, content + prefix, tail):
+                        ids.append(t)
+            if not excluded:
+                self.lists[key] = ids
+        walked = [t for t in ix['other'] if grammar.walk(state, strings[t]) is not None]
+        return ids + walked if walked else ids
 
 
 class ContractProcessor:
@@ -745,6 +897,9 @@ class ContractProcessor:
         self.safe[torch.tensor(self.table.safe, dtype=torch.long)] = True
         self.everything = torch.ones(self.table.size, dtype=torch.bool)
         self.lengths = None   # each token's text length, built on the first bounded string
+        # Rank 5 (v105:A1): the producer grammar only; the envelope grammar keeps its signature cache.
+        self.fast = (FastAdmitted(self.grammar, self.table)
+                     if type(self.grammar) is Grammar and speed_switch('cached_constraint_mask') else None)
         self.text, self.state = '', self.grammar.start()
         self.counts = record
         record.update(steps=0, interventions=0, first_intervention_step=None, dead_end=False)
@@ -788,6 +943,9 @@ class ContractProcessor:
 
     def _admitted(self, state):
         grammar, table = self.grammar, self.table
+        found = self.fast.admitted(state) if self.fast is not None else None
+        if found is not None:
+            return found[0], (self.content_mask(state) if found[1] else None)
         ids = []
         if grammar.free(state):
             for t in table.quote_tokens:
@@ -824,6 +982,8 @@ class ContractProcessor:
             self.counts['interventions'] += 1
             if self.counts['first_intervention_step'] is None:
                 self.counts['first_intervention_step'] = self.counts['steps']
+            if state == ('items',) and getattr(self.grammar, 'refusal_admitted', True) is False:
+                self.counts['refusal_prevented'] = True   # the model's own choice was the refusal (#321)
         return scores.masked_fill(~mask.to(scores.device).unsqueeze(0), float('-inf'))
 
 
@@ -832,10 +992,15 @@ class Constraint:
     record that goes on the reply record and the call's usage (name, version, declaration
     digest, request digest, and what the processor counted)."""
 
-    def __init__(self, contract, spec, digest, tok, prompt_tokens, eos_ids, source, grammar=None):
+    def __init__(self, contract, spec, digest, tok, prompt_tokens, eos_ids, source, grammar=None,
+                 withhold_refusal=False):
         scope = dict(owned_aliases=len(contract.aliases)) if grammar is None else dict(agent=contract.agent)
         self.record = dict(name=spec['name'], version=spec['version'], declaration_sha256=digest,
                            contract_sha256=contract.digest(), **scope, source=source)
+        if withhold_refusal:   # a compact producer last ask (withholds_refusal); every other record unchanged
+            require(grammar is None, 'Only the compact producer grammar withholds its refusal')
+            grammar = Grammar(contract, spec, refusal=False)
+            self.record['refusal_withheld'] = True
         self.processor = ContractProcessor(contract, spec, tok, prompt_tokens, eos_ids, self.record, grammar)
 
     def generate_kwargs(self):
@@ -988,8 +1153,8 @@ def for_call(wrapper, tok, prompt_tokens, eos_ids, root=None):
     and grounding, the validator's sets. A wrapper carrying messages without a binding (no
     owned spans: a fixture that sets the prompt turns alone) has no declaration to decode
     under and gets none. A declared envelope agent (config/envelope_decoding.json: VERIFIER and
-    PRACTICE_AUDITOR on local_auditor, ARCHIVIST and EDITOR_CLERK on local_producer) gets the
-    envelope constraint of its own contract
+    PRACTICE_AUDITOR on local_auditor, ARCHIVIST, EDITOR_CLERK, SPEECH_ACT_TAGGER and LEGAL_ANALYST
+    on local_producer) gets the envelope constraint of its own contract
     (for_envelope); a table tool request (D-681) gets its own request's grammar (for_request);
     every other call gets none."""
     request = for_request(wrapper, tok, prompt_tokens, eos_ids)
@@ -1008,7 +1173,8 @@ def for_call(wrapper, tok, prompt_tokens, eos_ids, root=None):
         return None
     spec, digest = found
     contract = Contract.from_binding(owned, getattr(wrapper, '_compact_grounding', None), spec)
-    return Constraint(contract, spec, digest, tok, prompt_tokens, eos_ids, 'binding')
+    return Constraint(contract, spec, digest, tok, prompt_tokens, eos_ids, 'binding',
+                      withhold_refusal=withholds_refusal(wrapper, spec))
 
 
 def envelope_constraint(agent, tok, prompt_tokens, eos_ids, source, contract=None, root=None):

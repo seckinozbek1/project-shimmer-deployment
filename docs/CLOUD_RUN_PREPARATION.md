@@ -372,7 +372,7 @@ files stay out), and for an arm L bundle the launcher files `shimmer.sh`,
 `tools/runtime_contract.py` and `tools/cloud_run/runtime.json`; a listed path the bound commit lacks fails the build in one line,
 and test material never travels inside the source archive.
 
-Gate material stays out of every source archive, on both cloud paths, by one rule (`prepare_cloud_run.gate_check_file`): a `*_checks.py` file, the verify gate and anything under a `fixtures/` folder. A runtime module whose name only looks like a check travels anyway when it is declared in `prepare_cloud_run.RUNTIME_MODULES_NAMED_LIKE_CHECKS` (today `scripts/relation_checks.py`, which the paired review imports; INFRA-045 names it, so the name stays). `tools/cloud_run_checks.py` fails when a module that travels imports one the rule would drop (D-204).
+Gate material stays out of every source archive, on both cloud paths, by one rule (`prepare_cloud_run.gate_check_file`): a `*_checks.py` file, the verify gate and anything under a `fixtures/` folder. A runtime module whose name only looks like a check travels anyway when it is declared in `prepare_cloud_run.RUNTIME_MODULES_NAMED_LIKE_CHECKS` (today `scripts/relation_checks.py`, which the paired review imports, INFRA-045 names it, so the name stays; and `benchmark/baselines/neg_position_checks.py`, which `neg_advisor.py` imports when its config loads, D-1245). `tools/cloud_run_checks.py` fails when a module that travels imports one the rule would drop (D-204).
 
 A workload carrying `case_manifest.json` is sealed as a declared multi-round
 Review. The case manifest must be the live schema (schema version 1, the live

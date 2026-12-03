@@ -3,7 +3,7 @@
 (D-711 items 2 and 3, D-715 item 1, the 20:32 party-structure instruction, D-732; config/neg_synth.json
 `split.strata_rule`, tools/neg_synth.py `check_strata`, `stratum_of`, `select_strata`).
 
-Six proofs, each neutralise, fail, restore, pass (scripts/effect_proof.py):
+Seven proofs, each neutralise, fail, restore, pass (scripts/effect_proof.py):
 
 1. stratified cards hold their stratum: every card of the declared top-up set `validation_strata`, drawn on a
    fixture base, has the party structure the scorer computes from its parties equal to its seed's stratum, the
@@ -22,7 +22,10 @@ Six proofs, each neutralise, fail, restore, pass (scripts/effect_proof.py):
    pilot sets pass the split without being counted as its one validation set or a pilot, a second validation set
    of one fix, a fix set without its decision, with a malformed id, of the development purpose, topping up or
    topped up is refused, their names are of the label pass's set-name form, and c4val_1's cards hold all four
-   declared structures.
+   declared structures;
+7. the shipped red-line rule (D-1018 review finding I): the small batch of proof 5, drawn with config/neg_synth.json's
+   red-line rule v2 kept (proofs 1 to 6 read it as v1), still meets batch_min_per_class.red_line_outcome on the
+   fixture base.
 
 No model, no network, no real item: the seed base is a fixture, every file goes to a temporary folder outside
 the repository.
@@ -213,6 +216,17 @@ def proof_split():
 
 
 def _small_cfg():
+    cfg = _with_set(target=6, drawn=12, strata={sna.TWO_SINGLES: 2, sna.TEAMS: 2, sna.ONE_VS_COALITION: 2})
+    # This check is about strata, not red lines: its small batch keeps the v1 reading, which gives every card a red
+    # line, so the batch's red-line coverage minimum holds (D-991: under v2 a small batch may hold none). Proof 7
+    # (proof_shipped_rule) draws the same small batch under the shipped red-line rule v2 and shows it still meets
+    # batch_min_per_class.red_line_outcome on the fixture base.
+    cfg.pop("red_line_rule", None)
+    return cfg
+
+
+def _shipped_rule_cfg():
+    """The small batch of _small_cfg with the shipped config's red-line rule (v2) kept."""
     return _with_set(target=6, drawn=12, strata={sna.TWO_SINGLES: 2, sna.TEAMS: 2, sna.ONE_VS_COALITION: 2})
 
 
@@ -318,7 +332,29 @@ def proof_fix():
             lambda: patch.object(ns, "check_fix", lambda s: None))
 
 
-PROOFS = (proof_strata, proof_plain, proof_select, proof_split, proof_cli, proof_fix)
+# 7 ---------------------------------------------------------------------------
+# D-1018 review finding I: the small stratified batch under the shipped red-line rule v2 (no rule popped).
+
+
+def _observe_shipped_rule():
+    cfg = _shipped_rule_cfg()
+    cards = _cards(cfg, SET, BASE)
+    cov = ns.coverage(cards, cfg)
+    mins = cfg["constraints"]["batch_min_per_class"]["red_line_outcome"]
+    return {"rule": ns.na.red_line_rule(cfg)[0], "cards": len(cards),
+            "every_card_names_the_rule": all(c["hidden"].get("red_line_rule") == ns.na.RED_LINE_RULE_V2 for c in cards),
+            "red_line_outcome_minimum_met": all(cov["red_line_outcome"].get(k, 0) >= mins for k in ("held", "not_held")),
+            "problems": ns.coverage_problems(cov, cfg)}
+
+
+def proof_shipped_rule():
+    expected = {"rule": "neg-red-line-sources-v2", "cards": 12, "every_card_names_the_rule": True,
+                "red_line_outcome_minimum_met": True, "problems": []}
+    return ("a_small_stratified_batch_meets_the_red_line_minimum_under_rule_v2", _observe_shipped_rule, expected,
+            lambda: patch.object(ns.na, "classify_red_line", lambda *a, **k: (False, ns.na.CANNOT_TELL)))
+
+
+PROOFS = (proof_strata, proof_plain, proof_select, proof_split, proof_cli, proof_fix, proof_shipped_rule)
 
 
 def run_check():
@@ -331,7 +367,7 @@ def run_check():
     return "PASS", ("%d proofs, each neutralise, fail, restore, pass, no model and no item: stratified cards hold "
                     "their stratum, a plain set draws as before, select keeps each structure its count, the split "
                     "refuses a malformed stratified set, draw and coverage read the strata from the set name, a fix "
-                    "declares its own fresh sets" % len(proofs))
+                    "declares its own fresh sets, a small batch meets the red-line minimum under rule v2" % len(proofs))
 
 
 if __name__ == "__main__":

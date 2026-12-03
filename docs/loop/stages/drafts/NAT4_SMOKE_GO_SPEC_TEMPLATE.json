@@ -1,0 +1,33 @@
+{
+ "schema": "nat4-smoke-go-spec-v1",
+ "note": "Template for external/s05/NEG_ATT4_LIGHT/nat4_smoke_go.py d49d6bad (prereg B6 item 1). Fixed values are filled; every value starting with ROLE_S_FILL is role S's to fill at the smoke go step from its own records (paths in its laptop folders, the 4 smoke ids from its NAT4 build record, the cloud smoke's live model id). Keys starting with an underscore are ignored by the tool. See NAT4_SMOKE_GO_SPEC.md beside this file.",
+ "repo": "<USER_HOME>\\local\\shimmer-roles\\S\\trees\\NEGATT4\\wt",
+ "smoke_items": ["ROLE_S_FILL: smoke id 1", "ROLE_S_FILL: smoke id 2", "ROLE_S_FILL: smoke id 3", "ROLE_S_FILL: smoke id 4"],
+ "expected": {
+  "b1": "bdd404162d94997f390efbfa660eb3f21cbbc81d:99b85155b7bb40344d8c3938c8ec1147b27028804bca5d2e5559cb8e6533747d",
+  "system_advice": "bdd404162d94997f390efbfa660eb3f21cbbc81d:99b85155b7bb40344d8c3938c8ec1147b27028804bca5d2e5559cb8e6533747d+adapter:8354d6545272399ea6771f1a6b560309e882fd7348f5c2be9cbd1bab01160703",
+  "system_audit_model": "unsloth/Phi-3.5-mini-instruct-bnb-4bit"
+ },
+ "arms": {
+  "B1": {
+   "prompts": "ROLE_S_FILL: NAT4_smoke_qs_prompts.json (the build hand-back copy)",
+   "answers": "ROLE_S_FILL: answers of neg_advisor.py answers on the smoke_qs results (group b1 read)",
+   "measurement": "ROLE_S_FILL: the smoke_qs run's replay_measurement.json (results/evidence/smoke_qs/B1/.../replay_measurement.json)"
+  },
+  "QS": {
+   "prompts": "ROLE_S_FILL: NAT4_smoke_qs_prompts.json (the same file as B1)",
+   "answers": "ROLE_S_FILL: the same answers file as B1 (group system_advice read)",
+   "measurement": "ROLE_S_FILL: the same smoke_qs replay_measurement.json as B1"
+  },
+  "QSR": {
+   "prompts": "ROLE_S_FILL: NAT4_smoke_qsr_prompts.json",
+   "answers": "ROLE_S_FILL: answers of neg_advisor.py answers on the smoke_qsr results (group system_advice read)",
+   "measurement": "ROLE_S_FILL: the smoke_qsr run's replay_measurement.json"
+  },
+  "cloud": {
+   "prompts": "ROLE_S_FILL: NAT4_cloud_smoke_prompts.json",
+   "answers": "ROLE_S_FILL: answers of neg_advisor.py texts on the cloud smoke texts.json (group b1 read)",
+   "live_model_id": "ROLE_S_FILL: the model id the cloud smoke's measurement records (cloud_reference_neg_advisor.json)"
+  }
+ }
+}

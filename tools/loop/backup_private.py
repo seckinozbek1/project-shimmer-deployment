@@ -25,7 +25,9 @@ Rules, each in code:
    `blob_refusals`).
 5. One push per ref, `git push --no-follow-tags <url> <ref>:<ref>`, never --force, never --mirror, a tag at a
    time (`push_args`). Paths changed or moved in the range are read with --name-status (`changed_paths`).
-6. Each run appends one JSON line to docs/loop/private/backup_log.jsonl of the main checkout: the
+6. Refs named exactly in backup_skip_refs.json (operator-declared, never main) are left out: not scanned, refused or
+   pushed, recorded as skipped_refs (D-1084). The scan and the allowlist are unchanged.
+7. Each run appends one JSON line to docs/loop/private/backup_log.jsonl of the main checkout: the
    time from the clock, the refs pushed, the refs refused with reasons and the visibility as read.
 """
 from __future__ import annotations
@@ -63,6 +65,7 @@ PATTERNS = (
     ('secret assignment', re.compile(r"secret\s*=\s*[\"'][A-Za-z0-9_-]{16,}", re.IGNORECASE)),
 )
 ALLOWLIST = Path(__file__).with_name('backup_allowlist.json')
+SKIP_REFS = Path(__file__).with_name('backup_skip_refs.json')
 
 
 class BackupError(RuntimeError):
@@ -511,6 +514,25 @@ def load_allowlist(path=None):
     return entries
 
 
+def load_skip_refs(path=None):
+    """[exact full refnames] the operator declared as left out of the backup (D-1084). An entry without a ref that is
+    an exact full refname (refs/heads/ or refs/tags/, no wildcard), a reason and a source, or naming refs/heads/main,
+    makes the file unusable (BackupError). A skipped ref is neither scanned, refused nor pushed; the scan is unchanged."""
+    path = Path(path or SKIP_REFS)
+    if not path.is_file():
+        return []
+    found = []
+    for item in json.loads(path.read_text(encoding='utf-8')):
+        ref = str(item.get('ref', '')) if isinstance(item, dict) else ''
+        if not (ref.startswith(('refs/heads/', 'refs/tags/')) and not re.search(r'[\s*?\[\]\\]', ref)
+                and not ref.endswith('/') and str(item.get('reason', '')).strip() and str(item.get('source', '')).strip()):
+            raise BackupError('a skip entry lacks an exact ref, its reason or its source')
+        if ref == 'refs/heads/main':
+            raise BackupError('refs/heads/main can never be skipped')
+        found.append(ref)
+    return found
+
+
 def public_blobs(root, ids):
     """The ids of `ids` reachable from refs/remotes/origin/main (the public repository)."""
     wanted, found = set(ids), set()
@@ -626,7 +648,7 @@ def backup(root, remote=REMOTE, dry_run=False, read=gh_visibility, now=now_utc, 
     """One backup run. Returns the log record (already appended)."""
     root = Path(root)
     record = {'time_utc': now(), 'remote': remote, 'dry_run': bool(dry_run), 'visibility': 'not read',
-              'pushed': [], 'refused': [], 'unchanged': 0}
+              'pushed': [], 'refused': [], 'unchanged': 0, 'skipped_refs': []}
     try:
         url, why = target(root, remote, git)
         if why:
@@ -638,10 +660,13 @@ def backup(root, remote=REMOTE, dry_run=False, read=gh_visibility, now=now_utc, 
             return record
         have = remote_refs(root, url, git)
         base = negatives(root, have, git)
-        todo = [(ref, sha) for ref, sha in sorted(refs(root, git).items(),
+        skip = load_skip_refs()
+        every = refs(root, git)
+        record['skipped_refs'] = sorted(ref for ref in every if ref in skip)
+        todo = [(ref, sha) for ref, sha in sorted(every.items(),
                                                   key=lambda item: (item[0] != 'refs/heads/main', item[0]))
-                if have.get(ref) != sha]
-        record['unchanged'] = len(refs(root, git)) - len(todo)
+                if have.get(ref) != sha and ref not in skip]
+        record['unchanged'] = len(every) - len(todo) - len(record['skipped_refs'])
         tips = [sha for ref, sha in todo if kind_refusal(root, ref, git, sha) is None]
         findings, scan_error, suppressed = {}, None, []
         try:
@@ -772,9 +797,9 @@ def main(argv=None):
     except Exception as exc:  # noqa: BLE001
         print(str(exc))
         return 2
-    print('backup %s: pushed %d, refused %d, unchanged %d, visibility %s' % (
+    print('backup %s: pushed %d, refused %d, skipped %d, unchanged %d, visibility %s' % (
         'dry run' if record['dry_run'] else 'run', len(record['pushed']), len(record['refused']),
-        record['unchanged'], record['visibility']))
+        len(record['skipped_refs']), record['unchanged'], record['visibility']))
     for item in record['refused']:
         print('REFUSED %s: %s' % (item['ref'], '; '.join(item['reasons'])))
     return 1 if record['refused'] else 0

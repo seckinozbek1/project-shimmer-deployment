@@ -312,7 +312,7 @@ p { margin: 0.4rem 0; }
       a.setAttribute("href", d.href);
       a.setAttribute("download", d.file);
       a.setAttribute("data-nav", "file-" + d.href);
-      return [d.document_id + " (" + T(d.source === "review" ? "Ordinary review of the last version against the one before" : "Review of all rounds") + ")", T(d.label), a];
+      return [d.document_id + " (" + T(d.source === "review" ? "Ordinary review of the last version against the one before" : d.source === "advice" ? "Negotiation advice" : "Review of all rounds") + ")", T(d.label), a];
     })));
     return out;
   }

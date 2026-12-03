@@ -9,8 +9,8 @@ Task ShimmerDriveBackup runs it once a day (pyw.exe, no window).
 
 Pacing (Seckin, 16 November 19:56 and the lead's 21:05 note): one part at a time; before each part wait until
 free disk on C: is at least 12 GiB (D-729; 33 before) plus the part's size, irreplaceable parts first and
-smallest first, and the Drive app's local folder has drained (under
-3 GiB, or flat within 0.2 GiB for 20 minutes and under 20 GiB). It pauses while short, checking every 2
+smallest first. Seckin, 22 November 2026 19:12: there is no wait on the Drive app's local folder any more,
+and no such wait is to be added again. It pauses while short of disk, checking every 2
 minutes and writing a "waiting" trace line every 30 minutes, for at most --max-wait-min (default 240); then
 it stops with a "held" trace line and an ALERT.md line, and the next daily run starts again. A part too big
 for the disk right now goes after the parts that fit.
@@ -206,7 +206,9 @@ def wait_for_room(part, need, max_wait_s):
         seen = [(s, c) for s, c in seen if t - s <= FLAT_WINDOW_S + 300] + [(t, cache)]
         flat = (t - seen[0][0] >= FLAT_WINDOW_S and max(c for _, c in seen) - min(c for _, c in seen) <= FLAT_BAND
                 and cache < CACHE_FLAT_MAX)
-        if free >= DISK_FLOOR + need and (cache < CACHE_LOW or flat):
+        # Seckin 22 Nov 2026 19:12: no waiting on the Drive cache, and never add such a wait again. Only the disk
+        # floor above (free disk >= floor + the part's size) decides whether a part may start.
+        if free >= DISK_FLOOR + need:
             return True
         state = {'part': part, 'free_gib': round(free / GIB, 2), 'cache_gib': round(cache / GIB, 2),
                  'need_gib': round((DISK_FLOOR + need) / GIB, 2)}

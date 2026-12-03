@@ -3,6 +3,8 @@ real NTFS junction (Windows) or symlink (elsewhere) pointing at a target outside
 
     py -3.12 -X utf8 tools/loop/safe_delete_checks.py
 """
+import contextlib
+import io
 import os
 import subprocess
 import sys
@@ -95,8 +97,29 @@ def proof_main_checkout_from_configuration(base):
             os.environ[shared_paths.ENV] = old
 
 
+def proof_counts_hard_links(base):
+    """Issue #328: the dry run counts hard-linked files from os.lstat (scandir gives 0 on Windows), and
+    --execute removes the names inside the folder while a copy outside keeps the data."""
+    victim, outside = base / 'victim', base / 'outside'
+    victim.mkdir()
+    outside.mkdir()
+    (victim / 'one.txt').write_text('shared')
+    os.link(victim / 'one.txt', victim / 'one_link.txt')
+    os.link(victim / 'one.txt', outside / 'one_copy.txt')
+    (victim / 'plain.txt').write_text('plain')
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        assert sd.main([str(victim)]) == 0
+    assert '2 hard-linked files' in buf.getvalue(), buf.getvalue()
+    assert victim.exists()
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert sd.main([str(victim), '--execute']) == 0
+    assert not victim.exists()
+    assert (outside / 'one_copy.txt').read_text() == 'shared'
+
+
 PROOFS = [proof_refuses_link, proof_unlink_then_delete, proof_unlink_only_refuses_a_folder, proof_protected_root,
-          proof_main_checkout_from_configuration]
+          proof_main_checkout_from_configuration, proof_counts_hard_links]
 
 
 def run(proof):
@@ -142,13 +165,25 @@ NEUTRALISE = {
     'proof_protected_root': patch_attr(sd, 'PROTECTED', []),
     # the variable ignored: the main checkout from git alone
     'proof_main_checkout_from_configuration': patch_attr(sd.shared_paths, 'configured', lambda environ=None: None),
+    # the old reading: a count of 0 as scandir gives on Windows
+    'proof_counts_hard_links': patch_attr(sd, 'link_count', lambda path: 0),
 }
 
-if __name__ == '__main__':
+def run_proofs(proofs):
     ok = 0
-    for proof in PROOFS:
+    for proof in proofs:
         run(proof)                                            # passes as built
         assert neutralised(proof, NEUTRALISE[proof.__name__]), proof.__name__ + ' still passes when neutralised'
         run(proof)                                            # passes again when restored
         ok += 1
-    print('PASS %d proofs, each neutralise, fail, restore, pass' % ok)
+    return 'PASS %d proofs, each neutralise, fail, restore, pass' % ok
+
+
+def check():
+    """Gate check 796: only the hard-link proof (the PROTECTED neutralisation of the older proofs walks the
+    main checkout, too heavy for the gate)."""
+    return run_proofs([proof_counts_hard_links])
+
+
+if __name__ == '__main__':
+    print(run_proofs(PROOFS))

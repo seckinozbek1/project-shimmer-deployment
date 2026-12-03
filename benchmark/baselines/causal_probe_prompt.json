@@ -1,0 +1,165 @@
+{
+  "schema": "causal-probe-prompt-v2",
+  "source": "docs/loop/stages/CAUSAL_PROBE_PLAN.md (D-S78), written before any item of either dataset was read. The fields arm's prompt; B1 is b1_prompt.json's cladder and corr2cause entries (lane other-domains, D-362), rendered from each bundle as bare_model renders it. Measurement only: never changed on these items or on anything learned from them.",
+  "agent": "PROCESSOR",
+  "checkpoint": "base",
+  "b1_prompt": "b1_prompt.json",
+  "b1_max_new_tokens": 2048,
+  "fields": {
+    "max_new_tokens": 2048,
+    "kinds": {
+      "cladder": "graph_query",
+      "corr2cause": "independence_query"
+    },
+    "system": "You read a text about variables that each take the value 0 (false) or 1 (true), and you write what the text states as one JSON object with fixed fields. You do not answer the question or judge the claim: a program computes the answer from your fields alone. So write only what the text states, in the fields below, and nothing else.\n\nName each variable with a short label of your own and use the same label everywhere. A probability stated for a variable being true has value 1; one stated for it being false has value 0. Where the text does not state something a field needs, leave it out; never invent a number or a relation.\n\nThe fields:\n{schema}\n\nAn invented example, not one of the texts you will read:\nTEXT\n{example_text}\nFIELDS\n{example_fields}\n\nEnd your reply with the one JSON object and write nothing after it.",
+    "user_template": "TEXT\n{text}\n\nFIELDS",
+    "hypothesis_join": "\n\nHypothesis: ",
+    "examples": {
+      "cladder": {
+        "text": "Consider a closed world of three conditions, P, Q and R. P has a direct effect on Q and on R, and Q has a direct effect on R. The overall probability of P is 60%. The probability of Q is 30% without P and 80% with P. Without P and without Q, the probability of R is 20%; without P and with Q, 50%; with P and without Q, 40%; with P and with Q, 70%. If Q were set by intervention, would R be more likely with Q set than with Q unset?",
+        "fields": {
+          "kind": "graph_query",
+          "variables": [
+            {
+              "name": "P",
+              "observed": true
+            },
+            {
+              "name": "Q",
+              "observed": true
+            },
+            {
+              "name": "R",
+              "observed": true
+            }
+          ],
+          "edges": [
+            [
+              "P",
+              "Q"
+            ],
+            [
+              "P",
+              "R"
+            ],
+            [
+              "Q",
+              "R"
+            ]
+          ],
+          "quantities": [
+            {
+              "of": "P",
+              "value": 1,
+              "given": {},
+              "do": {},
+              "p": 0.6
+            },
+            {
+              "of": "Q",
+              "value": 1,
+              "given": {
+                "P": 0
+              },
+              "do": {},
+              "p": 0.3
+            },
+            {
+              "of": "Q",
+              "value": 1,
+              "given": {
+                "P": 1
+              },
+              "do": {},
+              "p": 0.8
+            },
+            {
+              "of": "R",
+              "value": 1,
+              "given": {
+                "P": 0,
+                "Q": 0
+              },
+              "do": {},
+              "p": 0.2
+            },
+            {
+              "of": "R",
+              "value": 1,
+              "given": {
+                "P": 0,
+                "Q": 1
+              },
+              "do": {},
+              "p": 0.5
+            },
+            {
+              "of": "R",
+              "value": 1,
+              "given": {
+                "P": 1,
+                "Q": 0
+              },
+              "do": {},
+              "p": 0.4
+            },
+            {
+              "of": "R",
+              "value": 1,
+              "given": {
+                "P": 1,
+                "Q": 1
+              },
+              "do": {},
+              "p": 0.7
+            }
+          ],
+          "query": {
+            "kind": "effect",
+            "treatment": "Q",
+            "outcome": "R",
+            "outcome_value": 1,
+            "compare": "greater"
+          }
+        }
+      },
+      "corr2cause": {
+        "text": "In a closed set of three variables, P, Q and R, these are all the statistical relations among them: P and R are correlated. Q and R are correlated. P and Q are independent.\n\nHypothesis: P and Q have a common effect.",
+        "fields": {
+          "kind": "independence_query",
+          "variables": [
+            "P",
+            "Q",
+            "R"
+          ],
+          "complete": true,
+          "statements": [
+            {
+              "a": "P",
+              "b": "R",
+              "given": [],
+              "independent": false
+            },
+            {
+              "a": "Q",
+              "b": "R",
+              "given": [],
+              "independent": false
+            },
+            {
+              "a": "P",
+              "b": "Q",
+              "given": [],
+              "independent": true
+            }
+          ],
+          "hypothesis": {
+            "relation": "collider",
+            "x": "P",
+            "y": "Q"
+          }
+        }
+      }
+    }
+  }
+}

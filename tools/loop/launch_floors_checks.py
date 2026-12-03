@@ -11,7 +11,8 @@ preflights. Proofs, each run as built, neutralised (must fail), restored (must p
   chain_names_the_step      a launch chain pass at 0.6 GiB free launches a part (its preflight told the step) and
                             holds an admission on its preflight
   shipped_floors_declared   the repository's declaration names every kind: the Lambda kinds under the fallback, the
-                            laptop kinds at it
+                            laptop kinds at or above it (a laptop floor is raised, never lowered below the fallback;
+                            the admit floor is 2.0 since G-20261201-1658)
 
 The laptop disk rule (Seckin 19 Nov 2026 12:03, config/laptop_disk_floor.json):
 
@@ -137,7 +138,7 @@ def observe_shipped_floors_declared():
                         ('admit', 'admit'), ('local', 'inventory')):
         value, got, source = lf.floor_gib(probe, ('p',))
         out.append((kind, got == kind and source == 'config',
-                    value < fallback if kind in ('request', 'seal', 'part', 'watch') else value == fallback))
+                    value < fallback if kind in ('request', 'seal', 'part', 'watch') else value >= fallback))
     return out
 
 

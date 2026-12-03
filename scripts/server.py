@@ -3383,7 +3383,12 @@ async def inputs():
     registry = _load_convention_registry()
     rules = [{"id": r.get("id"), "category": r.get("category"), "severity": r.get("severity")}
              for r in registry.get("conventions") or [] if isinstance(r, dict)]
-    return {"folders": review_desk.inputs_listing(INPUT_DIR), "conventions_compiled": rules}
+    with JOBS_LOCK:
+        jobs = [dict(j) for j in JOBS if j.get("status") == "completed" and _RUN_ID_RE.match(str(j.get("run_id")))]
+    finished = [(j, RUNS_DIR / j["run_id"]) for j in jobs if (RUNS_DIR / j["run_id"]).is_dir()]
+    finished.sort(key=lambda pair: str(pair[0].get("completed_at") or ""))
+    return {"folders": review_desk.inputs_listing(INPUT_DIR), "conventions_compiled": rules,
+            "duration_basis": review_desk.duration_basis(finished)}
 
 
 @app.get("/runs/{run_id}/progress", dependencies=[Depends(verify_token)])

@@ -22,7 +22,8 @@ from cloud_run_common import no_window
 PHASE_DEADLINES = dict(ssh_ready=20, python_gate=30, fresh_directory=30, support_transfer=300, assets_transfer=10800,
                        archive_integrity=300, extract_payload=900, create_environment=180, install_pinned_wheels=1800,
                        dependency_closure=120, gpu_metadata=30, watchdog_receipt_transfer=30, stop_workload=30,
-                       final_gpu_state=30, pack_evidence=180, evidence_hash=60, evidence_download=600)
+                       final_gpu_state=30, pack_evidence=180, evidence_hash=60, evidence_download=600,
+                       evidence_pack_hash=240)
 
 
 def load(base, name):

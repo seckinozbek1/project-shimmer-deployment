@@ -176,6 +176,20 @@ NOT_READ_REASONS = {
     paired_review.BAND_MIXED_ROLES: ("Rule {rule} states figures in more than one measure or role beside its "
                                      "range, so which two bound it is not decided and no range was read from it."),
 }
+# The quote-checked system's in-run step (phase B): a rule of this document with no finding that passed the quote
+# check was asked once of the bare open model; its answer is shown at the unit its quote stands in (or with the
+# findings that name no part), marked as the bare model's, model-written, not checked by Python and never promoted.
+# Read from the pairing record's `quote_gate` rows (scripts/quote_checked_step.py); with none, nothing here changes.
+QUOTE_GATE_KEY = "quote_gate"
+BARE_LABEL = "The bare model's answer."
+BARE_LINE = ("Rule {rule}: no finding passed the quote check, so the open model was asked the rule's plain "
+             "question once, with no review around it. It answered: {outcome}.")
+BARE_QUOTE = 'It quoted: "{quote}"'
+BARE_REASON = 'Its reason: "{reason}"'
+BARE_NOT_KEPT = ("Rule {rule}: no finding passed the quote check, so the open model was asked once; its answer "
+                 "was not kept, so no outcome is shown: {refusal}.")
+COUNT_BARE = ("- Rules with no finding that passed the quote check, asked once of the bare model and shown as its "
+              "answer: {n}.")
 NOT_CHECKED_LABEL = "Not checked."
 NOT_CHECKED_LINE = "Rule {rule} on this part: {why}."
 WHY_ASSIGNED_ELSEWHERE = "it is assigned to {agents} only, which do not review the document's parts"
@@ -578,6 +592,26 @@ def _model_block(f):
     return lines
 
 
+def bare_entries(pairing):
+    """The in-run step's rows for this document (`quote_gate` on its pairing record), [] when the step did not run."""
+    return [e for e in (pairing or {}).get(QUOTE_GATE_KEY) or [] if isinstance(e, dict)]
+
+
+def _bare_block(entry):
+    """One unresolved rule's bare answer. The mark and the answer are on one line (HONEST-OUTPUT-A)."""
+    t = localization.text
+    rule = _free_text(entry.get("rule_id")) or "?"
+    head = "**%s %s**" % (t(BARE_LABEL), t(finding_record.MODEL_FINDING_MARK))
+    if not entry.get("kept"):
+        return ["%s %s" % (head, t(BARE_NOT_KEPT, rule=rule, refusal=_free_text(entry.get("refusal")) or "?"))]
+    lines = ["%s %s" % (head, t(BARE_LINE, rule=rule, outcome=_free_text(entry.get("outcome")) or "?"))]
+    if _flat(entry.get("quote")):
+        lines.append(t(BARE_QUOTE, quote=_free_text(entry.get("quote"))))
+    if _flat(entry.get("reason")):
+        lines.append(t(BARE_REASON, reason=_free_text(entry.get("reason"))))
+    return lines
+
+
 def _refused_block(entry):
     t = localization.text
     reason = str(entry.get("reason") or "")
@@ -795,6 +829,9 @@ def render(*, document_id, document_name, document_text, master, python_findings
         at(f.get("unit_id")).append(("model", _model_block(f)))
     for e in refused:
         at(e.get("unit_id")).append(("refused", _refused_block(e)))
+    bare = bare_entries(pairing)
+    for e in bare:
+        at(e.get("unit_id") or None).append(("bare", _bare_block(e)))
     not_read = not_read_entries(pairing)
     for e in not_read:
         at(e.get("unit_id") or None).append(("not_read", _not_read_block(e)))
@@ -822,6 +859,8 @@ def render(*, document_id, document_name, document_text, master, python_findings
     lines += _pairing_counts(pairing, refused, unchecked) + decided_counts(pairing)
     if not_read:
         lines.append(t(COUNT_NOT_READ, n=len(not_read)))
+    if bare:
+        lines.append(t(COUNT_BARE, n=len(bare)))
     lines += ["", t(NOT_CHECKED_HEADING), ""]
     if pairing is None:
         lines.append(t(NO_PAIRING))

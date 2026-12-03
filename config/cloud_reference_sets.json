@@ -1,0 +1,427 @@
+{
+ "schema": "shimmer-cloud-reference-sets-v1",
+ "about": "The declared validation sets benchmark/baselines/cloud_reference.py may run on (--gate-set with --gate-set-name) and gate_score.cloud_arm may read, beside the frozen claim set, which stays the default (D-1110, D-1111, D-1112). Each set is pinned by the SHA-256 of its id lists as BETA_PREREG.md sections 10 and 11 give them: 'joined' is the sorted ids joined by LF with no trailing LF, 'lines' one id a line with a trailing LF; 'over' says whether the ids are the set file's document ids or item ids (gate_score.set_items). Read at call time by gate_score.cloud_sets. The closed sets are refused by name and by file digest even if listed; the frozen claim set and the quick subset are refused in this mode too. gate_score.figures never takes a declared set.",
+ "decisions": [
+  "D-1110",
+  "D-1111",
+  "D-1112",
+  "D-1117",
+  "D-1124",
+  "D-1135",
+  "D-1211"
+ ],
+ "closed": [
+  {
+   "name": "contradoc_final_230",
+   "set_sha256": "b0a942ad5dd3ba9a544beb4296056d030b73a8e8a18dd0e98e39ecee66d2357e",
+   "why": "BETA_PREREG section 10: the closed ContraDoc final set, in the frozen claim set file (GATE_SET.md section 10, D-543)"
+  },
+  {
+   "name": "scitab_final_363",
+   "set_sha256": "b0a942ad5dd3ba9a544beb4296056d030b73a8e8a18dd0e98e39ecee66d2357e",
+   "why": "BETA_PREREG section 10: the closed SciTab final set, in the same frozen claim set file"
+  },
+  {
+   "name": "quick_subset_seen",
+   "set_sha256": "0127b0809d762fcd4d33602e54cb4ef39a9e727442fcccbdf541104e3283a1f1",
+   "why": "BETA_PREREG section 10: the seen quick subset is not run for these readings"
+  }
+ ],
+ "sets": [
+  {
+   "name": "contradoc_val34",
+   "benchmark": "contradoc",
+   "documents": 34,
+   "items": 34,
+   "source": "BETA_PREREG.md section 10, headline set (D-1097, D-1098)",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "057b3ad3fbdc8238c9d695cecc6fcddd59212cfcbf6da02d50d3af30f7150954"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "6334270486308111182d79e24973edc6f1931d1f7331a2bd6b423a7279abcba5"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "873b149943fd2a9726a40d0e834d5be6d7da547a8007b7e2c9d49f18247776f4"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "6d596621fa844668cc6d8ae4dcc9d39519b5f362c2a81b619553f76775975a72"
+    }
+   ],
+   "source_pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "bde0be2b460d7a764383d010939c5fa55bdfca1c84510e4c6789da83cf689a05"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "c40d9edf46ad83fb244ffb869bc49a1ca25a4f8aee2ab1f4f3fcd0dfe47bb21a"
+    }
+   ],
+   "pins_note": "D-1117: pins over the opaque ids (benchmark/adapters/common/ids.py) of role B set file 27ddebf2, which BETA_PREREG section 12 pins; source_pins are the pre-registered original-id pins (sections 10 and 11), kept on record; role B recomputed the opaque ids from the original lists (BETA_VAL_IDCHECK.json)."
+  },
+  {
+   "name": "scitab_val2c",
+   "benchmark": "scitab",
+   "documents": 23,
+   "items": 95,
+   "source": "BETA_PREREG.md section 10, SciTab reading A; the claims digest's id list form is not stated there, so either form is taken",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "da40c59c8a5f2efa7743ca0704c4de24a26f76d070b3e6404de4c592e0068344"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "b6ec67736747ff6aad38cfee11eb756bc1db4903abbbc0066141cc043f0d040e"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "3aea566a2ea96e8ea9c0373f51fc8e68388ef67f09b337595d070b3d915dea5d"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "74be06c2042350e7ebac1b57027f8609af9c78a4ff4631b557bda7ab5ee56eff"
+    }
+   ],
+   "source_pins": [
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined",
+      "lines"
+     ],
+     "sha256": "b3f7ce7a248e188a30d426b40d4bae287bad89ca80388e091223cf4880e345c8"
+    }
+   ],
+   "pins_note": "D-1117: pins over the opaque ids (benchmark/adapters/common/ids.py) of role B set file d6599eba, which BETA_PREREG section 12 pins; source_pins are the pre-registered original-id pins (sections 10 and 11), kept on record; role B recomputed the opaque ids from the original lists (BETA_VAL_IDCHECK.json)."
+  },
+  {
+   "name": "semtab_b30",
+   "benchmark": "scitab",
+   "documents": 30,
+   "items": 338,
+   "source": "BETA_PREREG.md section 11, SciTab reading B (D-1098)",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "8f4603287cf981e010247426644cf97b3645a56ea6af21aaad5747accc6c3a33"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "4ff9235e717482947a480d8154d52c3d7c1c2e1d36931c493209d7a63e9d0a8c"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "ea919ac7a558a3ebec331b1697dd821a47f21a7a08f0ba153f4a17fbd6a8d9ee"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "3ecbd8194cb69e20bb7e522d3a0861314b280ae5a35b423e0e2f3916af0c3b2e"
+    }
+   ],
+   "source_pins": [
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "3872b3d0b538ff467f487ff9d5723196957434482832c8ff2d1202520b668ca6"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "5ea036f378f63b23de73f0ea6eb6ed297ce2da2e1b46cbb2d355acc8a49328f9"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "32d3690e3dda8588fa4a79533c6d80988a3b2c7f077786608f3dc273d3ca5958"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "5270abe74f9bc5dd89051289327b5f6d67efeb210c1f07541e0e96ec82615a3a"
+    }
+   ],
+   "pins_note": "D-1117: pins over the opaque ids (benchmark/adapters/common/ids.py) of role B set file 6e9c780b, which BETA_PREREG section 12 pins; source_pins are the pre-registered original-id pins (sections 10 and 11), kept on record; role B recomputed the opaque ids from the original lists (BETA_VAL_IDCHECK.json)."
+  },
+  {
+   "name": "newpools_cd_fresh60",
+   "benchmark": "contradoc",
+   "documents": 60,
+   "items": 60,
+   "source": "NEWPOOLS_PREREG.md sections 2 and 10, ContraDoc fresh60 (development-side), cloud arm descriptive (D-1124)",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "041dfa1eda8857af81ccd68a004cf7ff53ce4baef730f4ac8ef6de69f48f5a34"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "107994acb1845fe0a31673a5b6df7433d657b9368b070495d81eea4ed3e46b45"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "ca70f63137d8ffdff54f4286f5a90af6a449d318caa927b14ba0ea2ec5bd5f88"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "a2377b51abf00cc7ae663daf476e15e9983fc951a2173735702d3160c722ef15"
+    }
+   ]
+  },
+  {
+   "name": "newpools_st_big",
+   "benchmark": "scitab",
+   "documents": 32,
+   "items": 118,
+   "source": "NEWPOOLS_PREREG.md sections 2 and 10, SciTab 118 claims in 12 papers, cloud arm descriptive (D-1124)",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "355592465747989b9e2ba22ac65db2509836c06468674ab2e647931b16714097"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "f310e93abff14c7e12368a6f4df112d12a626101b93d93e4e44d991fde48a0b8"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "645fa0a831f40e5dde96cb7bffcdb570947c9cf89bbb9f1da2f8113c7914602b"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "60f734181bb95ce70a1d01612c1a88edd3088da6e533e93b7927870bbb123f96"
+    }
+   ]
+  },
+  {
+   "name": "newpools_semtab_big",
+   "benchmark": "scitab",
+   "documents": 81,
+   "items": 409,
+   "source": "NEWPOOLS_PREREG.md sections 2, 20 and 22, SEM-TAB-FACTS manual train big, 409 statements in 81 tables (45 articles, clustered through newpools_read.py --article-map), two-class, part dev, cloud arm descriptive (D-1135)",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "d3c2e604398db035e4574fbc740b7a410c557cee29d084ad22ed1a3b71c1ffcf"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "990a04248f5ea8b2f1da66ba90be6165a9354521713a5b302199f89848d050a2"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "065ca9ed41fe4baf8158d7fffb3030c2b51cc1879d298418532d04a80d3edaaa"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "d51186ad9ca7142b194fb6088257765a742fc8d952ff83c9b3152acfe967079f"
+    }
+   ]
+  },
+  {
+   "name": "al1_semtab_r2",
+   "benchmark": "scitab",
+   "documents": 47,
+   "items": 216,
+   "source": "ACTIVE_LEARNING_ROUND1_PREREG_20261202.md sections 3 to 5 (D-1161, D-1169), SEM-TAB-FACTS active-learning round 1, 216 statements in 47 tables (23 articles, clustered through newpools_read.py reading al1_sem with --article-map), two-class; AL1_SET_R2.json 587f5ba4, staged index ead4362d",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "82b894ff7e616a9dcd995ab40018e3d915a24511364a67cbcadd002123821a37"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "63bce8ccc956db51ed674760633532c1183f3965ea10a8d7000777a2122811fe"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "765ade368d89eedcde4cc82f1fdc49e7edae2d99f978e1f4e40a02c4f8326802"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "7b3849263e7b98e74161b29b6306f1ec2cfdb347c0e6db0cb39d1fc5b3e14feb"
+    }
+   ],
+   "pins_note": "Pins over the opaque document and item ids of the 47 staged AL1 bundles (b1/items.json of _xfer/B_to_lead_dev/AL1_STAGED/al1_staged_r2, staged index ead4362d), the ids the reader's set file and keys carry; computed the way newpools_semtab_big's pins were (its four pins equal the same computation over external/s05/NEW_SEMTAB_BIG/staged). Counts and digests only."
+  },
+  {
+   "name": "cd_fresh_60_first20",
+   "benchmark": "contradoc",
+   "documents": 20,
+   "items": 20,
+   "source": "CONTRADOC_FRESH_PREREG_20261202.md sections 2, 3, 9.1 and 9.3 (D-1208, D-1211): ContraDoc near-copies (tier 1 group siblings, tier 2 leakage-flagged), the first 20 of the sealed order cd_fresh_60_01 to _20 of role B's draw (manifest b5720276, set_ids db9f030b), pilot, not a held-out claim, cloud arm read through newpools_read.py reading np_cd_first20 (document clusters, as np_cd); set_ids.json 51b31926, b1_prompts.json 9075d316",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "76b019309310dd17f7a03dcf75b55e4294d0a6428a3d4dbe66a87c7ad05c2611"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "4b9ce5bc4f74591507834a3d85c259d7f7164f675315cff6ae0f63ffb8f02f66"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "2d8babfa739c9f941d04cd1b140c6edbf76f1446474c7fb6841e795e5d7d0aaf"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "d8425a82cecdb525fba6dbc3fbcfa443be550da29796f79a09d7fe5995bb514a"
+    }
+   ],
+   "pins_note": "Pins over the opaque document and item ids of role B's subset set file cloud/cd_fresh_60_first20/set_ids.json (REQ-CDFRESH-CLOUD-SUBSET-20261202, manifest MANIFEST_CDFRESH_CLOUD_SUBSET.json 603ee792), recomputed by the lead with gate_score.set_items and id_list_digest from the delivered file and equal to the manifest; documents 41 to 60 are in neither subset. Counts and digests only."
+  },
+  {
+   "name": "cd_fresh_60_first40",
+   "benchmark": "contradoc",
+   "documents": 40,
+   "items": 40,
+   "source": "CONTRADOC_FRESH_PREREG_20261202.md sections 2, 3, 9.1 and 9.3 (D-1208, D-1211): ContraDoc near-copies (tier 1 group siblings, tier 2 leakage-flagged), the first 40 of the sealed order cd_fresh_60_01 to _40 of role B's draw (manifest b5720276, set_ids db9f030b), pilot, not a held-out claim, cloud arm read through newpools_read.py reading np_cd_first40 (document clusters, as np_cd); set_ids.json c741126d, b1_prompts.json e00538bb",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "792a5c8fefc2395d96dbea72018719f49a2efc349017725ad8306219566b8cfb"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "23255e835e045021aeaefc620882eb6bb849c06df4faa141184f44a703bba3c7"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "7d4d23b3e1a199a5e74ccba090a98a8509861f4b9b337569835fd044d3826033"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "f72ac619a80dec530a3550f434b58475de0a5e46f67def77f581eb80ae6e2a74"
+    }
+   ],
+   "pins_note": "Pins over the opaque document and item ids of role B's subset set file cloud/cd_fresh_60_first40/set_ids.json (REQ-CDFRESH-CLOUD-SUBSET-20261202, manifest MANIFEST_CDFRESH_CLOUD_SUBSET.json 603ee792), recomputed by the lead with gate_score.set_items and id_list_digest from the delivered file and equal to the manifest; documents 41 to 60 are in neither subset. Counts and digests only."
+  }
+ ]
+}

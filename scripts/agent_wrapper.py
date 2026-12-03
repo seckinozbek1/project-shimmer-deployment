@@ -2206,6 +2206,14 @@ class AgentWrapper:
         # is unaffected, and this runs identically on every backend (dispatch has
         # already returned by this point, so the cloud path is byte-identical).
         item_count = len(parsed.get("items", []))
+        # #321, D-1036: a refusal the decoding constraint prevented (last_ask_refusal "withheld" only) is
+        # never the model's own empty: the items it wrote instead carry the mark, written by a model, not
+        # promoted, not checked by Python (HONEST-OUTPUT-A), and the result names it for the run's counts.
+        decoding = result.usage.get("decoding_constraint") or {}
+        refusal_withheld = bool(decoding.get("refusal_withheld"))
+        refusal_prevented = bool(decoding.get("refusal_prevented"))
+        if refusal_prevented:
+            parsed = generation_observation.mark_prevented_items(parsed)
         # structure H2a: the recovery trace travels with the output. Counts only,
         # never text (W8), so it is safe in the append-only bus.
         parse_trace = dict(self.last_parse_trace)
@@ -2253,4 +2261,5 @@ class AgentWrapper:
                 "parsed": parsed, "raw_text": result.raw_text, "contract_missing": [], "error": None,
                 "contract_normalized": normalized,
                 "item_count": item_count, "parse_trace": parse_trace, "truncated": truncated,
+                **({"refusal_withheld": True, "refusal_prevented": refusal_prevented} if refusal_withheld else {}),
                 "call_id": call_id, "call_evidence_path": str(evidence_written) if evidence_written else None}

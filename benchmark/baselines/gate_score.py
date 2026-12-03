@@ -165,6 +165,151 @@ def set_items(set_file, benchmark):
     return hashlib.sha256(raw).hexdigest(), items
 
 
+# D-1110, D-1111, D-1112: the declared validation sets the cloud reference may also run and be read on
+# (BETA_PREREG.md sections 10 and 11), beside the frozen claim set, which stays the default. Each is
+# pinned by the digests of its id lists, read from this file at call time, never typed in code; the
+# closed sets it names are refused by name and by file digest, as are the frozen claim set and quick
+# subset in this mode. `figures` never takes a declared set: it is not a gate read.
+CLOUD_SETS_PATH = ROOT / "config" / "cloud_reference_sets.json"
+CLOUD_SETS_SCHEMA = "shimmer-cloud-reference-sets-v1"
+SET_PIN_OVER = ("document_ids", "item_ids")
+SET_PIN_FORMS = ("joined", "lines")   # sorted ids joined by LF, no trailing LF; or one a line, trailing LF
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+def id_list_digest(ids, form) -> str:
+    """SHA-256 of an id list in one of the two declared forms (BETA_PREREG section 10)."""
+    ordered = sorted(ids)
+    if form == "joined":
+        text = "\n".join(ordered)
+    elif form == "lines":
+        text = "".join(i + "\n" for i in ordered)
+    else:
+        raise ValueError("an id list digest is joined or lines, not %r" % form)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def cloud_sets(path=None) -> dict:
+    """The declared sets, validated: {"closed": {name: file digest}, "sets": {name: entry}}. Refused
+    whole on any malformed entry or a declared set named as a closed one. A pin is an id list digest, so
+    it is never compared with a closed set's whole-file digest: what a declared set may not share with
+    the frozen claim set and the quick subset is checked by their ids (declared_set, frozen_set_ids)."""
+    path = CLOUD_SETS_PATH if path is None else Path(path)
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError("the declared cloud sets cannot be read (%s): no declared set" % type(exc).__name__)
+    if not isinstance(value, dict) or value.get("schema") != CLOUD_SETS_SCHEMA:
+        raise ValueError("the declared cloud sets file is not %s" % CLOUD_SETS_SCHEMA)
+    closed = {}
+    for row in value.get("closed") or []:
+        name, digest = (row or {}).get("name"), (row or {}).get("set_sha256")
+        if not (isinstance(name, str) and name and isinstance(digest, str) and _HEX64.fullmatch(digest)):
+            raise ValueError("a closed set needs a name and its file's SHA-256")
+        closed[name] = digest
+    if not closed:
+        raise ValueError("the declared cloud sets file names no closed set")
+    sets = {}
+    for row in value.get("sets") or []:
+        row = row if isinstance(row, dict) else {}
+        name = row.get("name")
+        if not isinstance(name, str) or not name or name in sets:
+            raise ValueError("a declared set needs a name of its own")
+        if name in closed:
+            raise ValueError("%s is a closed set and is never declared" % name)
+        if row.get("benchmark") not in ("contradoc", "scitab"):
+            raise ValueError("declared set %s names no benchmark the cloud reference reads" % name)
+        for count in ("documents", "items"):
+            if not (isinstance(row.get(count), int) and not isinstance(row.get(count), bool) and row[count] > 0):
+                raise ValueError("declared set %s needs its %s count" % (name, count))
+        pins = row.get("pins")
+        if not isinstance(pins, list) or not pins:
+            raise ValueError("declared set %s is pinned by no digest" % name)
+        for pin in pins:
+            pin = pin if isinstance(pin, dict) else {}
+            forms = pin.get("forms")
+            if (pin.get("over") not in SET_PIN_OVER or not isinstance(forms, list) or not forms
+                    or not set(forms) <= set(SET_PIN_FORMS) or not _HEX64.fullmatch(str(pin.get("sha256")))):
+                raise ValueError("declared set %s has a malformed pin" % name)
+        sets[name] = row
+    return {"closed": closed, "sets": sets}
+
+
+FROZEN_SET_RELPATHS = {CLAIM_SET_SHA256: "s05/GATE/freeze/claim_set_ids.json",
+                       QUICK_SET_SHA256: "s05/GATE/freeze/quick_set_ids.json"}   # under the main checkout's external/
+
+
+def _frozen_set_paths() -> list:
+    """The frozen claim set and quick subset files, each held to its pinned whole-file SHA-256."""
+    sys.path.insert(0, str(ROOT / "tools" / "loop")) if str(ROOT / "tools" / "loop") not in sys.path else None
+    import shared_paths
+    base = shared_paths.external_dir(start=ROOT)
+    paths = []
+    for digest, rel in FROZEN_SET_RELPATHS.items():
+        file = base / rel
+        try:
+            ok = hashlib.sha256(file.read_bytes()).hexdigest() == digest
+        except OSError:
+            ok = False
+        if not ok:
+            raise ValueError("the frozen set file %s cannot be read as pinned: no declared set" % rel)
+        paths.append(file)
+    return paths
+
+
+def frozen_set_ids() -> tuple:
+    """(item ids, document ids) of the frozen claim set and the quick subset together, both benchmarks,
+    read from their frozen files (refused whole when either cannot be read as pinned)."""
+    items, docs = set(), set()
+    for file in _frozen_set_paths():
+        value = json.loads(Path(file).read_bytes().decode("utf-8"))
+        for row in value.get("contradoc") or []:
+            items.add(row["item_id"])
+            docs.add(row["document_id"])
+        for row in value.get("scitab") or []:
+            items.update(row["item_ids"])
+            docs.add(row["document_id"])
+    return items, docs
+
+
+def declared_set(set_file, benchmark, name, path=None) -> dict:
+    """The set file as the declared set `name` (cloud_sets), refused (ValueError) unless it is: a set
+    declared, not closed, of this benchmark, its file not a closed set or the frozen claim set or quick
+    subset, no item of the other benchmark, no id listed twice, its document and item counts the
+    declared ones and every pin's id list digest the declared one, and no item id or document id in
+    common with the frozen claim set or the quick subset (a re-serialised copy is the same set). Returns {name, set_sha256, benchmark}."""
+    config = cloud_sets(path)
+    if name in config["closed"]:
+        raise ValueError("%s is a closed set: never read" % name)
+    entry = config["sets"].get(name)
+    if entry is None:
+        raise ValueError("%r is not a declared set (%s)" % (name, Path(path or CLOUD_SETS_PATH).name))
+    if entry["benchmark"] != benchmark:
+        raise ValueError("declared set %s is a %s set, not %s" % (name, entry["benchmark"], benchmark))
+    digest, listed = set_items(set_file, benchmark)
+    if digest in set(config["closed"].values()) | {CLAIM_SET_SHA256, QUICK_SET_SHA256}:
+        raise ValueError("the set file is a closed set: never read as a declared set")
+    frozen_items, frozen_docs = frozen_set_ids()
+    if set(listed) & frozen_items or set(listed.values()) & frozen_docs:
+        raise ValueError("the set file shares items or documents with a closed set (the frozen claim set or the quick "
+                         "subset): never read as a declared set")
+    raw = json.loads(Path(set_file).read_bytes().decode("utf-8"))
+    if raw.get("scitab" if benchmark == "contradoc" else "contradoc"):
+        raise ValueError("the set file lists items of another benchmark")
+    rows = raw.get(benchmark) or []
+    given = len(rows) if benchmark == "contradoc" else sum(len(r["item_ids"]) for r in rows)
+    if given != len(listed):
+        raise ValueError("the set file lists an item twice")
+    if len(listed) != entry["items"] or len(set(listed.values())) != entry["documents"]:
+        raise ValueError("the set file holds %d items in %d documents; declared set %s holds %d in %d"
+                         % (len(listed), len(set(listed.values())), name, entry["items"], entry["documents"]))
+    for pin in entry["pins"]:
+        ids = list(listed) if pin["over"] == "item_ids" else sorted(set(listed.values()))
+        if not any(id_list_digest(ids, form) == pin["sha256"] for form in pin["forms"]):
+            raise ValueError("the set file's %s are not declared set %s's (%s...)" % (pin["over"], name, pin["sha256"][:8]))
+    return {"name": name, "set_sha256": digest, "benchmark": benchmark}
+
+
 def system_arm(benchmark, runs, by_key, set_file) -> list:
     """The system's arm for `figures`: one row {item_id, cluster, label, gold} per item of the runs
     (`runs` {document id: run folder}, `by_key` {document id: its key file}), labelled by the adapter's
@@ -218,7 +363,13 @@ def cloud_arm(benchmark, prompts, run_dir, by_key, set_file, group, *, steering)
                                  "read as the cloud reference's gate figure")
         if measurement.get("kind") != CLOUD_KINDS["paid"]:
             raise ValueError("not a paid gate run of the cloud reference (cloud_reference.py run --gate-set)")
-        if set_sha256 != CLAIM_SET_SHA256 or measurement.get("gate_set_sha256") != set_sha256:
+        declared = measurement.get("gate_set_name")
+        if declared is not None:
+            # a run on a declared validation set (D-1110): read only on that set, checked again here
+            declared_set(set_file, benchmark, declared)
+            if measurement.get("gate_set_sha256") != set_sha256:
+                raise ValueError("the paid run is read on the declared set it ran on")
+        elif set_sha256 != CLAIM_SET_SHA256 or measurement.get("gate_set_sha256") != set_sha256:
             raise ValueError("the paid gate run is read on the claim set it ran on")
     if measurement.get("prompts_sha256") != hashlib.sha256(Path(prompts).read_bytes()).hexdigest():
         raise ValueError("the pass folder is not a pass of these prompts")

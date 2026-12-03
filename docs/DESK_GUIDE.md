@@ -1,7 +1,7 @@
 # The review desk: a short guide
 
 The review desk is one plain page for running a single review and reading its results. The review desk was built for v1.0-alpha (the current state of the code, not a release that reached its targets) and was fixed after the alpha freeze, on 22 November 2026. It does everything through the same server as the full console, so a review started here is
-the same review the console would start. The desk and this guide are in English only in the alpha; a Turkish version follows after it. The top of the page says where the review runs: Local (the review runs on the computer that runs this server, with a local model; document text is not sent to model providers and there are no provider charges) or Cloud (document text goes to the configured model providers and usage is charged). Costs and run reports are in the full console.
+the same review the console would start. The desk is in English by default and in Turkish when you choose it in the **Language** field at the top of the page (the choice is kept in your browser only, and nothing is sent to the server when you switch). This guide is in English; the Turkish version is [DESK_GUIDE_TR.md](DESK_GUIDE_TR.md). The top of the page says where the review runs: Local (the review runs on the computer that runs this server, with a local model; document text is not sent to model providers and there are no provider charges) or Cloud (document text goes to the configured model providers and usage is charged). Costs and run reports are in the full console.
 
 For installing Shimmer and putting your material in place, see the [operator guide](USER_GUIDE.md),
 sections 1 to 3.
@@ -44,6 +44,8 @@ address bar or saved by the page.
 5. Read the plan the page shows, tick **I have read this plan**, then press **Start the review**. Nothing
    is sent before you tick the box, and any change to the files, roles, privacy or question clears the tick.
    In keyless local mode the Token field is hidden.
+   The plan's **Expected time** is the number of documents times the median minutes per document of the
+   earlier finished runs on this server; with no such run it says there is no estimate yet.
 
 **Waiting for a decision** lists runs that stopped to ask you something. Open the run, read the
 question, add a reason if you like, and press **Approve** or **Deny**, then confirm in the dialog. Your answer is recorded; the run
@@ -97,4 +99,5 @@ pipeline, presses every control of this page in turn, and checks that each one c
 route and reads or writes the right record, that sealed runs show counts only, and that no token or key
 appears on any screen. It does it a second time in keyless local mode with no token at all. Check 681
 proves that keyless mode is refused on a non-local address and refuses requests from another computer.
-No real review is run by either check.
+Check 794 proves that every text of the page is held once, in one table, in English and in Turkish, that no English sentence of the table is left on a Turkish screen, and that switching language sends no request to the server.
+No real review is run by any of these checks.

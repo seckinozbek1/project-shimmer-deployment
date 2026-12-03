@@ -26,7 +26,7 @@ What it does on every run:
    measurement (the instance may have cost less, or nothing), counted as actual spend and
    never refunded; its reason says it was charged that way.
 5. Salvage, then stop (D-S84), with no Claude involved. Two triggers are read on every run:
-   seven-day usage at or above ``usage_stop_percent(now)`` (``USAGE_STOP_PERCENT`` 100 since 21 November 2026 13:00 +0300, D-915; 98 from 20 November 2026 19:37 +0300, D-857, until then; before it the dated ``USAGE_STOP_HISTORY``) in ``.claude/loop_status.json``, and no
+   seven-day usage at or above ``usage_stop_percent(now)`` (``USAGE_STOP_PERCENT`` 1000, i.e. off, since 1 December 2026 20:40 +0300 by rule 5, D-1129; 100 from 21 November 2026 13:00 +0300, D-915; 98 from 20 November 2026 19:37 +0300, D-857, until then; before it the dated ``USAGE_STOP_HISTORY``) in ``.claude/loop_status.json``, and no
    lead heartbeat (the continue hook's state, LOOP_STATE, FOR_SECKIN or LOOP_HEARTBEAT.txt written) for
    ``SILENCE_MINUTES`` while a loop instance runs. Either opens a salvage episode
    (``salvage/episode.json``): every running loop instance gets a request file its controller
@@ -53,6 +53,7 @@ import argparse
 import json
 import math
 import os
+import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -158,7 +159,7 @@ def salvage_dir():
 
 
 
-USAGE_STOP_PERCENT = 100   # the standing value (G-20261121-1300 / D-915); read through usage_stop_percent(now), never directly
+USAGE_STOP_PERCENT = 1000   # the standing value: the usage stop is off (rule 5 of 1 Dec 2026, G-20261201-1605: nothing stops for usage; D-1129); read through usage_stop_percent(now), never directly
 # The dated history of the threshold, oldest first: each entry was in force strictly before its
 # until_epoch (and at or after the previous entry's); at or after the last one the standing value holds.
 # D-529: 98 until the reset of 18 November 2026, 11:00 +03:00 (the `seven_day_resets_at` of
@@ -170,8 +171,9 @@ USAGE_STOP_HISTORY = (
     {'percent': 98, 'until_epoch': 1794988800, 'source': 'D-529, Seckin 14:16, 12 November 2026'},
     {'percent': 95, 'until_epoch': 1795192620, 'source': '95 until 20 November 2026 19:37 +0300, G-20261120-1937 / D-857'},
     {'percent': 98, 'until_epoch': 1795255200, 'source': '98 until 21 November 2026 13:00 +0300, G-20261121-1300 / D-915'},
+    {'percent': 100, 'until_epoch': 1796146834, 'source': '100 until 1 December 2026 20:40 +0300, G-20261121-1300 / D-915; then off by rule 5, D-1129'},
 )
-USAGE_STOP_SINCE = {'until_epoch': USAGE_STOP_HISTORY[-1]['until_epoch'], 'source': 'G-20261121-1300 / D-915'}
+USAGE_STOP_SINCE = {'until_epoch': USAGE_STOP_HISTORY[-1]['until_epoch'], 'source': 'rule 5 of 1 Dec 2026, G-20261201-1605 / D-1129'}
 # D-583: the usage stop acts only on a LIVE reading. The status line rewrites .claude/loop_status.json
 # each time a Claude session's status line refreshes; a reading older than USAGE_FRESH_SECONDS at the
 # moment of decision is "usage unknown, stale by N s": reported, never a trigger. The bound is the
@@ -1046,15 +1048,32 @@ def warning_entry(kind, warning, spent, stop, now):
                spent, figure(warning), figure(stop)))
 
 
+_ANNOUNCED = re.compile(r'(Lambda|API) harcaması ([0-9]+(?:\.[0-9]+)?) USD; uyarı')
+
+
+def announced(text, kind, warning):
+    """True when FOR_SECKIN already holds a warning entry of this kind whose stated spend is at or past `warning`:
+    this crossing was said once, so a raised limit (a new warning figure the spend already passed) writes no second
+    entry (audit G-20261202-1320 item 4d: one warning per crossing, not one per limit change)."""
+    for match in _ANNOUNCED.finditer(text or ''):
+        if match.group(1) == kind and float(match.group(2)) >= float(warning):
+            return True
+    return False
+
+
 def warnings_due(status, store):
     """[(kind, warning, spent, stop)] for each ceiling whose warning is reached: Lambda from this
     pass's own status (accrued spend against the budget line's warning_usd), the API from the spend
-    store (closed spend and running caps against its latest ceiling line). Neither is a code figure."""
+    store (closed spend and running caps against its latest ceiling line). Neither is a code figure.
+    The Lambda stop named is the ledger's hard stop (the spend at which every loop instance ends), not the
+    budget line's budget_usd one dollar above it (audit G-20261202-1320 item 4d); the budget only when no
+    hard stop is recorded."""
     import cloud_reference_spend
     due = []
     if status.get('warning_usd') is not None and status.get('total_spend_usd') is not None \
             and status.get('budget_usd') is not None and status['total_spend_usd'] >= status['warning_usd']:
-        due.append(('Lambda', status['warning_usd'], status['total_spend_usd'], status['budget_usd']))
+        stop = status['hard_stop_usd'] if status.get('hard_stop_usd') is not None else status['budget_usd']
+        due.append(('Lambda', status['warning_usd'], status['total_spend_usd'], stop))
     limits = cloud_reference_spend.ceiling(store)
     if limits is not None:
         figures = cloud_reference_spend.state(store)
@@ -1151,7 +1170,8 @@ def note_warnings(status, store, now):
     run's cap stands. A held lock raises ForSeckinLocked: nothing is written, the next pass retries."""
     due = warnings_due(status, store)
     entries = put_on_top(lambda old: [warning_entry(kind, warning, spent, stop, now)
-                                      for kind, warning, spent, stop in due if warning_marker(kind, warning) not in old])
+                                      for kind, warning, spent, stop in due
+                                      if warning_marker(kind, warning) not in old and not announced(old, kind, warning)])
     return [e.split(' UYARI: ', 1)[1].split(' harcaması', 1)[0] for e in entries]
 
 

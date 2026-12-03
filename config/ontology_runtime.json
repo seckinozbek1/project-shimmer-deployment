@@ -1,0 +1,8 @@
+{
+  "_comment": "The one ontology run-time switch (INFRA-058 draft, docs/loop/stages/drafts/ONTOLOGY_RELATIONS_AMENDMENT_DRAFT_20261129.md; D-765, D-1096), read at call time by scripts/ontology_runtime.py. off as shipped: the review is exactly what it was before. relations (measurement only) needs delta_id naming the operator-approved ontology_routing_measurement amendment of config/constitution.json that allows relations, and consumers naming passage_pair_step; gnn is refused whatever delta_id says. graph_pairs is how many of the passage pair step's places (config/passage_pairs.json limit, 40) the run-scoped document graph may take, declared before any measurement and recorded in the run. An unknown key, an unknown consumer or a file that cannot be read stops the run at boot (exit 9). Only the operator changes this file.",
+  "schema": "ontology-runtime-v1",
+  "mode": "off",
+  "consumers": [],
+  "delta_id": null,
+  "graph_pairs": 10
+}

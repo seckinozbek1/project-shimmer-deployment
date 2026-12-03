@@ -1527,6 +1527,97 @@ def _inst_finder_decision(run_ctx, root):
     return record
 
 
+def _quote_checked_startup_guard(root, system_path=None):
+    """The quote-checked system's in-run decision for this run, made ONCE at start (phase B,
+    docs/QUOTE_CHECKED_SYSTEM_DELTA_DRAFT.md): `shimmer_system.in_run_decision` over the one key in
+    config/shimmer_system.json and <root>/config/constitution.json. main() prints its `refusal` and exits 9
+    before any model call: a refused declaration, or quote_checked's `in_run_step: on` with no ratifying
+    amendment. Under frozen_baseline, or with the step off (shipped), `in_run` is False and no step runs. With
+    the step on, the contract declaring its task and the question's config are read here too
+    (`quote_checked_step.boot_refusal`), so a bad one refuses before any model call."""
+    import shimmer_system
+    decision = shimmer_system.in_run_decision(Path(root) / "config" / "constitution.json", system_path)
+    if decision["in_run"]:
+        import quote_checked_step
+        problem = quote_checked_step.boot_refusal(root)
+        if problem is not None:
+            decision.update(in_run=False, refusal=problem)
+    return decision
+
+
+def _quote_checked_step(orch, keys, op_docs, convention_registry, decision):
+    """Phase B's post-review step, after phase 5.5 and before phase 6 renders amendments: the quote gate per
+    (document, rule) through quote_read's own code and, for each unresolved rule, ONE narrow call of the agent
+    whose contract declares the doc_judge task, on its own registered model (scripts/quote_checked_step.py).
+    Each call goes through `_narrow_ask` (masking, prompt and call evidence, one reply record written inside the
+    backend function, the frozen decoding policy) and its reply is marked not promoted; nothing reaches the bus or
+    an amendment. Writes <run>/audit/quote_gate.json and one line on `orch.run_flags`, which the run summary
+    carries. None, with nothing done, unless the start-up decision says the step runs."""
+    if not (isinstance(decision, dict) and decision.get("in_run")):
+        return None
+    import decoding_policy as _dp
+    import hashlib
+    import quote_checked_step
+    agent =quote_checked_step.bare_agent(orch.registry, orch.contracts)
+    allowance = int(quote_checked_step._doc_judge().load_config()["max_new_tokens"])
+    judging_calls = {}
+
+    def wrapper_for():
+        wrapper = _build_wrapper(agent, orch, keys)   # its own registered model: B1's, no adapter
+        wrapper._optimized_semantics = True   # the model's own chat template, one user turn, as DOCJUDGE-A asks
+        wrapper._free_form_call = True        # the reply is the doc_judge JSON object, no envelope
+        return wrapper
+
+    def ask_for(doc, rule_id, rule_text):
+        wrapper = wrapper_for()
+        budget = ({"max_new_tokens": allowance} if wrapper.backend in _dp.LOCAL_BACKENDS
+                  else {"max_tokens": allowance})
+        call_of, seen = {}, {}
+
+        def send(stable, dynamic):
+            # The question as sent, after masking, the way the local backend joins it.
+            sent = stable + ("\n\n" + dynamic if dynamic else "")
+            seen["question_sha256_sent"] = hashlib.sha256(sent.encode("utf-8")).hexdigest()
+            result = wrapper.dispatch(stable, dynamic, **budget)
+            seen["identity"] = getattr(wrapper, "_model_identity", None)   # the adapter state the backend reports
+            return result
+
+        ask = _narrow_ask(orch, doc, wrapper, agent, {"id": rule_id}, judging_calls,
+                          task=quote_checked_step.TASK, plan_kind=quote_checked_step.TASK,
+                          context=str(doc.get("text") or ""), decided=False, send=send,
+                          answer_of=lambda r: r.raw_text if getattr(r, "ok", False) else None,
+                          outcome_of=lambda r: "free_text" if getattr(r, "ok", False) else "backend_failure",
+                          seen=seen, call_of=call_of)
+        return ask, call_of, seen
+
+    display = {}
+    record = quote_checked_step.run(
+        orch.run_context.run_dir, op_docs, convention_registry, ask_for, backend=wrapper_for().backend,
+        display=display,
+        on_bare=lambda call_id: reply_records.write_outcome(orch.run_context, call_id, quote_checked_step.NOT_PROMOTED,
+                                                            source=quote_checked_step.TASK, findings_withheld=0))
+    # READABLE-A: the reviewed document shows each unresolved rule's bare answer at its unit, from the document's
+    # pairing record (phase 6 renders it from doc["_pairing"]); the pairing map on disk carries the same rows.
+    for doc in op_docs or []:
+        rows = display.get(str(doc.get("id")))
+        if not rows:
+            continue
+        pairing = doc.get("_pairing") if isinstance(doc.get("_pairing"), dict) else {}
+        pairing[quote_checked_step.PAIRING_KEY] = rows
+        doc["_pairing"] = pairing
+        pairing_map_mod.write_pairing_map(orch.run_context, doc["id"], pairing)
+    flags = getattr(orch, "run_flags", None)
+    if not isinstance(flags, dict):
+        flags = {}
+        orch.run_flags = flags
+    flags["quote_checked"] = quote_checked_step.summary_line(record)
+    c = record["counts"]
+    log_event(_LOG, "quote_gate resolved=%d unresolved=%d bare_calls=%d ratified_by=%s"
+              % (c["resolved"], c["unresolved"], c["bare_calls"], decision.get("ratified_by")),
+              run_id=_run_id_of(orch), phase="5.5")
+    return record
+
+
 # ---------- pipeline phases ----------------------------------------------------------------
 
 @execution_topology.phase_boundary
@@ -5336,6 +5427,12 @@ def main(argv=None):
     if inst_finder_refusal:
         print(inst_finder_refusal, file=sys.stderr)
         return 9
+    # Phase B of the quote-checked system: the in-run step is decided once here; a refused declaration, or the
+    # step on with no ratifying amendment, stops the run before any model call.
+    quote_checked_decision = _quote_checked_startup_guard(ROOT)
+    if quote_checked_decision["refusal"]:
+        print(quote_checked_decision["refusal"], file=sys.stderr)
+        return 9
     if multi_manifest is not None:
         multi_record = multi_round.begin(run_ctx, multi_manifest)
         if not (args.no_redaction_override and args.sensitivity_layer_inactive_override):
@@ -5928,6 +6025,7 @@ def main(argv=None):
                 convention_assignment=convention_assignment_result))
             log_phase_done(_LOG, "5.5", run_id=run_ctx.run_id,
                            duration_ms=int((time.perf_counter() - _t55) * 1000))
+            _quote_checked_step(orch, keys, op_docs, conv_registry_dict, quote_checked_decision)
         else:
             log_event(_LOG, "phase_skipped phase=5.5 reason=no_conventions",
                       run_id=run_ctx.run_id, phase="5.5")

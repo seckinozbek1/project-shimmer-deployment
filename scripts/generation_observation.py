@@ -32,6 +32,50 @@ def mark_incomplete(context):
         context.semantic_incomplete = True
 
 
+def mark_prevented_items(parsed):
+    """#321, D-1036: the items of a reply whose refusal the decoding prevented, each marked as written by a
+    model, not promoted and not checked by Python (HONEST-OUTPUT-A), and as a prevented refusal."""
+    items = [dict(i, refusal_prevented=True, written_by="model", promoted=False, checked_by_python=False)
+             if isinstance(i, dict) else i for i in parsed.get("items", [])]
+    return dict(parsed, items=items)
+
+
+def note_refusals(context, results):
+    """#321, D-1036: the run's own count of replies whose refusal was withheld on a last ask and of the
+    spans whose refusal was prevented, kept apart from the model's own empty spans (the D-950 empty tag
+    rule): counts only, written to run_completion.json and the run summary. Nothing is set when the
+    declaration admits the refusal, so a default run records nothing new."""
+    if context is None:
+        return
+    counts = dict(getattr(context, "refusal_counts", None) or {})
+    for r in results:
+        if not isinstance(r, dict) or not r.get("refusal_withheld"):
+            continue
+        counts["calls_withheld"] = counts.get("calls_withheld", 0) + 1
+        if r.get("refusal_prevented"):
+            items = [i for i in ((r.get("parsed") or {}).get("items") or []) if isinstance(i, dict)]
+            counts["calls_prevented"] = counts.get("calls_prevented", 0) + 1
+            counts["spans_prevented"] = counts.get("spans_prevented", 0) + len(items)
+            counts["spans_prevented_empty"] = counts.get("spans_prevented_empty", 0) + sum(
+                1 for i in items if i.get("extraction_status") == "empty")
+    if counts:
+        context.refusal_counts = counts
+
+
+def note_heading_skips(context, doc_id, span_ids, requests_not_sent):
+    """#321, D-1039 (R1): spans Python skipped before any call (no sentence end in their text) are one
+    observation row (ids only) and the run's own count, kept apart from the model's own empty spans (the D-950
+    empty tag rule) and from refusal_counts. Nothing is written when none was skipped."""
+    if context is None or not span_ids:
+        return
+    append(context, dict(event="heading_span_skip", doc_id=doc_id, span_ids=list(span_ids),
+                         requests_not_sent=requests_not_sent, set_by="python", promoted=False, checked_by_python=True))
+    counts = dict(getattr(context, "heading_skip_counts", None) or {})
+    counts["spans_skipped"] = counts.get("spans_skipped", 0) + len(span_ids)
+    counts["requests_not_sent"] = counts.get("requests_not_sent", 0) + requests_not_sent
+    context.heading_skip_counts = counts
+
+
 def observe(function):
     @wraps(function)
     def run(self, *args, **kwargs):

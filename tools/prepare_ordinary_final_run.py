@@ -70,7 +70,12 @@ RUNTIME_PREFIXES = ('scripts/', 'config/', 'corpus_ingest/')
 # (GNN_TRAIN_6f48d5ed stopped on the instance without them, docs/loop/stages/GNN_TRAIN_6F48_FAILURE.md).
 # A listed file the bound commit does not hold is simply not carried.
 RUNTIME_FILES = ('requirements.txt', 'genesis.md', 'tools/run_local_demo.py', 'tools/score_corpus.py',
-                 'tools/ontology_training_graphs.py', 'tools/ontology_training_leakage.py')
+                 'tools/ontology_training_graphs.py', 'tools/ontology_training_leakage.py',
+                 'tools/neg_synth.py', 'tools/neg_synth_small.py', 'tools/score_neg_advisor.py',
+                 # D-970: score_neg_advisor.py imports the first two and loads the last two by path; attempt 2 stopped
+                 # on the instance without them (ModuleNotFoundError), the closure now follows a file loaded by path
+                 'tools/answer_form.py', 'tools/reread_replies.py', 'tools/score_negotiation.py',
+                 'tools/freeze_negotiation_set.py', 'tools/negotiation_power.py')   # D-964 (score_neg_advisor.py: named by path in neg_synth.py): benchmark/baselines/neg_synth_gen_pass.py imports it for the generator's family rule; the 26 Nov generation trial stopped on the instance without it (ModuleNotFoundError)
 
 
 def named(name, path):
@@ -575,6 +580,46 @@ def bound_tree_archive(root, source, archive):
 
 IMAGE_SPEC = 'image_spec.json'
 IMAGE_TOOL = 'image_layers.py'
+# v105:A1, SPEED_PLAN_V1 ranks 2 and 4: the operator's speed switches, off as shipped, read at seal time.
+SPEED_SWITCHES = 'config/speed_switches.json'
+SPEED_SWITCH_NAMES = ('controller_overlap', 'image_layers_default', 'cached_constraint_mask')
+
+
+def speed_switches(root=None):
+    """config/speed_switches.json: every switch a boolean (absent: false), image_env_manifest a path or null."""
+    path = Path(root or ROOT)/SPEED_SWITCHES
+    value = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {}
+    out = {name: value.get(name, False) for name in SPEED_SWITCH_NAMES}
+    require(all(type(v) is bool for v in out.values()), 'A speed switch is true or false')
+    env = value.get('image_env_manifest')
+    require(env is None or isinstance(env, str), 'image_env_manifest is a path or null')
+    out['image_env_manifest'] = env
+    return out
+
+
+def default_image_layers(layers, sealed, arm, asset_copy_reason, assets, switches, root=None):
+    """Rank 4 (IMAGE_PLAN section 8, 'then'): the layers a bundle seals. Given layers (--image-layers,
+    --image-env-manifest, --image-measure) are kept as they are. Else, with image_layers_default on, an
+    exposed B3 or B1 bundle that carries the asset-copy declaration (no --no-asset-copy reason) and whose
+    archive is not held on the filesystem only seals the layer spec, its env layer from the switches'
+    image_env_manifest; any other bundle, and every bundle with the switch off, seals none (as before)."""
+    if layers is not None:
+        return layers
+    if not switches.get('image_layers_default'):
+        return None
+    if sealed or arm not in ('B3', 'B1') or asset_copy_reason is not None or (assets or {}).get('held_on'):
+        return None
+    env = switches.get('image_env_manifest')
+    return dict(env_manifest=(Path(root or ROOT)/env) if env else None, measure=False)
+
+
+def speed_block(switches, no_controller_overlap=False):
+    """Rank 2: the manifest's speed block, written only when controller_overlap is on, so a bundle sealed
+    with the switch off carries the manifest it carried before. D-775: --no-controller-overlap (per request,
+    as --no-image-layers) writes none, so that bundle is the one sealed with the switch off."""
+    if no_controller_overlap:
+        return None
+    return dict(controller_overlap=True) if switches.get('controller_overlap') else None
 
 
 def image_layer_fields(assets, install_lock_sha256, machine_image, layers):
@@ -1015,6 +1060,11 @@ VLLM_JOB_ENV = 'SHIMMER_VLLM_JOB'
 VLLM_DEFAULT_SHARE = 0.7
 VLLM_REQUEST_SECONDS = 600
 VLLM_DEFAULT_LENGTH = 28672
+# D-630 part B: local_producer agents are routed only under the operator's producer decision; a batch above 1
+# (calls in flight together) only under its own decision. 8 bounds the in-flight batch (vLLM max_num_seqs).
+VLLM_PRODUCER_BACKEND = 'local_producer'
+VLLM_MAX_BATCH = 8
+VLLM_DECISION_ID = re.compile(r'D-[0-9]{3,}')
 
 
 def step_approval_args(args):
@@ -1027,13 +1077,19 @@ def step_approval_args(args):
 
 def vllm_route_args(args):
     """The route from the command line, or None; a memory or length flag without --vllm-agents is refused."""
+    part_b = dict(producer_decision=getattr(args, 'vllm_producer_decision', None),
+                  batch=getattr(args, 'vllm_batch', None), batch_decision=getattr(args, 'vllm_batch_decision', None))
     if not args.vllm_agents:
         require(args.vllm_memory_share is None and args.vllm_max_model_len is None,
                 'The vLLM memory share and context length are sealed only with --vllm-agents')
+        require(all(v is None for v in part_b.values()),
+                'The vLLM producer and batch settings (part B) are sealed only with --vllm-agents')
         return None
-    return dict(agents=[a.strip() for a in args.vllm_agents.split(',') if a.strip()],
-                memory_share=VLLM_DEFAULT_SHARE if args.vllm_memory_share is None else args.vllm_memory_share,
-                max_model_len=VLLM_DEFAULT_LENGTH if args.vllm_max_model_len is None else args.vllm_max_model_len)
+    found = dict(agents=[a.strip() for a in args.vllm_agents.split(',') if a.strip()],
+                 memory_share=VLLM_DEFAULT_SHARE if args.vllm_memory_share is None else args.vllm_memory_share,
+                 max_model_len=VLLM_DEFAULT_LENGTH if args.vllm_max_model_len is None else args.vllm_max_model_len)
+    found.update({k: v for k, v in part_b.items() if v is not None})
+    return found
 
 
 def vllm_route_block(vllm_route, registry, envelope=None):
@@ -1047,19 +1103,39 @@ def vllm_route_block(vllm_route, registry, envelope=None):
     entries = registry.get('agents', {})
     declared = (envelope if envelope is not None else
                 json.loads((ROOT/'config/envelope_decoding.json').read_text(encoding='utf-8')))['agents']
+    producer_decision = vllm_route.get('producer_decision')
+    batch, batch_decision = vllm_route.get('batch', 1), vllm_route.get('batch_decision')
+    # D-630 part B: PREFILL-E, each engine setting beyond part A names the operator's decision id; none is supplied here.
+    require(producer_decision is None or (isinstance(producer_decision, str)
+                                          and VLLM_DECISION_ID.fullmatch(producer_decision)),
+            'The vLLM producer decision is a recorded decision id (D-NNN)')
+    require(type(batch) is int and 1 <= batch <= VLLM_MAX_BATCH,
+            'The vLLM batch is a whole number from 1 to %d' % VLLM_MAX_BATCH)
+    require((batch == 1) == (batch_decision is None),
+            'A vLLM batch above 1 needs its decision id (--vllm-batch-decision), and a decision needs a batch above 1')
+    require(batch_decision is None or (isinstance(batch_decision, str) and VLLM_DECISION_ID.fullmatch(batch_decision)),
+            'The vLLM batch decision is a recorded decision id (D-NNN)')
+    backends = VLLM_BACKENDS + ((VLLM_PRODUCER_BACKEND,) if producer_decision is not None else ())
     for name in agents:
         local = (entries.get(name) or {}).get('local') or {}
-        require(local.get('backend') in VLLM_BACKENDS,
-                'The vLLM route serves %s agents only; %s is not one' % (', '.join(VLLM_BACKENDS), name))
-        require((declared.get(name) or {}).get('backend') == local.get('backend'),
+        require(local.get('backend') in backends,
+                'The vLLM route serves %s agents only; %s is not one' % (', '.join(backends), name))
+        # The compact producer (PROCESSOR) answers through call_local under DECODING-B's binding, not an
+        # envelope contract; every other routed agent must be a declared envelope agent (generate calls).
+        compact = local.get('backend') == VLLM_PRODUCER_BACKEND and name == 'PROCESSOR'
+        require(compact or (declared.get(name) or {}).get('backend') == local.get('backend'),
                 'The vLLM route serves declared envelope agents only (generate calls); %s is not one' % name)
     share, length = vllm_route['memory_share'], vllm_route['max_model_len']
     require(isinstance(share, float) and 0.1 <= share <= 0.9, 'The vLLM memory share is a fraction between 0.1 and 0.9')
     require(type(length) is int and length > 0, 'The vLLM context length is a positive token count')
     # request_seconds: how long one request may take before the link is called broken (VERIFIER's 4096-token
     # allowance at the 40 tokens a second vLLM measured alone on the A10 is about 100 s; 600 s is the bound).
-    job = dict(dtype='float16', max_model_len=length, gpu_memory_utilization=share, batch=1, batch_invariant=True,
+    job = dict(dtype='float16', max_model_len=length, gpu_memory_utilization=share, batch=batch, batch_invariant=True,
                request_seconds=VLLM_REQUEST_SECONDS)
+    if producer_decision is not None:
+        job.update(producer_decision=producer_decision, producer_dtype='bfloat16')
+    if batch_decision is not None:
+        job.update(batch_decision=batch_decision)
     block = dict(protocol='vllm-link-v1', agents=agents, job=job)
     environment = {VLLM_AGENTS_ENV: ','.join(agents),
                    VLLM_JOB_ENV: json.dumps(job, sort_keys=True, separators=(',', ':'))}
@@ -1077,7 +1153,8 @@ def aux_replay_form(path):
 def prepare(output, source_commit='HEAD', reuse_assets=None, *, budget=None, workload=None, exposure='exposed',
             test_manifest=None, protected_test=False, inputs_from=None, now_epoch=None, arm='B3', b1_items=None,
             b1_checkpoints=None, replay_prompts=None, launcher_question=None, gate=None, asset_copy_reason=None, layers=None,
-            seal_requests=None, seal_parallel=16, aux_lock=None, vllm_route=None, extra_model=None):
+            seal_requests=None, seal_parallel=16, aux_lock=None, vllm_route=None, extra_model=None,
+            no_image_layers=False, no_controller_overlap=False):
     global OUT
     original = OUT
     OUT = Path(output).resolve()
@@ -1329,6 +1406,14 @@ def prepare(output, source_commit='HEAD', reuse_assets=None, *, budget=None, wor
         runner.arm_declaration(manifest)
     if sealed:
         manifest['test_archive_sha256'] = seal_fields['test_archive_sha256']
+    # v105:A1 ranks 2 and 4, off as shipped (config/speed_switches.json).
+    switches = speed_switches()
+    if speed_block(switches, no_controller_overlap) is not None:
+        manifest['speed'] = speed_block(switches, no_controller_overlap)
+    if no_image_layers:
+        require(layers is None, '--no-image-layers takes no other image flag')
+    else:
+        layers = default_image_layers(layers, sealed, arm, asset_copy_reason, assets, switches)
     if layers is not None:
         # D-S108, D-S109: the ready-to-run image's layer spec, from the assets just sealed.
         require(not sealed, 'A sealed run reads no provider-side copy, so it carries no image layers')
@@ -1426,6 +1511,12 @@ if __name__ == '__main__':
     parser.add_argument('--image-layers',action='store_true',
                         help='D-S108: seal the layer spec of the ready-to-run image, so the instance can start from '
                              'the layers on the filesystem when each reads MATCH (needs the asset-copy declaration)')
+    parser.add_argument('--no-image-layers',action='store_true',
+                        help='v105:A1 rank 4: seal no layer spec even when config/speed_switches.json '
+                             'image_layers_default is on')
+    parser.add_argument('--no-controller-overlap',action='store_true',
+                        help='D-775: seal no speed block even when config/speed_switches.json controller_overlap is '
+                             'on, so this bundle runs as one sealed with the switch off')
     parser.add_argument('--image-env-manifest',type=Path,default=None,
                         help='D-S108: the build record of the env layer from an earlier launch, sealing that layer')
     parser.add_argument('--image-measure',action='store_true',
@@ -1441,6 +1532,16 @@ if __name__ == '__main__':
                              'gpu_memory_utilization; 0.7 when not given: Phi-3.5 at 28672 tokens needs about 0.63 of an A10)')
     parser.add_argument('--vllm-max-model-len',type=int,default=None,
                         help="D-630: the vLLM server's context length in tokens (a prompt plus its allowance)")
+    parser.add_argument('--vllm-producer-decision',default=None,
+                        help='D-630 part B, with --vllm-agents only: the operator decision id (D-NNN, PREFILL-E) under '
+                             'which local_producer agents are routed too (the tuned producer with its adapter, bfloat16); '
+                             'off when not given')
+    parser.add_argument('--vllm-batch',type=int,default=None,
+                        help='D-630 part B, with --vllm-agents only: how many calls a wave keeps in flight on one '
+                             'server (vLLM max_num_seqs); 1 when not given; above 1 needs --vllm-batch-decision')
+    parser.add_argument('--vllm-batch-decision',default=None,
+                        help='D-630 part B: the operator decision id (D-NNN, PREFILL-E) for in-flight batching '
+                             'under batch invariance; only with --vllm-batch above 1')
     parser.add_argument('--replay-prompts',type=Path,default=None,
                         help='B1, exposed only: replay_prompts.json (replay_prompts.py extract) for replay passes')
     parser.add_argument('--extra-model-declaration',type=Path,default=None,
@@ -1465,4 +1566,5 @@ if __name__ == '__main__':
             layers=dict(env_manifest=args.image_env_manifest, measure=args.image_measure)
             if args.image_layers or args.image_env_manifest or args.image_measure else None,
             seal_requests=args.seal_requests if args.arm == 'S' else None, seal_parallel=args.seal_parallel,
-            extra_model=args.extra_model_declaration)
+            extra_model=args.extra_model_declaration, no_image_layers=args.no_image_layers,
+            no_controller_overlap=args.no_controller_overlap)

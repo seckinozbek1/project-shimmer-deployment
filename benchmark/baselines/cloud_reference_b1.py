@@ -98,6 +98,9 @@ SIDES = ("development", "holdout")
 NEG_SCHEMA = "cloud-reference-neg-advisor-v1"
 NEG_MEASUREMENT_FILE = "cloud_reference_neg_advisor.json"
 NEG_TEXTS_FILE = "texts.json"
+# Attempt 4 (reviews of 2 Dec): each prompt's stop reason beside its text, so a reply cut at the allowance is read
+# apart (stop_reason "max_tokens"); it stays with the texts in role C's folder, never in the measurement.
+NEG_STOPS_FILE = "stop_reasons.json"
 OPENINGS_PATH = "docs/loop/HELDOUT_OPENINGS.md"   # read at HEAD (git show), never the working copy
 BUILDS_PATH = Path(__file__).resolve().with_name("cloud_reference_builds.json")
 DIGEST = re.compile(r"\b[0-9a-f]{64}\b")
@@ -575,7 +578,7 @@ def run_negotiation(prompts_path, out, *, cap_usd, credit_usd, prices, deprecati
     provider_record = cr.model_record(client, model)
     state = {"spent": 0.0, "calls": 0, "input_tokens": 0, "output_tokens": 0, "errors": [], "halt": None, "reused": 0}
     backend = AnthropicBackend(client, model, prices, state, limit, key, provider_record, max_calls)
-    texts, failed, stopped, started = {}, 0, None, clock()
+    texts, stops, failed, stopped, started = {}, {}, 0, None, clock()
     out.mkdir(parents=True, exist_ok=True)
     try:
         for p in prompts:
@@ -585,7 +588,9 @@ def run_negotiation(prompts_path, out, *, cap_usd, credit_usd, prices, deprecati
                            "%.2f USD limit (the cap or the credit left, whichever is lower)" % (worst, state["spent"], limit))
                 break
             try:
-                texts[p["prompt_id"]] = backend.generate(None, p["user"], allowance).get("text")
+                got = backend.generate(None, p["user"], allowance)
+                texts[p["prompt_id"]] = got.get("text")
+                stops[p["prompt_id"]] = got.get("stop_reason")
             except (CapReached, ProviderStop, ChunkDone) as exc:
                 stopped = str(exc)
                 break
@@ -613,6 +618,7 @@ def run_negotiation(prompts_path, out, *, cap_usd, credit_usd, prices, deprecati
                        "allowance": allowance, "prices": prices, "max_retries": 0, "count_margin": cr.COUNT_MARGIN,
                        "spent_usd": round(state["spent"], 6), "input_tokens": state["input_tokens"],
                        "output_tokens": state["output_tokens"], "errors": len(state["errors"]),
+                       "at_allowance": sum(1 for s in stops.values() if s == "max_tokens"),
                        "seconds": round(clock() - started, 3)}
         failures = []
         try:
@@ -625,6 +631,7 @@ def run_negotiation(prompts_path, out, *, cap_usd, credit_usd, prices, deprecati
             failures.append(exc)
         try:
             cr.write_json(out / NEG_TEXTS_FILE, texts)
+            cr.write_json(out / NEG_STOPS_FILE, stops)
             cr.write_json(out / NEG_MEASUREMENT_FILE, measurement)
         except Exception as exc:
             failures.append(exc)

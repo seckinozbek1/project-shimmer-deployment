@@ -1,0 +1,57 @@
+[
+  {
+    "claim_id": "90001",
+    "claim": "An invented tonic cures every cold within one day.",
+    "date_published": "January 1, 2001",
+    "explanation": "The invented review found no such effect, so the rating is false.",
+    "fact_checkers": "A. Writer",
+    "main_text": "An invented review looked at an invented tonic. It found no effect on colds. The trial was small.",
+    "sources": "https://example.invalid/a",
+    "label": "false",
+    "subjects": "Invented"
+  },
+  {
+    "claim_id": "90002",
+    "claim": "The invented tonic was tested in a small trial.",
+    "date_published": "January 1, 2001",
+    "explanation": "The review says the trial was small.",
+    "fact_checkers": "A. Writer",
+    "main_text": "An invented review looked at an invented tonic. It found no effect on colds. The trial was small.",
+    "sources": "",
+    "label": 0,
+    "subjects": "Invented"
+  },
+  {
+    "claim_id": "90003",
+    "claim": "Walking an invented distance halves an invented risk.",
+    "date_published": "",
+    "explanation": "Partly right: the risk fell by a third.",
+    "fact_checkers": "",
+    "main_text": "An invented study of walkers reported a lower invented risk. The fall was about a third, not a half.",
+    "sources": "",
+    "label": "mixture",
+    "subjects": ""
+  },
+  {
+    "claim_id": "90004",
+    "claim": "An invented vitamin prevents an invented illness.",
+    "date_published": "",
+    "explanation": "No study has settled it.",
+    "fact_checkers": "",
+    "main_text": "Sentence number 1 of the invented report says the invented remedy was tried on 11 invented people. Sentence number 2 of the invented report says the invented remedy was tried on 12 invented people. Sentence number 3 of the invented report says the invented remedy was tried on 13 invented people. Sentence number 4 of the invented report says the invented remedy was tried on 14 invented people. Sentence number 5 of the invented report says the invented remedy was tried on 15 invented people. Sentence number 6 of the invented report says the invented remedy was tried on 16 invented people. Sentence number 7 of the invented report says the invented remedy was tried on 17 invented people. Sentence number 8 of the invented report says the invented remedy was tried on 18 invented people. Sentence number 9 of the invented report says the invented remedy was tried on 19 invented people. Sentence number 10 of the invented report says the invented remedy was tried on 20 invented people. Sentence number 11 of the invented report says the invented remedy was tried on 21 invented people. Sentence number 12 of the invented report says the invented remedy was tried on 22 invented people. Sentence number 13 of the invented report says the invented remedy was tried on 23 invented people. Sentence number 14 of the invented report says the invented remedy was tried on 24 invented people. Sentence number 15 of the invented report says the invented remedy was tried on 25 invented people. Sentence number 16 of the invented report says the invented remedy was tried on 26 invented people. Sentence number 17 of the invented report says the invented remedy was tried on 27 invented people. Sentence number 18 of the invented report says the invented remedy was tried on 28 invented people. Sentence number 19 of the invented report says the invented remedy was tried on 29 invented people. Sentence number 20 of the invented report says the invented remedy was tried on 30 invented people. Sentence number 21 of the invented report says the invented remedy was tried on 31 invented people. Sentence number 22 of the invented report says the invented remedy was tried on 32 invented people. Sentence number 23 of the invented report says the invented remedy was tried on 33 invented people. Sentence number 24 of the invented report says the invented remedy was tried on 34 invented people. Sentence number 25 of the invented report says the invented remedy was tried on 35 invented people. Sentence number 26 of the invented report says the invented remedy was tried on 36 invented people. Sentence number 27 of the invented report says the invented remedy was tried on 37 invented people. Sentence number 28 of the invented report says the invented remedy was tried on 38 invented people. Sentence number 29 of the invented report says the invented remedy was tried on 39 invented people. Sentence number 30 of the invented report says the invented remedy was tried on 40 invented people.",
+    "sources": "",
+    "label": 2,
+    "subjects": ""
+  },
+  {
+    "claim_id": "90005",
+    "claim": "An invented clinic opened a new ward.",
+    "date_published": "",
+    "explanation": "The clinic confirmed it.",
+    "fact_checkers": "",
+    "main_text": "The invented clinic said on Monday that its new ward was open. Staff moved in the same week.",
+    "sources": "",
+    "label": "true",
+    "subjects": ""
+  }
+]

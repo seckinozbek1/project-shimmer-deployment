@@ -158,6 +158,8 @@ CONTROLS = {
     "data-approve": {("POST", "/runs/{run_id}/approval"), ("GET", "/approvals")},
     "data-cancel": {("POST", "/runs/{run_id}/cancel"), ("GET", "/runs")},
     "href:/console": {("GET", "/console")},
+    # DESK-L: the language choice draws the page again from what it holds; it calls no route.
+    "desk-language": set(),
 }
 FEEDS = {"token": "token-form", "start-files": "start-submit", "start-question": "start-submit",
          "start-privacy": "start-submit", "start-confirm": "start-submit", "data-role-file": "start-submit",
@@ -269,6 +271,10 @@ const snap = {};
   for (const id of attrs(snap.queued_actions, "data-cancel")) {
     await step("data-cancel", () => click({ "data-cancel": id })); snap.cancel_result = el("action-result").innerHTML;
   }
+  // DESK-L: choosing Turkish redraws the open (sealed) run panel from what the page holds, with no request.
+  el("desk-language").value = "tr";
+  await step("desk-language", () => el("desk-language").listeners.change.forEach(f => f({})));
+  snap.tr_run = el("run").innerHTML; snap.tr_title = el("desk-title").textContent;
   for (const href of attrs(html.split("<script>")[0], "href")) {
     const from = log.length; await pageFetch(href).then(r => r.text()); steps.push({ control: "href:" + href, calls: log.slice(from) });
   }
@@ -472,7 +478,7 @@ def _session(root, token, fake_key, answer_marker, neutral, keep=None, keyless=F
     auth = {} if keyless else {"Authorization": "Bearer " + token}
     page_text = PAGE.read_text(encoding="utf-8")
     if neutral == "page":
-        line = "if (a.log) { html += '<p><button data-log=\"' + esc(a.log) + '\">Show the end of the log</button></p>'; }"
+        line = "if (a.log) { html += '<p><button data-log=\"' + esc(a.log) + '\">' + esc(t(\"log_show\")) + \"</button></p>\"; }"
         _need(page_text.count(line) == 1, "page neutralisation anchor not found once")
         page_text = page_text.replace(line, "")
     page = root / "desk.html"
@@ -546,6 +552,10 @@ def _session(root, token, fake_key, answer_marker, neutral, keep=None, keyless=F
         _need("counts and timings only" in snap["sealed_run"] and SEALED_DOC not in snap["sealed_run"]
               and "data-log" not in snap["sealed_run"] and "data-download" not in snap["sealed_run"],
               "the sealed screen names a document, plans a log or download, or lacks the counts-only note")
+        _need("yalnızca sayılar ve süreler" in snap["tr_run"] and SEALED_DOC not in snap["tr_run"]
+              and SEALED_QUESTION not in snap["tr_run"] and "data-log" not in snap["tr_run"]
+              and "data-download" not in snap["tr_run"] and "Sade inceleme sayfası" in snap["tr_title"],
+              "DESK-L: after choosing Turkish the sealed screen is not Turkish counts-only: %s" % str(snap["tr_run"])[:300])
         for path in ("/runs/%s/findings" % SEALED_ID, "/runs/%s/reviewed/%s" % (SEALED_ID, SEALED_DOC),
                      "/runs/%s/log" % SEALED_ID):
             get(path, headers=auth, status=403)

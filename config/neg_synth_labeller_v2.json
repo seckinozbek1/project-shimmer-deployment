@@ -1,0 +1,41 @@
+{
+  "schema": "neg-synth-labeller-v2",
+  "purpose": "Sampler v2 (D-1018, config/neg_synth_v2.json): role V's labelling prompt, config/neg_synth_labeller.json with one more field in the same style as firm_limit, conditional_offer, asked of every statement (a v2 card's conditional offer is a variant of oppose that any party's statement may carry, so the class reads it for every party); everything else, the D-748 stance definition included, is the v1 template word for word. Filled by tools/neg_synth_label.py from a label sheet alone. The sealed label pass (benchmark/baselines/neg_synth_label_pass.py, its grammar's fixed fields) has no such field, so build-pass and read-pass refuse this template; it runs through `run` only.",
+  "template": "Below is the draft text of a negotiation at round {round}, and one statement a party made during the talks. Read the statement and say what it is about and what the party wants.\n\nParties: {parties}\n\nDRAFT TEXT\n{articles}\n\nSTATEMENT by {party}, round {statement_round}:\n{quote}\n\nAnswer with one JSON object and nothing else, with these fields:\n- \"article\": the id of the article the statement is about, one of: {article_ids};\n- \"wording\": the number of the bracketed wording in that article the statement is about (counting the bracketed wordings of the article from 1, in order), or \"whole\" when it is about the article as a whole or the article has no bracketed wording;\n{stance_definition}\n{firm_field}\n{conditional_field}\nExample of the form only: {example}\n",
+  "stance_definition": "- \"stance\": \"support\" when the party favours that wording outright; \"oppose\" when it objects to it; \"accept\" when it accepts it as it stands and agrees to it, and also when, in an intermediate round, it says it could support it provided a condition is met: that is a conditional acceptance, labelled \"accept\", not \"support\". Label each statement on its own words: a statement of a later round that shows the condition unmet is labelled by what that statement says;",
+  "stance_definition_decision": "D-748 replaced wording (Seckin 18:48, SUPERVISOR_INBOX 18:50): in an intermediate round \"could support X provided Y\" is a conditional acceptance of X, labelled accept, not support; it carries forward only while Y is met; a later round showing Y unmet is labelled on its own words. A definition, not an example (D-736 item 4).",
+  "firm_field_persona": "- \"firm_limit\": \"yes\" when the party says plainly that this is a limit it will not cross (for example that it cannot accept it in any form), otherwise \"no\".",
+  "firm_field_other": "- \"firm_limit\": \"no\".",
+  "article_line": "ARTICLE {id}: {title}{agreed}\n{text}",
+  "agreed_mark": " (agreed)",
+  "example": {
+    "article": "<article id>",
+    "wording": "<number or whole>",
+    "stance": "<support, oppose or accept>",
+    "firm_limit": "<yes or no>",
+    "conditional_offer": "<yes or no>"
+  },
+  "stances": [
+    "support",
+    "oppose",
+    "accept"
+  ],
+  "whole": "whole",
+  "firm_values": {
+    "yes": true,
+    "no": false
+  },
+  "conditional_field": "- \"conditional_offer\": \"yes\" when the party objects to that wording as it stands and says it would accept it if it were changed, naming the change it asks for, otherwise \"no\".",
+  "conditional_field_note": "D-1018 part 4: the generator's own definition of the conditional_offer version (config/neg_synth_generator_v2.json, config/neg_synth_small_calls_v2.json), asked of every party's statement",
+  "conditional_values": {
+    "yes": true,
+    "no": false
+  },
+  "hedged_condition_field": "- \"hedged_condition\": read from the statement's own words only, by this rule: in an intermediate round, \"could support X provided Y\" is a conditional acceptance of X, labelled accept, not support; it carries forward to later rounds only while Y is met; if a later round shows Y unmet, the later statement is labelled on its own words. Answer \"yes\" when the statement is such a conditional acceptance, otherwise \"no\".",
+  "hedged_condition_values": {
+    "yes": true,
+    "no": false
+  },
+  "hedged_condition_example": "<yes or no>",
+  "hedged_condition_decision": "D-1057 (Fable decision on the mapping, 29 Nov 2026): the conditional mark is this new declared field, a yes or no question about the statement's own words, asked in both blind rounds and the settlement; its definition is the D-748 rule wording verbatim (docs/loop/DECISIONS.md, D-748 replaced wording). It is not conditional_offer, which stays as it is and is only counted against this mark. Read by external/s05/GEN_LABEL1 only; tools/neg_synth_label.py does not read it."
+}

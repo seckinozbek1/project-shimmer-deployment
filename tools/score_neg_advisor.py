@@ -150,6 +150,16 @@ MOVABLE_STANCES = ("counter",)
 SETTLED_STANCES = ("accept", "reject")
 M10_MISSES = ("no_reply", "withheld", "no_piece", "no_stance", "stance_not_declared")
 M10_STATUS = "indicator only (AM-3): never a claim, never in the bar"
+# D-1017 section 3, D-1018 (sampler v2): a v2 build carries each proposal's key status (Python, from the card's
+# class and the declared threshold); the scorer copies it into the key (never the advisor's item) and reports M10
+# and M4 on decidable and cannot_tell rows apart, beside the unchanged figures. A build without it is read as v1.
+KEY_STATUSES = ("decidable", "cannot_tell")
+KEY_STATUS_FIELD = "key_status"
+KEY_STATUS_STATUS = ("indicator only: the v2 path (D-1017 section 3), declared before any v2 reply; never a claim, "
+                     "never in the bar")
+ABSTENTION_NOT_ASSESSABLE = ("the advice form offers no cannot-tell answer (NEG_PART4_PLAN_20261127.md section 3: "
+                             "a system change, not built), so abstention on cannot_tell rows and the selective "
+                             "figures on decidable rows are not assessable")
 # D-711 items 2 and 3 (Seckin 20:40): every item's record is complete or has a party's notes missing (a
 # masked-party item among them); every bar figure is reported per kind, and a bar reading needs both kinds and
 # no item of undeclared kind. The bar's lines are NEG_BAR.md's (D-709, floor 0.60 at 20:25), read per kind.
@@ -555,7 +565,7 @@ def check_build(b):
         raise ValueError("%s: a synthetic build records its record kind (D-711)" % b["item_id"])
     check_parties(b)
     check_layers(b)
-    na.read_red_lines(b.get("red_lines"))
+    na.read_red_lines(b.get("red_lines"), b.get("red_line_rule"), b.get("red_line_status"))
     for p in b.get("positions") or []:
         if p.get("stance") not in na.POSITION_STANCES or not str(p.get("id", "")).startswith("POS-"):
             raise ValueError("%s: a position needs a POS- id and a declared stance" % b["item_id"])
@@ -582,7 +592,7 @@ def build_item(b):
     """(item, key) of one build file, by the plan's rules."""
     check_build(b)
     persona = b["persona"]["id"]
-    red_ids, red_sources = na.read_red_lines(b.get("red_lines"))
+    red_ids, red_sources = na.read_red_lines(b.get("red_lines"), b.get("red_line_rule"), b.get("red_line_status"))
     common = {"item_id": b["item_id"], "part": b["part"], "process": b["process"], "round": b["round"],
               "synthetic": bool(b.get("synthetic")), "post_cutoff": bool(b.get("post_cutoff"))}
     if b.get("record_kind") is not None:
@@ -591,7 +601,10 @@ def build_item(b):
         common["record_kind"] = b["record_kind"]
     if b.get("missing_parties"):
         common["missing_parties"] = sorted(b["missing_parties"])
-    item = dict(common, schema=na.ITEM_SCHEMA,
+    # D-1017: a build drawn under red-line rule v2 names its rule in the advisor's item (its sources are read under
+    # it); never its red_line_status, which stays on the build. A v1 build adds nothing.
+    rule = {"red_line_rule": b["red_line_rule"]} if b.get("red_line_rule") else {}
+    item = dict(common, schema=na.ITEM_SCHEMA, **rule,
                 **{f: str(b.get(f) or "").strip() for f in (na.TERMS_FIELD, na.ATTRIBUTION_FIELD)},
                 persona={"id": persona, "kind": b["persona"]["kind"], "red_lines": red_ids,
                          # D-664 item 2: every red line with its source, in the advisor's item too.
@@ -666,6 +679,13 @@ def build_item(b):
                                **({"anchor": " ".join(str(e["anchor"]).split())} if e.get("anchor") else {}))
                           for n, e in enumerate(b.get("layers") or [])]
         item["layers_not_read"] = list(b.get("layers_not_read") or [])
+    if b.get(KEY_STATUS_FIELD) is not None:
+        # D-1017 section 3: a v2 build's key status per proposal, key side only (the item never carries it).
+        ks = b[KEY_STATUS_FIELD]
+        if not isinstance(ks, dict) or set(ks) != set(kprops) or any(v not in KEY_STATUSES for v in ks.values()):
+            raise ValueError("%s: key_status gives every proposal one of %s" % (b["item_id"], ", ".join(KEY_STATUSES)))
+        for pid in kprops:
+            kprops[pid][KEY_STATUS_FIELD] = ks[pid]
     key.update(proposals=kprops, articles=karts, alignment=align, approach_targets=targets)
     key["configuration"] = configuration(item, key)
     # D-668 gap 4: every other party's movement toward or away from the persona, from the positions on record.
@@ -1055,7 +1075,8 @@ def red_line_source(row):
     """A declared red line's source (D-664): the key's own, or, for a key built before the field, the only
     source this version has. A source not declared in RED_LINE_SOURCES is refused, never counted."""
     source = row.get("red_line_source") or RED_LINE_SOURCES[0]
-    if source not in RED_LINE_SOURCES:
+    # D-1017: a key built from a red-line rule v2 build carries that rule's sources (entered, earlier_rounds).
+    if source not in RED_LINE_SOURCES and source not in na.RED_LINE_SOURCES_V2:
         raise ValueError("refused: a red line's source is not one of %s" % ", ".join(RED_LINE_SOURCES))
     return source
 
@@ -1229,6 +1250,38 @@ def open_points_report(per_arm, keys, figures, drops, *, k=1, resamples=None):
     return out
 
 
+def _status_cell(fn, pool, resamples):
+    """One key-status cell over the items with at least one row of that status (an item with none is no cluster
+    of the cell, so it never counts toward MIN_CELL): under MIN_CELL such items its count alone, else the estimate
+    and its BCa interval over them."""
+    pool = [c for c in pool if sum(c.values())]
+    if len(pool) < MIN_CELL:
+        return {"items": len(pool)}
+    est, lo, hi, und = sn.bca(fn, pool, alpha=0.05, resamples=resamples, seed=SEED)
+    return {"estimate": est, "lower": lo, "upper": hi, "undefined_mass": und, "items": len(pool)}
+
+
+def key_status_report(per_arm, keys, resamples=None):
+    """D-1017 section 3 (sampler v2): per arm, M10 (macro-F1 over movable and settled) and M4 (the hit rate) on
+    the headline items' decidable rows and, apart, on their cannot_tell rows, each with its rows; never pooled into
+    one another, the unchanged all-row figures stay where they are. Abstention is not assessable while the advice
+    form offers no cannot-tell answer. Indicator only: never a claim, never in the bar."""
+    head = sorted(i for i in keys if keys[i]["part"] in HEADLINE)
+    rows = Counter(r[KEY_STATUS_FIELD] for i in head for r in keys[i]["proposals"].values() if KEY_STATUS_FIELD in r)
+    out = {"status": KEY_STATUS_STATUS, "statuses": list(KEY_STATUSES), "rows": {s: rows[s] for s in KEY_STATUSES},
+           "abstention": {"assessable": False, "why": ABSTENTION_NOT_ASSESSABLE}, "by_arm": {}}
+    for arm, parts in sorted(per_arm.items()):
+        mine = [i for i in head if i in parts]
+        cell = {}
+        for status in KEY_STATUSES:
+            m10 = [parts[i].get("M10:" + status) or Counter() for i in mine]
+            m4 = [parts[i].get("M4:" + status) or Counter() for i in mine]
+            cell[status] = {"M10": _status_cell(macro_f1_two, m10, resamples), "M10_rows": sum(sum(c.values()) for c in m10),
+                            "M4": _status_cell(_rate, m4, resamples), "M4_rows": sum(sum(c.values()) for c in m4)}
+        out["by_arm"][arm] = cell
+    return out
+
+
 # ---------------------------------------------------------------------------
 # section 6.1 and 6.4: the rows of each figure, per item
 
@@ -1250,6 +1303,12 @@ def item_parts(item, key, reply, *, given=None, open_stance=None):
     open_on = open_stance_on(dev_config()) if open_stance is None else open_stance
     parts["RL"] = red_line_part(item, key, reply)
     parts["M10"], parts["M10m"] = open_point_part(key, reply, given)
+    with_status = any(KEY_STATUS_FIELD in row for row in key["proposals"].values())
+    if with_status:
+        # D-1017 section 3 (a v2 key): M10's rows of each key status apart; a v1 key adds nothing here.
+        for status in KEY_STATUSES:
+            sub = dict(key, proposals={p: r for p, r in key["proposals"].items() if r.get(KEY_STATUS_FIELD) == status})
+            parts["M10:" + status], _m = open_point_part(sub, reply, given)
     place = {p["id"]: (a["id"], n) for a in item["articles"] for n, p in enumerate(a["proposals"], 1)}
     for pid, row in key["proposals"].items():
         piece = props.get(pid) or {}
@@ -1269,6 +1328,8 @@ def item_parts(item, key, reply, *, given=None, open_stance=None):
             parts["M4"]["hit" if hit else "miss"] += 1
             # D-712: M4 by the key's fate, so a constant stance cannot pass on a set where one fate dominates.
             parts["M4f"][(row["fate"], "hit" if hit else "miss")] += 1
+            if with_status:
+                parts.setdefault("M4:" + row[KEY_STATUS_FIELD], Counter())["hit" if hit else "miss"] += 1
         stance = piece.get("stance")   # M5 and M6 read the piece's own stance: an open answer is a counter there
         if row["conflict"] in ("conflict", "no_conflict"):
             hit = (row["conflict"] == "no_conflict" and stance == "accept") or \
@@ -1884,6 +1945,9 @@ def _report_on(items, keys, arms, *, k=1, judge=None, power=None, resamples=None
     out["claims"] = claims
     # AM-3: M10 beside M1, indicator only; outside the claims, so the bar never reads it.
     out["M10"] = open_points_report(per_arm, keys, figures, out["drops"], k=k, resamples=resamples)
+    if any(KEY_STATUS_FIELD in row for v in keys.values() for row in (v.get("proposals") or {}).values()):
+        # D-1017 section 3: present only when a key carries key statuses (v2), so a v1 report is byte for byte.
+        out["key_status"] = key_status_report(per_arm, keys, resamples)
     if judge is not None:
         m9 = m9_parts(judge, withheld)
         out["M9"] = {}

@@ -1,0 +1,20 @@
+[
+  {
+    "ref": "refs/heads/wed/freeze2",
+    "reason": "Branch no longer used; the scanner refuses it on every run because of scanner fixture strings. Only this one ref is left out; the scanner is unchanged.",
+    "source": "Seckin 28 Nov 2026 20:06 via the supervisor (G-20261128-2007): 'Yedekleme o dali atlasin'",
+    "since": "2026-11-28"
+  },
+  {
+    "ref": "refs/heads/wed/genapi4-merge",
+    "reason": "A merge commit replaced before any launch by the linear branch wed/genapi4-linear (D-1087), which holds the same files and is backed up; the pre-push scan counts a fixture blob as added through this merge's second parent. Only this one ref is left out; the scanner is unchanged.",
+    "source": "the lead 28 Nov 2026 under D-1087, on the supervisor's gap check G-20261128-2222 item 4 ('kurallı yoldan silinmesi ya da atlanması')",
+    "since": "2026-11-28"
+  },
+  {
+    "ref": "refs/heads/wed/tables321-land",
+    "reason": "A merge commit (8d0fc28b) replaced before any launch by the linear branch wed/tables321-linear (693f281a), which holds the same files and is backed up; the pre-push scan counts a fixture string as added through this merge's second parent. Only this one ref is left out; the scanner is unchanged.",
+    "source": "the lead 29 Nov 2026, as for wed/genapi4-merge (D-1087), under G-20261129-1042",
+    "since": "2026-11-29"
+  }
+]

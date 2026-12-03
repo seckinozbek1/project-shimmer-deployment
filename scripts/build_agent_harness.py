@@ -185,11 +185,20 @@ FIRES_JUDGE = {
                  "[compare: passages] when the pair step asks in the decision form; "
                  "nothing is asked until a threshold is measured for the task. The "
                  "agent whose contract declares the task takes it; with none declaring "
-                 "it the rule's subject chooses, as before.",
+                 "it the rule's subject chooses, as before. Its contract also declares "
+                 "the doc_judge task (reply form) of the quote-checked system's in-run "
+                 "step: after phase 5.5, once per (document, rule) with no finding passing "
+                 "the quote gate, on its own registered model (B1's), only when "
+                 "config/shimmer_system.json sets in_run_step on under the ratifying "
+                 "amendment (off as shipped, so it is never asked); its answer is marked "
+                 "as the bare model's and never promoted.",
     "where": "scripts/judge_agent.py: role_for, declared_tools, claim_tools; "
              "scripts/pipeline.py: _judging_role, _cell_claim_review and "
              "_passage_pair_review; tool records in <run>/audit/judge_tools.jsonl. "
-             "Gate check 331 (scripts/judge_agent_checks.py).",
+             "Gate check 331 (scripts/judge_agent_checks.py). The doc_judge task: "
+             "scripts/pipeline.py _quote_checked_startup_guard and _quote_checked_step, "
+             "scripts/quote_checked_step.py; record <run>/audit/quote_gate.json; gate "
+             "checks 825 to 836 (scripts/quote_checked_step_checks.py).",
 }
 
 AGENT_FIRING = {

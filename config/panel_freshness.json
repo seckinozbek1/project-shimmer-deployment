@@ -21,7 +21,7 @@
  "bars": {
   "Ana plan": {"status": "Plan", "kind": "count"},
   "v1.05": {"status": "Yeni sürüm parçaları", "kind": "count"},
-  "Harcanan para": {"status": "Harcama", "kind": "spend"},
+  "Harcanan para (kiralık": {"status": "Harcama", "kind": "spend"},
   "Haftalık Claude": {"status": "kullanim", "kind": "usage"}
  },
  "spend_tolerance_usd": 0.5,

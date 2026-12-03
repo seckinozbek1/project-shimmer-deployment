@@ -783,7 +783,9 @@ class NegAdvisorChecks(unittest.TestCase):
         self.assertEqual(observe(), want)
         real = na.advice_schema
         loose = lambda it: json.loads(json.dumps(real(it)).replace(
-            '"type": "enum", "values": ["accept", "counter", "reject"]', '"type": "string", "max_chars": 20'))
+            '"type": "enum", "values": ["accept", "counter", "not sure", "reject"]', '"type": "string", "max_chars": 20'))
+        # D-1154 (attempt 4): the advice stance enum now holds "not sure" (neg_advisor.ADVICE_STANCES), so the
+        # neutraliser names the enum as the schema now writes it; before, ["accept", "counter", "reject"].
         self.prove("the_schema_holds_ids_and_labels", observe, want, lambda: patch.object(na, "advice_schema", loose))
         reply = dict(GOOD_REPLY, proposals=[dict(p, stance=p["stance"].capitalize()) for p in GOOD_REPLY["proposals"]])
         intended, fallback = json.dumps(reply), good

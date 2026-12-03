@@ -437,6 +437,10 @@ class TopOrchestrator:
         if mem is not None: summary["verification_cache"] = mem
         # SciTab P6: what phase 0 recorded loudly (pipeline.record_cell_threshold_missing).
         if getattr(self, "run_flags", None): summary["run_flags"] = dict(self.run_flags)
+        # #321, D-1036: spans whose refusal the decoding prevented, counted apart from the model's own empties.
+        if getattr(self.run_context, "refusal_counts", None): summary["refusal_counts"] = dict(self.run_context.refusal_counts)
+        # #321, D-1039 (R1): spans Python skipped before any call, counted apart from the model's own empties and refusals.
+        if getattr(self.run_context, "heading_skip_counts", None): summary["heading_skip_counts"] = dict(self.run_context.heading_skip_counts)
         out_path = self.run_context.run_summary_path()
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(_format_summary_md(summary), encoding="utf-8")
@@ -538,6 +542,12 @@ def _format_summary_md(s):
     if s.get("run_flags"):
         lines.append("\n## Run flags")
         for k, v in s["run_flags"].items(): lines.append(f"- {k}: {json.dumps(v)}")
+    if s.get("refusal_counts"):
+        lines.append("\n## Refusals prevented in decoding (model-written, not promoted, not checked by Python; apart from the model's own empties)")
+        for k, v in sorted(s["refusal_counts"].items()): lines.append(f"- {k}: {v}")
+    if s.get("heading_skip_counts"):
+        lines.append("\n## Spans skipped by Python before any call (no sentence end; set by python, not promoted, checked by Python; apart from the model's own empties)")
+        for k, v in sorted(s["heading_skip_counts"].items()): lines.append(f"- {k}: {v}")
     lines.append("\n## Messages by type")
     for k, v in sorted((s.get("by_type") or {}).items()): lines.append(f"- {k}: {v}")
     lines.append("\n## Messages by sender")

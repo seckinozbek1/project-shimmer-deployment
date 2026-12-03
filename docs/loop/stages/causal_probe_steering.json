@@ -1,0 +1,91 @@
+{
+ "schema": "causal-probe-steering-v1",
+ "what": "D-398 item B: a subscription steering run (free, no API call) on DEVELOPMENT prompts of the probe's own form, built by causal_probe.py build from the CLadder and Corr2Cause adapters' INVENTED fixtures (no benchmark item). A Claude Code subagent (model alias opus, the session's Opus 5.5, not claude-opus-4-8) answered 8 of them, two per dataset and arm. Characters are measured; tokens are estimated as characters / 3.5, and the estimate is labelled so.",
+ "measured_on": "2026-11-09",
+ "replies_kept": false,
+ "rows": [
+  {
+   "prompt_id": "0afb7ef66e31:b1",
+   "dataset": "cladder",
+   "arm": "b1",
+   "input_chars": 1991,
+   "output_chars": 960
+  },
+  {
+   "prompt_id": "1c47fe591694:b1",
+   "dataset": "cladder",
+   "arm": "b1",
+   "input_chars": 1987,
+   "output_chars": 769
+  },
+  {
+   "prompt_id": "0afb7ef66e31:fields",
+   "dataset": "cladder",
+   "arm": "fields",
+   "input_chars": 4745,
+   "output_chars": 490
+  },
+  {
+   "prompt_id": "1c47fe591694:fields",
+   "dataset": "cladder",
+   "arm": "fields",
+   "input_chars": 4741,
+   "output_chars": 488
+  },
+  {
+   "prompt_id": "0b551f82c7f9:b1",
+   "dataset": "corr2cause",
+   "arm": "b1",
+   "input_chars": 2145,
+   "output_chars": 972
+  },
+  {
+   "prompt_id": "1a6c2c521344:b1",
+   "dataset": "corr2cause",
+   "arm": "b1",
+   "input_chars": 2173,
+   "output_chars": 926
+  },
+  {
+   "prompt_id": "0b551f82c7f9:fields",
+   "dataset": "corr2cause",
+   "arm": "fields",
+   "input_chars": 1950,
+   "output_chars": 325
+  },
+  {
+   "prompt_id": "1a6c2c521344:fields",
+   "dataset": "corr2cause",
+   "arm": "fields",
+   "input_chars": 1978,
+   "output_chars": 329
+  }
+ ],
+ "input_chars_by_form": {
+  "cladder:b1": {
+   "prompts": 11,
+   "mean": 2003,
+   "max": 2020
+  },
+  "cladder:fields": {
+   "prompts": 11,
+   "mean": 4757,
+   "max": 4774
+  },
+  "corr2cause:b1": {
+   "prompts": 7,
+   "mean": 2152,
+   "max": 2173
+  },
+  "corr2cause:fields": {
+   "prompts": 7,
+   "mean": 1957,
+   "max": 1978
+  }
+ },
+ "output_chars": {
+  "mean": 657,
+  "max": 972
+ },
+ "chars_per_token_estimate": 3.5
+}

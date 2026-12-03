@@ -87,3 +87,18 @@ the withheld reading is reported beside it from the same replies; a piece a syst
 Switch: config/neg_advisor_dev.json audit_unsupported_kept, false until set true under a decision id before that
 round's deciding read. Bar line 3 (withheld share at most 0.30) is reported unchanged. Fixed before any figure of that
 round; the pilot figures that showed the loss (D-877) are same-item readings and labelled so.
+
+## AM-5 (D-991, D-992, 26 November 2026, 19:02 +0300): a red line has three source values
+D-664's single red-line source ("from the document") becomes three values: `entered`, `inferred_history`, `cannot_tell`.
+Rule (Seckin 26 Nov 2026 19:02, D-991, D-992): A red line has two sources only. (a) Entered: the advised party gives it. (b) Inferred from earlier rounds' texts: what the party asked for again and again and never conceded. With one round and nothing entered the answer is 'cannot tell'; the system must say so and is scored correct for it. A firm wording inside a single round is recorded as 'claimed, unconfirmed', not as a red line. (a) needs a red-lines input per item; (b) needs at least two earlier rounds' full texts; today items carry neither (D-664; NEG_ROUND2_D798.md row 2).
+Code and config (`neg_advisor.RED_LINE_SOURCES`, the item schema, the scorer's reading) follow on a branch after the generation trial's attempt 4 ends; nothing bound to attempt 4 changes before then.
+
+## AM-6 (D-995, D-996, 26 November 2026, 19:30 +0300): the 0.60 bar retired on M10 and M4; M4 renamed
+Rule (Seckin 26 Nov 2026 19:30 and 19:32, G-20261126-1932 and -1933):
+- The full release (v1.0) is tied to new targets, not to the old 0.60.
+- The 0.60 bar of NEG_BAR.md lines 2 and 3 (M10 open-point detection, M4) is retired.
+- It stays on record as the original bar (D-709), not reached: M10 0.393, M4 0.299 on the 31 untouched items.
+- M1 (conflict Macro-F1, 0.955) keeps its target.
+- M4's reader-facing name becomes "advice matches the next round", meaning whether the stance the system advised for an article (accept, change, reject) matches what actually happened to that article in the next round. Code names stay.
+- No past result is relabelled as passing. M10 and M4 stay indicators until new targets are written, before any new run, under the new benchmark design.
+Note on names: AM-5 writes the earlier-rounds source as `inferred_history`, while the code branch wed/redline-src declares it as `earlier_rounds`. The two name one value. The code name is settled with the scorer path in the new benchmark design (D-998).

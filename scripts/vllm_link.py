@@ -22,6 +22,10 @@ Protocol `vllm-link-v1`, one JSON object per line, UTF-8:
                      "constraint": null | <the constraint's own record>}
                     or {"op": "reply", "id", "error"}
   runner -> server: {"op": "shutdown"}; the server exits 0.
+Part B (D-630), only under a sealed batch above one with its decision (wave_job): several generate
+requests are in flight on one link at once (WaveLink), the server batches the ones it holds into one
+engine call (vllm_server.serve_waves) and each reply also carries {"wave": {"size", "index"}}; replies
+may come in any order and are matched by id. A batch of one is exactly the serial protocol above.
 Every server line on the protocol channel starts with MARK; anything else on that channel (a
 library printing to the original standard output) is refused as a broken link, never parsed.
 
@@ -318,6 +322,185 @@ class Link:
                     pipe.close()
             except Exception:
                 pass
+
+
+WAVE_FIELD = "wave"      # part B: the engine batch a reply was generated in, {size, index}; a batch-1 server writes none
+
+
+class _Drain:
+    """WaveLink's `lock`: entered by yield_card (and close), it waits until no call is in flight and holds
+    every new send until it is left, so a hand-back never cuts a call short."""
+
+    def __init__(self, link):
+        self.link = link
+
+    def __enter__(self):
+        link = self.link
+        with link._cond:
+            while link._held:
+                link._cond.wait()
+            link._held = True
+            while link.in_flight:
+                link._cond.wait()
+        return self
+
+    def __exit__(self, *exc):
+        with self.link._cond:
+            self.link._held = False
+            self.link._cond.notify_all()
+        return False
+
+
+class WaveLink(Link):
+    """D-630 part B, wave submission: one server process with several calls in flight at once. Each call
+    sends its own request (its own id) and waits for its own reply; one reader thread hands every reply to
+    the call whose id it carries, in whatever order the server answers. The server batches the requests
+    it holds (scripts/vllm_server.py serve_waves, up to the sealed `batch`). Used only when the sealed job
+    declares a batch above one under its decision (wave_job); a batch of one is the serial Link, unchanged.
+    A link that breaks (a stray line, a reply to no waiting call, a closed output, a call past its time)
+    fails every call in flight on it and is closed for good, as a serial link is."""
+
+    def __init__(self, python, job, **kw):
+        self._cond = threading.Condition()
+        self._waiting = {}
+        self._held = False
+        self._hello_seen = False
+        self.in_flight = 0
+        self.peak_in_flight = 0
+        super().__init__(python, job, **kw)
+        self.lock = _Drain(self)
+
+    def _read(self):
+        """The first line (the hello) goes to Link's own queue; every later line is a reply handed to the
+        call waiting on its id. Anything else breaks the link."""
+        for line in self.process.stdout:
+            if not self._hello_seen:
+                self._hello_seen = True
+                self.lines.put(line)
+                continue
+            try:
+                reply = decode_line(line.rstrip("\n"))
+                target = self._waiting.get(reply.get("id"))
+                if target is None:
+                    raise LinkError("a reply to no call in flight (%r)" % reply.get("id"))
+            except LinkError as exc:
+                self._break(str(exc))
+                return
+            target.put(reply)
+        if not self._hello_seen:
+            self.lines.put(None)
+        self._break("the server closed its output")
+
+    def _break(self, reason):
+        with self._cond:
+            if self.broken is None:
+                self.broken = reason
+            waiting = list(self._waiting.values())
+        for target in waiting:
+            target.put(None)
+
+    def generate(self, token_ids, max_new_tokens, eos, constraint=None, seconds=HELLO_SECONDS):
+        target = queue.Queue()
+        with self._cond:
+            while self._held:
+                self._cond.wait()
+            if self.yielded:
+                raise Yielded("the server was shut down to give the card back (%s); the request was not sent"
+                              % self.yielded)
+            if self.broken:
+                raise LinkError("the link broke earlier: %s" % self.broken)
+            self.count += 1
+            request = {"op": "generate", "id": "r%d" % self.count, "token_ids": list(token_ids),
+                       "max_new_tokens": max_new_tokens, "eos": list(eos), "constraint": constraint}
+            problem = request_error(request)
+            if problem:
+                raise LinkError(problem)
+            self._waiting[request["id"]] = target
+            self.in_flight += 1
+            self.peak_in_flight = max(self.peak_in_flight, self.in_flight)
+            at_send = self.in_flight
+            try:
+                self._send(request)
+            except LinkError as exc:
+                self._finish(request["id"])
+                self.broken = self.broken or str(exc)
+                raise
+        try:
+            try:
+                reply = target.get(timeout=seconds)
+            except queue.Empty:
+                self._break("no answer from the server in %d s" % seconds)
+                reply = None
+            if reply is None:
+                raise LinkError(self.broken or "the link broke")
+            problem = wave_reply_error(reply, request["id"])
+            if problem:
+                self._break(problem)
+                raise LinkError(problem)
+        except LinkError:
+            self._finish(request["id"])
+            self.close(graceful=False)
+            raise
+        self._finish(request["id"])
+        if "error" in reply:
+            raise RequestFailed(reply["error"])
+        reply = dict(reply)
+        reply["in_flight_at_send"] = at_send
+        return reply
+
+    def _finish(self, rid):
+        with self._cond:
+            if self._waiting.pop(rid, None) is not None:
+                self.in_flight -= 1
+            self._cond.notify_all()
+
+
+def wave_reply_error(reply, request_id):
+    """reply_error, with the one field a batching server adds (WAVE_FIELD)."""
+    if WAVE_FIELD in reply and "error" not in reply:
+        wave = reply[WAVE_FIELD]
+        if not (isinstance(wave, dict) and set(wave) == {"size", "index"} and type(wave["size"]) is int
+                and type(wave["index"]) is int and 0 <= wave["index"] < wave["size"]):
+            return "a reply's wave is not {size, index}"
+        reply = {k: v for k, v in reply.items() if k != WAVE_FIELD}
+    return reply_error(reply, request_id)
+
+
+def wave_job(sealed):
+    """The in-flight bound of a sealed job: its `batch` when above one and named with its decision
+    (`batch_decision`, D-NNN: PREFILL-E, the in-flight batching under batch invariance is a setting that
+    needs the operator's decision), else 1. A batch above one with no decision is refused, never read as 1."""
+    batch = sealed.get("batch", 1)
+    if type(batch) is not int or batch < 1:
+        raise LinkError("the sealed batch is a positive whole number")
+    if batch == 1:
+        return 1
+    decision = sealed.get("batch_decision")
+    if not (isinstance(decision, str) and DECISION_ID.fullmatch(decision)):
+        raise LinkError("a sealed batch of %d needs its decision id (batch_decision, D-NNN)" % batch)
+    if not sealed.get("batch_invariant", True):
+        raise LinkError("calls in flight together are sealed only under batch invariance")
+    return batch
+
+
+def wave_routed(name):
+    """True when this agent's calls are vLLM-routed AND the sealed job keeps calls in flight together
+    (wave_job above one): the scheduler may then run several of its wave's calls at once. A switch that
+    cannot be read is False here; the call itself then fails and is recorded as one."""
+    try:
+        return routed(name) and wave_job(sealed_job()) > 1
+    except (LinkError, ValueError):
+        return False
+
+
+def link_class(sealed):
+    """The link a sealed job is spoken to with: WaveLink for a batch above one, else the serial Link."""
+    return WaveLink if wave_job(sealed) > 1 else Link
+
+
+import re  # noqa: E402
+
+DECISION_ID = re.compile(r"D-[0-9]{3,}")      # a recorded decision, as final_models.DECISION_ID reads one
 
 
 _LINKS = {}

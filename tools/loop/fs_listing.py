@@ -4,7 +4,7 @@
 One guarded loop launch, the same pieces the ordinary final controller uses, none of them changed:
   * the budget guard's decision (`loop_budget_guard.check`) under the ledger lock, with the inventory
     read again under the lock, the reaper's ledgers, the standing orders 1 to 3 and the spend store;
-  * its own cap (`--cap-usd`, default 1, at most the per-step pre-approval, 5 USD since D-708, read from
+  * its own cap (`--cap-usd`, default 1, at most the per-step pre-approval (50 USD since D-1127), read from
     config/loop_spend_limits.json at call time, PARALLEL-LAMBDA-A): a forecast over it is refused
     before any provider call that changes anything; the cap used is the smaller of it and the guard's;
   * the ledger lines the reaper and the spend tools read (`launch_intent` with its deadline before the

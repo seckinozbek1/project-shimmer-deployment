@@ -61,11 +61,28 @@ def read_lanes(path):
     return lanes
 
 
+def wave_lanes(lanes):
+    """D-630 part B (wave submission): under a sealed vLLM route whose job keeps calls in flight together
+    (vllm_link.wave_job above one, with its decision), each enabled in-process lane takes that many
+    concurrent tasks (Lane.in_flight); only a vLLM-routed call is concurrent (semantic_waves.in_flight_call),
+    every other task still runs alone on its lane. Off (the lanes unchanged) unless the route is sealed."""
+    import dataclasses
+    import os
+    import vllm_link
+    if not (vllm_link.agents() and os.environ.get(vllm_link.JOB_ENV)):
+        return list(lanes)
+    bound = vllm_link.wave_job(vllm_link.sealed_job())
+    if bound == 1:
+        return list(lanes)
+    return [dataclasses.replace(l, in_flight=bound) if l.enabled and l.transport == "in_process" else l
+            for l in lanes]
+
+
 class Runtime:
     def __init__(self, lanes, graph=None):
         # D-S59: the run's role graph, loaded (and so checked for cycles) before any task.
         self.role_graph = graph if graph is not None else role_graph.load()
-        self.scheduler = Scheduler(lanes)
+        self.scheduler = Scheduler(wave_lanes(lanes))
         self.lock = threading.RLock()
         self.previous = None
         self.frontier = ()

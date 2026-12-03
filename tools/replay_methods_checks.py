@@ -468,9 +468,13 @@ def _allowances(config_path, groups=("b1", "system_advice")):
 
 
 def observe_mplain_allowance_declared():
-    """The shipped config: the system's advice (plain) at 4,096, B1 at the form's 2,048, and the replay pass's
-    reader and row carry the prompt's own figure."""
+    """The shipped config: the system's advice (plain) and B1 both at 6,144 since attempt 4 (D-1154; 4,096 and
+    2,048 before), the replay pass's reader and row carry the prompt's own figure, and a plain figure declared
+    apart from the form's (5,000) is the system advice's figure, so the plain block is what is read."""
     out = _allowances(na.CONFIG_PATH)
+    with tempfile.TemporaryDirectory(prefix="allowp_") as td:
+        out["plain_5000"] = _allowances(lambda d: _config_with(d, "c.json", lambda v: v["advice"]["methods"].__setitem__(
+            "plain", {"max_new_tokens": 5000})), ("system_advice",))["by_group"]
     seen_readers, fake = [], nb.fake_reader
 
     def reader(group, allowance):
@@ -485,8 +489,9 @@ def observe_mplain_allowance_declared():
 
 
 def expected_mplain_allowance_declared():
-    return {"by_group": [("b1", 2048), ("system_advice", 4096)], "loaded": 2,
-            "pass_rows": [("system_advice", 4096)], "readers": [("system_advice", 4096), ("system_audit", 8)]}
+    return {"by_group": [("b1", 6144), ("system_advice", 6144)], "loaded": 2,
+            "pass_rows": [("system_advice", 6144)], "readers": [("system_advice", 6144), ("system_audit", 8)],
+            "plain_5000": [("system_advice", 5000)]}
 
 
 def neutralise_mplain_allowance_declared():
@@ -516,7 +521,7 @@ def observe_allowance_read_from_config():
 
 def expected_allowance_read_from_config():
     return {"declared_3000": [("system_advice", 3000)], "reason_first": [("system_advice", 4096)],
-            "stepwise": [("system_advice", 2048)], "zero_refused": "raised ValueError"}
+            "stepwise": [("system_advice", 6144)], "zero_refused": "raised ValueError"}
 
 
 def neutralise_allowance_read_from_config():
@@ -591,9 +596,9 @@ def observe_reason_first_allowance_equal():
 
 
 def expected_reason_first_allowance_equal():
-    return {"reason_first": [("system_advice", 4096)], "plain": [("system_advice", 4096)],
-            "reason_first_3000": [("system_advice", 3000)], "reason_first_undeclared": [("system_advice", 2048)],
-            "stepwise": [("system_advice", 2048)], "stepwise_step": 512}
+    return {"reason_first": [("system_advice", 4096)], "plain": [("system_advice", 6144)],
+            "reason_first_3000": [("system_advice", 3000)], "reason_first_undeclared": [("system_advice", 6144)],
+            "stepwise": [("system_advice", 6144)], "stepwise_step": 512}
 
 
 def neutralise_reason_first_allowance_equal():

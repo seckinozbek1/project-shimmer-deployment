@@ -205,7 +205,10 @@ def proof_cap_refuses_a_forecast_over_it(base):
         raise AssertionError('a forecast over the cap launched')
     assert provider.launch_body is None and 'instance-operations/launch' not in provider.calls
     assert events(ledger) == [] and not Path(str(ledger) + '.lock').exists()
-    for bad in (0, -1, 5.01, float('nan')):     # 5.01: above the per-step pre-approval (D-708)
+    # over: one cent above the per-step pre-approval, read from config/loop_spend_limits.json at call time
+    # through fs_listing.max_cap_usd() (50 USD since D-1127; was a fixed 5.01 against 5 USD under D-708)
+    over = round(fs.max_cap_usd() + 0.01, 2)
+    for bad in (0, -1, over, float('nan')):
         try:
             fs.check_plan(bad, 15.0, 30.0, 0.0)
         except fs.ListingRefusal:

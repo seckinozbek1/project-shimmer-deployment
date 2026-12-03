@@ -87,7 +87,7 @@
     "_resolve_operator_handler": "b4c3b6ed30bd810ed7996f4c13c84a5d6f246d11188083509ad66b4a68cdc6c6",
     "_cost_projection": "c674e191002472bbc27cf576005c53f1cf05f99a30cafd95373fe4da8c2df14e",
     "_build_arg_parser": "2524297d5ca98feaaa6651229c9b8dd2c33106a5caddbb5672599a1295bb48e1",
-    "main": "e78dfa127a3f571e9fa6122042cea525b6904f0ad741e82265d270dadfc0764d",
+    "main": "18bafef16689460b0502de4ff185a5840bb1004c1d505c3ac1a2c661b47a64f3",
     "_verifier_has_a_draft": "c4e41f66480b346de439afa09434fdc4d9865be64541805aaeecd20912391aee",
     "_accepted_draft": "db86d069977b5d020bb3fa6389e0296b8e308d28141422ad0c4838de267c55f2",
     "_withheld_audit_agents": "b90fabfcc5dc43479b182ba5fd8455b197c061a780971aca51a94a70a8b0b0f3",
@@ -104,7 +104,9 @@
     "_ontology_run_end": "791bb0dffecce8ae4de099c06380ed1f57db31d3df1ca92669b6dafb6c9d72b7",
     "_cell_rule_ids": "92326780d07a8f435478fdb50114620c79babf3a37ab63da9341eea757d5242b",
     "_fidelity_agent": "a9496ca698227b363918f07b6b88a61b33eaa7cbd01e553558ff8303c6ee9c46",
-    "record_cell_threshold_missing": "e8aac3793d7f1b1c43aa8bb9155cf3f39969275dcba2a3dfb023dc9465de34cd"
+    "record_cell_threshold_missing": "e8aac3793d7f1b1c43aa8bb9155cf3f39969275dcba2a3dfb023dc9465de34cd",
+    "_quote_checked_startup_guard": "41a032f1fbb4586f6e2a440c77dc25eb3b7c1914e9e96fda59dfcff63547c0a2",
+    "_quote_checked_step": "d025d24a42450f051d86d5525c41702f0e92173c1bc02d8cd37ab68497cfb679"
   },
   "reference_amendments": [
     {
@@ -964,6 +966,40 @@
         "record_cell_threshold_missing": {
           "from": null,
           "to": "e8aac3793d7f1b1c43aa8bb9155cf3f39969275dcba2a3dfb023dc9465de34cd"
+        }
+      }
+    },
+    {
+      "date": "2026-12-02",
+      "reason": "Phase B of the quote-checked system (D-1150, D-1152; operator approval of the drafted amendment D-1192, Seckin 2 December 2026 14:44; the amendment itself is appended by the lead after this lands): main decides the in-run step once at start through the new _quote_checked_startup_guard (a refused declaration, or in_run_step on with no ratifying amendment, prints one line and returns 9 before any model call) and calls the new _quote_checked_step after phase 5.5 and before phase 6. The step runs only under quote_checked with in_run_step on and the amendment; shipped, the key is absent (off), so no call is made, nothing is written and review semantics are unchanged; every other pinned function keeps its hash",
+      "document": "docs/QUOTE_CHECKED_SYSTEM_DELTA_DRAFT.md; scripts/quote_checked_step.py; scripts/shimmer_system.py in_run_decision; scripts/verify_session1.py checks 825 to 830",
+      "functions": {
+        "_quote_checked_startup_guard": {
+          "from": null,
+          "to": "1d8f7c8a671e354e7331f811a7a65a3376a5fdf1f5598bc21ea7a5c5076ddda7"
+        },
+        "_quote_checked_step": {
+          "from": null,
+          "to": "858bc40e1a188962370b86c72375565ac3c2fe14ed740e4b0e94452b9764d680"
+        },
+        "main": {
+          "from": "e78dfa127a3f571e9fa6122042cea525b6904f0ad741e82265d270dadfc0764d",
+          "to": "18bafef16689460b0502de4ff185a5840bb1004c1d505c3ac1a2c661b47a64f3"
+        }
+      }
+    },
+    {
+      "date": "2026-12-02",
+      "reason": "Phase B review fixes of 2 December 2026 (Opus review of 107197bb, D-1192): the start-up guard also runs quote_checked_step.boot_refusal with the step on, so a bad step contract or question config exits 9 before any model call; the step hashes the question as sent (masked), records the adapter state the backend reports, and puts each unresolved rule's bare answer on the document's pairing record (and audit/pairing_map.json) for the reviewed document. Still off as shipped; every other pinned function keeps its hash",
+      "document": "docs/QUOTE_CHECKED_PHASE_B_BUILT_AS.md; scripts/quote_checked_step.py; scripts/reviewed_document.py; scripts/verify_session1.py checks 831 to 836",
+      "functions": {
+        "_quote_checked_startup_guard": {
+          "from": "1d8f7c8a671e354e7331f811a7a65a3376a5fdf1f5598bc21ea7a5c5076ddda7",
+          "to": "41a032f1fbb4586f6e2a440c77dc25eb3b7c1914e9e96fda59dfcff63547c0a2"
+        },
+        "_quote_checked_step": {
+          "from": "858bc40e1a188962370b86c72375565ac3c2fe14ed740e4b0e94452b9764d680",
+          "to": "d025d24a42450f051d86d5525c41702f0e92173c1bc02d8cd37ab68497cfb679"
         }
       }
     }

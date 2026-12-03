@@ -36,6 +36,10 @@ def configure(ctx, input_language="auto", output_language="en", agent_briefs="en
     path = ctx.audit_dir() / "run_options.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(dict(schema_version=1, **asdict(options)), indent=2) + "\n", encoding="utf-8")
+    # The ontology switch is read once here, the start-up hook pipeline.main already calls before
+    # any model call (INFRA-058 draft): a refused switch prints its line and exits 9; off does nothing.
+    import ontology_runtime
+    ontology_runtime.boot(ctx)
     return options
 
 

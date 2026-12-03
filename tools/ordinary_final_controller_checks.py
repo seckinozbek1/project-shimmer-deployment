@@ -1352,6 +1352,45 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
         finally:
             linux('rm -rf ' + shlex_quote(root) + ' ' + shlex_quote(phases))
 
+    def test_a_phase_that_ends_between_the_poll_tests_is_never_read_dead(self):
+        """D-990: the exact launch and poll strings on a real Linux shell, polled in a tight loop inside
+        one shell call so the poll often straddles the wrapper's last steps. A wrapper that wrote its
+        exit code must never be read DEAD; the old poll (exit code read once, before `kill -0`) read
+        DEAD for a phase that ended well in 23 of 40 trials. A trial whose pid is gone at launch is
+        not counted (it would test the launch, not the poll). Needs WSL Ubuntu; skipped where absent."""
+        linux = linux_shell()
+        if linux is None:
+            self.skipTest('no local Linux shell to exercise the remote commands')
+        root = '/tmp/shimmer_pollrace_' + hashlib.sha256(str(self.base).encode()).hexdigest()[:12]
+        phases = controller.phases_dir(root)
+        rc_file = shlex_quote(phases + '/race.rc')
+        pid_file = shlex_quote(phases + '/race.pid')
+        script = '\n'.join([
+            'rm -rf %s %s' % (shlex_quote(root), shlex_quote(phases)),
+            'ended_dead=0; completed=0; launch_gone=0; n=0',
+            'while [ $n -lt 20 ]; do',
+            '  rm -f %s' % rc_file,
+            '  ' + controller.detached_launch_command(root, 'race', 'sleep 0.2; true') + ' > /dev/null',
+            '  if ! kill -0 "$(cat %s)" 2>/dev/null && [ ! -f %s ]; then launch_gone=$((launch_gone+1)); '
+            'while [ ! -f %s ]; do sleep 0.1; done; n=$((n+1)); continue; fi' % (pid_file, rc_file, rc_file),
+            '  while :; do',
+            '    out=$(' + controller.detached_poll_command(root, 'race') + ')',
+            '    case "$out" in',
+            '      RC=*) completed=$((completed+1)); break;;',
+            '      DEAD) sleep 0.3; if [ -f %s ]; then ended_dead=$((ended_dead+1)); fi; break;;' % rc_file,
+            '    esac',
+            '  done',
+            '  n=$((n+1))',
+            'done',
+            'rm -rf %s %s' % (shlex_quote(root), shlex_quote(phases)),
+            'echo "RACE completed=$completed ended_dead=$ended_dead launch_gone=$launch_gone"'])
+        rc, out = linux(script, timeout=300)
+        self.assertEqual(rc, 0, out)
+        line = [x for x in out.splitlines() if x.startswith('RACE ')][-1]
+        counts = dict(part.split('=') for part in line.split()[1:])
+        self.assertEqual(int(counts['ended_dead']), 0, 'a phase that wrote its exit code was read DEAD: ' + line)
+        self.assertGreater(int(counts['completed']), 0, line)
+
     # ---- the credential is located at use, never at import, never from a written path -----
 
     def unresolvable(self):
@@ -4501,6 +4540,16 @@ def linux_shell():
 _ORIGINAL_POLL_OUTCOME = controller.poll_outcome
 
 
+def neutralized_detached_poll_command(remote, label, progress=None):
+    """D-990's pre-correction poll: the exit-code file is read once, before the liveness test."""
+    base = controller.phases_dir(remote) + '/' + label
+    line = ('if [ -f ' + shlex_quote(base + '.rc') + ' ]; then printf "RC=%s\\n" "$(cat ' + shlex_quote(base + '.rc') + ')"; '
+            'elif kill -0 "$(cat ' + shlex_quote(base + '.pid') + ' 2>/dev/null)" 2>/dev/null; then echo RUNNING; else echo DEAD; fi')
+    if progress:
+        line += '; echo ' + controller.PROGRESS_MARKER + '; tail -n 12 ' + shlex_quote(progress) + ' 2>/dev/null || true'
+    return line
+
+
 def neutralized_poll_outcome(returncode, stdout):
     """The pre-correction reading: a connection that fails is the phase's result.
 
@@ -4914,12 +4963,22 @@ HIDDEN_PATH = ('tools/ordinary_final_cloud.py', 'tools/ordinary_final_bound_clou
                'tools/loop_budget_guard.py', 'tools/run_remote_experiment.py', 'tools/deploy_cloud_run.py',
                'tools/prepare_cloud_run.py', 'tools/ordinary_final_progress.py', 'tools/ordinary_final_status.py',
                'tools/analyze_ordinary_final_run.py', 'tools/declare_asset_copy.py')
+# Loop tools that run on the rented Linux machine, not on the controller: left out of the tools/loop/ scan as
+# the other instance-side files are. light_remote.py is the instance-side half of the light run path (c7fbae1d);
+# gate_job.py (D-1177) and leakage_job.py (D-1166) are suite_launch manifest commands run on a rented A10 only;
+# causal_b_check.py is role B's check run by leakage_job.py on the instance. Their bytes are pinned (NEWPOOLS_PREREG
+# section 21 and the attempt 4 light path; a tools commit's bytes in job_spec.json; causal_b_check_sha256 in
+# role B's request), so they are excluded here, not edited.
+INSTANCE_SIDE_LOOP = ('tools/loop/light_remote.py', 'tools/loop/gate_job.py', 'tools/loop/leakage_job.py',
+                      'tools/loop/causal_b_check.py')
 START_NAMES = {'run', 'Popen', 'call', 'check_call', 'check_output', 'getoutput', 'getstatusoutput'}
 OS_STARTS = {'system', 'popen', 'startfile'}
 
 
 def read_hidden_path_sources():
-    files = [ROOT / name for name in HIDDEN_PATH] + sorted((ROOT / 'tools/loop').glob('*.py'))
+    files = [ROOT / name for name in HIDDEN_PATH] + [
+        path for path in sorted((ROOT / 'tools/loop').glob('*.py'))
+        if path.relative_to(ROOT).as_posix() not in INSTANCE_SIDE_LOOP]
     return {path.relative_to(ROOT).as_posix(): path.read_text(encoding='utf8') for path in files}
 
 
@@ -5260,6 +5319,12 @@ NEUTRALIZATIONS += [
     # The ssh-ready probe is given no tolerance for a hang (D-533): the first hang ends the run.
     ('test_a_hanging_ssh_ready_probe_is_an_unreachable_attempt_not_a_failure', controller, 'ssh_probe_ready',
      lambda transport, n, ssh: transport('ssh_ready_' + str(n), ssh + ['true'], 20, False).returncode == 0),
+]
+NEUTRALIZATIONS += [
+    # D-990: the exit-code file read once, before `kill -0`, so a wrapper ending between the two
+    # tests is read DEAD although it wrote its exit code.
+    ('test_a_phase_that_ends_between_the_poll_tests_is_never_read_dead', controller, 'detached_poll_command',
+     neutralized_detached_poll_command),
 ]
 NEUTRALIZATIONS += SALVAGE_NEUTRALIZATIONS
 NEUTRALIZATIONS += IMAGE_NEUTRALIZATIONS

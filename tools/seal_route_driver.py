@@ -46,6 +46,8 @@ import seal_route as sr  # noqa: E402
 import launch_floors  # noqa: E402
 
 JOB_SET_FLAGS = ('--reuse-assets', '--inputs-from', '--ledger', '--output-dir')
+# D-775: the sealer's boolean per-bundle opt-outs a plan session may carry.
+SESSION_FLAGS = ('--no-controller-overlap', '--no-image-layers')
 # D-585; Seckin 19 Nov 2026 12:03 (replacing the fixed 30 GiB D-099 floor): what the laptop must have free before a
 # heavy step starts: memory, and free disk at least the step's own expected size plus the margin of
 # config/laptop_disk_floor.json (launch_floors.margin_gib, read at each gate, never copied). A step whose size is
@@ -162,7 +164,9 @@ def admit_floor_bytes():
 
 def plan_requests(plan, sessions, base='.'):
     """[{name, argv}] from the quick-read PLAN shape: {common: [...], sessions: {name: {forecast,
-    arm, entries: [{item, workload, bundle, items?, passes?, replay_prompts?}]}}}."""
+    arm, flags?, entries: [{item, workload, bundle, items?, passes?, replay_prompts?}]}}}. A session's
+    `flags` (D-775) are the sealer's per-bundle opt-outs (SESSION_FLAGS), added to each of its requests,
+    so one shared seal can hold bundles sealed with and without a speed switch."""
     base = Path(base).resolve()
     here = lambda p: str((base / p).resolve()) if not Path(p).is_absolute() else str(p)
     common, k = list(plan['common']), 0
@@ -179,12 +183,15 @@ def plan_requests(plan, sessions, base='.'):
     out = []
     for name in sessions:
         session = plan['sessions'][name]
+        flags = list(session.get('flags') or [])
+        sr.require(all(f in SESSION_FLAGS for f in flags) and len(set(flags)) == len(flags),
+                   'A session flag is one of the sealer\'s per-bundle opt-outs, named once: %s' % ', '.join(SESSION_FLAGS))
         for e in session['entries']:
             argv = ['--workload', here(e['workload']), '--forecast-minutes', str(session['forecast'])]
             if session['arm'] == 'B1':
                 argv += ['--arm', 'B1', '--items', here(e['items']), '--b1-checkpoints', here(e['passes']),
                          '--replay-prompts', here(e['replay_prompts'])]
-            out.append(dict(name='%s_%s' % (name, e['item']), argv=argv + kept))
+            out.append(dict(name='%s_%s' % (name, e['item']), argv=argv + kept + [f for f in flags if f not in kept]))
     sr.require(len({r['name'] for r in out}) == len(out), 'Request names repeat')
     return out
 

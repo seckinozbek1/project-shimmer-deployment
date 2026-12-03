@@ -273,7 +273,7 @@ def recovery():
                          'reports; it starts nothing. Lambda machines are watched by ShimmerLoopReaper.' % (
                              details['silent_min'], details['newest_heartbeat'], newest_key), every=2 * 3600)
         if first:
-            add_for_seckin('SORU: Döngü oturumu %s dakikadır ses vermiyor; yeniden başlatır mısın?' % (
+            add_for_seckin('Bilgi, denetçiye: Döngü oturumu %s dakikadır ses vermiyor; yeniden başlatılması gerekiyor' % (
                 int(details['silent_min']) if details['silent_min'] is not None else 'uzun süre'),
                 'Son işaret: %s (%s). LOOP_STATE durumu DONE değil, STOP_ALLOWED yok. Bu satırı Windows görevi '
                 'ShimmerLoopRecovery yazdı; Claude\'u kendisi başlatmaz, yalnızca haber verir. Kiralık makineleri '

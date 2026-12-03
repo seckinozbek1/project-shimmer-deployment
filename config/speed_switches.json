@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "description": "SPEED_PLAN_V1 ranks 2, 4 and 5 (v105:A1), each behind its own switch, all off as shipped. controller_overlap (rank 2): the sealer writes a speed block into the manifest, and the controller then uploads the next batch entry's sealed files while the current workload runs, parks, places, checks and extracts an entry in one remote step, and packs and hashes the evidence in one remote step. image_layers_default (rank 4): an exposed B3 or B1 bundle that carries the asset-copy declaration seals the image layer spec without --image-layers, its env layer from image_env_manifest (a build record path relative to the repository root, or null for none). cached_constraint_mask (rank 5): the compact producer's constraint computes the same admitted set per step from a prefix index of the token table instead of walking every candidate token. None changes a decoding value; ranks 2 and 4 take effect only in a bundle sealed with them on.",
+  "controller_overlap": false,
+  "image_layers_default": false,
+  "image_env_manifest": null,
+  "cached_constraint_mask": false
+}

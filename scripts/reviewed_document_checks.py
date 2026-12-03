@@ -70,6 +70,7 @@ import contextlib
 import io
 import json
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -222,17 +223,75 @@ def _layout(run, language):
     return out
 
 
+def _build_runs(td):
+    """The three mocked runs, each under its own folder of td."""
+    en = hoc.mocked_run(Path(td) / "en")
+    tr = hoc.mocked_run(Path(td) / "tr", language="tr")
+    judged = hoc.mocked_run(Path(td) / "judged", style_guardian=False, text=hoc.TWO_TOTALS_TEXT,
+                            rules=hoc.RULES + [hoc.JUDGED_RULE], absence_reply=hoc.judged_absence_reply,
+                            plan_calls=hoc.one_call_for_both_beta_totals)
+    return {"en": en, "tr": tr, "judged": judged}
+
+
+def _observe_runs(runs):
+    return {"en": _layout(runs["en"], "en"), "tr": _layout(runs["tr"], "tr"),
+            "judged": _layout(runs["judged"], "en"), "scrub": _scrubbed(runs["en"])}
+
+
 def observe():
     """Three mocked runs (the S2a run in English and tr, and the judged-absence run in
     English: refusals, a failed judged-absence call, a second finding on one rule)."""
     with tempfile.TemporaryDirectory(prefix="shimmer_reviewed_document_") as td:
-        en = hoc.mocked_run(Path(td) / "en")
-        tr = hoc.mocked_run(Path(td) / "tr", language="tr")
-        judged = hoc.mocked_run(Path(td) / "judged", style_guardian=False, text=hoc.TWO_TOTALS_TEXT,
-                                rules=hoc.RULES + [hoc.JUDGED_RULE], absence_reply=hoc.judged_absence_reply,
-                                plan_calls=hoc.one_call_for_both_beta_totals)
-        return {"en": _layout(en, "en"), "tr": _layout(tr, "tr"), "judged": _layout(judged, "en"),
-                "scrub": _scrubbed(en)}
+        return _observe_runs(_build_runs(td))
+
+
+# The three unmutated runs, built once per module and handed out as private copies. Only the
+# two observations of a proof's first, unneutralised pass use a copy (see ReviewedDocumentChecks.
+# prove); the neutralised and the restored pass build their runs again, so a neutralisation's
+# reach into a run is exactly what it was.
+_BASELINE = {}
+
+
+def _baseline():
+    if not _BASELINE:
+        td = tempfile.TemporaryDirectory(prefix="shimmer_reviewed_baseline_")
+        _BASELINE["td"] = td
+        _BASELINE["root"] = Path(td.name)
+        _BASELINE["runs"] = _build_runs(td.name)
+    return _BASELINE
+
+
+def _moved(value, old, new):
+    """value with every path under old (a Path or a string) moved under new."""
+    if isinstance(value, Path):
+        try:
+            return new / value.relative_to(old)
+        except ValueError:
+            return value
+    if isinstance(value, str) and value.startswith(str(old)):
+        return str(new) + value[len(str(old)):]
+    if isinstance(value, dict):
+        return {k: _moved(v, old, new) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_moved(v, old, new) for v in value)
+    return value
+
+
+def _private_copy(td):
+    """The baseline runs copied whole into td: a copy of every file, no shared state with
+    the baseline or with any other copy."""
+    base = _baseline()
+    dest = Path(td) / "copy"
+    shutil.copytree(base["root"], dest)
+    return {name: dict(run, **{key: _moved(run[key], base["root"], dest)
+                               for key in ("run_dir", "deliverables", "files", "refs")})
+            for name, run in base["runs"].items()}
+
+
+def observe_baseline_copy():
+    """observe() on a private copy of the baseline runs (the unneutralised pass only)."""
+    with tempfile.TemporaryDirectory(prefix="shimmer_reviewed_copy_") as td:
+        return _observe_runs(_private_copy(td))
 
 
 def _scrubbed(run):
@@ -905,8 +964,8 @@ def check_direct():
     return ("FAIL" if bad else "PASS", "reviewed document, direct fixtures: %s" % (bad or "every review fix holds"))
 
 
-def check():
-    o = observe()
+def check(observe_with=None):
+    o = (observe_with or observe)()
     bad = []
     a, b, c = (hoc._unit(pr.unit_texts_for(hoc.DOC_TEXT, "batch_sheet"), s)
                for s in ("entry-alpha", "entry-beta", "entry-gamma"))
@@ -972,7 +1031,35 @@ class ReviewedDocumentChecks(unittest.TestCase):
     def prove(self, name, neutralise):
         from effect_proof import prove_effect
         validate = lambda: all(finding_record.is_finding(f) for f in hoc.computed_findings() + [hoc.model_finding()])
-        prove_effect(name=name, validate=validate, observe=observe, check=check, neutralise=neutralise)
+        # The first two observations of a proof (its first one and the baseline check's) are of the
+        # unneutralised code, on private copies of the runs built once; every later one (the
+        # neutralised pass, the restored pass) builds its runs again.
+        unneutralised = [2]
+
+        def observed():
+            if unneutralised[0] > 0:
+                unneutralised[0] -= 1
+                return observe_baseline_copy()
+            return observe()
+        prove_effect(name=name, validate=validate, observe=observed, check=lambda: check(observed),
+                     neutralise=neutralise)
+
+    def test_baseline_copies_are_private(self):
+        reviewed = run_context.DELIVERABLE_FILENAMES["reviewed_document"]
+        with tempfile.TemporaryDirectory(prefix="shimmer_reviewed_iso_") as td:
+            one, two = Path(td) / "one", Path(td) / "two"
+            one.mkdir(), two.mkdir()
+            a, b = _private_copy(one), _private_copy(two)
+            base = _baseline()["runs"]["en"]["run_dir"] / "deliverables" / "batch_sheet" / reviewed
+            kept = hoc._read(base)
+            target = a["en"]["run_dir"] / "deliverables" / "batch_sheet" / reviewed
+            self.assertTrue(str(target).startswith(str(one)))
+            target.write_text("changed by one", encoding="utf-8")
+            self.assertEqual(hoc._read(b["en"]["run_dir"] / "deliverables" / "batch_sheet" / reviewed), kept)
+            self.assertEqual(hoc._read(base), kept)
+            self.assertEqual(_observe_runs(b), observe_baseline_copy())
+            self.assertEqual(_observe_runs(b)["scrub"]["left_in_reviewed"], False)
+            self.assertEqual(hoc._read(base), kept)
 
     def test_findings_sit_at_their_unit(self):
         self.prove("findings_at_unit", lambda: patch.object(rd, "_place", lambda text, units: ([("text", text)], set())))

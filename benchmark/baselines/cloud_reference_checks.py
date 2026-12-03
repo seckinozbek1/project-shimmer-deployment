@@ -750,6 +750,24 @@ def proof_run_takes_the_resolver_s_key():
         sent_keys == {KEY}, m.get("key_source"), line.get("key_source"))
 
 
+def proof_rule4_line():
+    """Rules 3 and 4 (audit G-20261202-1320 item 4b): the standing-approval line "Onay: kural 4, D-<n> (<time>)" under
+    the named heading approves the run with no evet; two approval lines under one heading, or a malformed rule line
+    alone, are refused."""
+    with tempfile.TemporaryDirectory() as tmp:
+        fs = Path(tmp) / "FOR_SECKIN.md"
+        fs.write_text("# For Seckin\n\n## FOR_SECKIN 2026-12-02 13:30: a cloud run under rule 4\n\nWhat it costs.\n\n"
+                      "Onay: kural 4, D-1164 (2026-12-02 13:30)\n\n## FOR_SECKIN 2026-12-02 13:40: two lines\n\n"
+                      "Onay: kural 4, D-1164 (2026-12-02 13:40)\nSeckin: evet (2026-12-02 13:41)\n\n"
+                      "## FOR_SECKIN 2026-12-02 13:50: malformed\n\nOnay: kural 4 (2026-12-02 13:50)\n", encoding="utf-8")
+        got = cr.check_approval("FOR_SECKIN 2026-12-02 13:30", fs)
+        two = stopped(lambda: cr.check_approval("FOR_SECKIN 2026-12-02 13:40", fs))
+        bad = stopped(lambda: cr.check_approval("FOR_SECKIN 2026-12-02 13:50", fs))
+    ok = (got.get("approval_form") == "rule 4 standing approval" and got.get("evet_line", "").startswith("Onay: kural 4")
+          and two is not None and "2 found" in two and bad is not None and "0 found" in bad)
+    return ok, "rule 4 line: %r; two lines: %r; malformed: %r" % (got.get("approval_form"), (two or "")[:60], (bad or "")[:60])
+
+
 def proof_approval_required():
     """D-S106 item 2: no heading time of Seckin's yes, no run and nothing sent; with it, it is in
     the measurement and the spend line."""
@@ -1058,6 +1076,9 @@ def proof_one_evet_one_run():
         second = go(box, FakeClient(), cap=5.0, name="second", approval=APPROVAL, max_calls=2,
                     resume_from=box.runs / "first")
         third = go(box, FakeClient(), cap=5.0, name="third", approval=APPROVAL, resume_from=box.runs / "second")
+        closes = {l.get("run_id"): l for l in store_lines(box) if l.get("event") == "close"}
+        carried = (closes[second["run_id"]].get("chain_run_ids_before") == [first["run_id"]]   # D-1119
+                   and closes[third["run_id"]].get("chain_run_ids_before") == [first["run_id"], second["run_id"]])
         heading = fresh_approval(box.store)
         line = [l for l in box.store.parent.joinpath(cr.FOR_SECKIN_NAME).read_text(encoding="utf-8").splitlines()
                 if heading in l][0]
@@ -1067,7 +1088,7 @@ def proof_one_evet_one_run():
     ok = (bool(again) and "one evet approves one run" in again and not client.created and not client.counted
           and second["chain_run_ids_before"] == [first["run_id"]]
           and third["chain_run_ids_before"] == [first["run_id"], second["run_id"]] and third["complete"]
-          and bool(held) and "open-elsewhere" in held)
+          and bool(held) and "open-elsewhere" in held and carried)
     return ok, "a second fresh run under the heading: %r; resumes of its chain ran (complete %s); an open intent's: %r" % (
         again, third["complete"], held)
 
@@ -1295,6 +1316,39 @@ def proof_gate_resume(mod=cr):
         len(sent_first), len(sent_second), len(set(sent_first) & set(sent_second)), m["reused_answers"], cross, other_set))
 
 
+def proof_gate_resume_names(mod=cr):
+    """A gate run resumes only a run of the same declared set name: a declared run resumed under the
+    frozen mode, under another declared name, and a frozen run resumed under a declared name are each
+    refused before any request, though the set file's digest is the same."""
+    import gate_score
+    with sandbox() as box:
+        set_file, prompts = gate_files(box.tmp)
+        frozen_paths = frozen_fixture(box.tmp)
+        config = declared_sets_file(box.tmp, set_file, "names.json")
+        value = json.loads(config.read_text(encoding="utf-8"))
+        value["sets"].append(dict(value["sets"][0], name="fixture_val2"))
+        config.write_text(json.dumps(value), encoding="utf-8")
+        claim = patch.object(gate_score, "CLAIM_SET_SHA256", cr.sha(set_file))
+        with patch.object(gate_score, "CLOUD_SETS_PATH", config),                 patch.object(gate_score, "_frozen_set_paths", lambda: frozen_paths):
+            go_gate(box, FakeClient(), set_file, prompts, name="declared", mod=mod, max_calls=2, gate_set_name="fixture_val")
+            with claim:
+                go_gate(box, FakeClient(), set_file, prompts, name="frozen", mod=mod, max_calls=2)
+                probe = FakeClient()
+                to_frozen = stopped(lambda: go_gate(box, probe, set_file, prompts, name="r1", mod=mod,
+                                                    resume_from=box.runs / "declared"))
+            to_other = stopped(lambda: go_gate(box, probe, set_file, prompts, name="r2", mod=mod,
+                                               resume_from=box.runs / "declared", gate_set_name="fixture_val2"))
+            to_declared = stopped(lambda: go_gate(box, probe, set_file, prompts, name="r3", mod=mod,
+                                                  resume_from=box.runs / "frozen", gate_set_name="fixture_val"))
+            ok_run = go_gate(box, FakeClient(), set_file, prompts, name="r4", mod=mod, resume_from=box.runs / "declared",
+                             gate_set_name="fixture_val")
+    ok = (all(v and "gate_set_name differs" in v for v in (to_frozen, to_other, to_declared)) and not probe.created
+          and ok_run["complete"] and ok_run["reused_answers"] == 2)
+    return ok, ("declared run resumed in the frozen mode %r, under another name %r; frozen run resumed under a declared name %r; "
+                "sent by the refused %d; same name resumes %s, reused %s" % (
+                    to_frozen, to_other, to_declared, len(probe.created), ok_run.get("complete"), ok_run.get("reused_answers")))
+
+
 def proof_gate_cli_rules():
     """The CLI: --measured-output and --gate-held only in the gate mode, --measured-output only in
     plan, and the gate plan takes no --price-* (it reads the recorded prices)."""
@@ -1349,6 +1403,155 @@ def proof_gate_plan_at_recorded_prices():
     return ok, ("worst case per group %s (wanted %s); forms %s; store unchanged %s" % (
         {g: plan["groups"][g]["worst_case_usd"] for g in cr.GROUP_ORDER}, want,
         {k: (v["worst_case_usd"], v.get("expected_usd"), v["store"].get("ok")) for k, v in forms.items()}, unchanged))
+
+
+def _ids_digest(ids, form):
+    """The id list digest, computed here apart from gate_score (BETA_PREREG section 10's two forms)."""
+    ordered = sorted(ids)
+    text = "\n".join(ordered) if form == "joined" else "".join(i + "\n" for i in ordered)
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def declared_sets_file(folder, set_file, file_name, name="fixture_val", pins=None, closed=None, extra_sets=()):
+    """A fixture config/cloud_reference_sets.json declaring the contradoc set file as `name`, pinned by
+    its document ids (joined) and item ids (lines) unless `pins` is given."""
+    raw = json.loads(Path(set_file).read_text(encoding="utf-8"))
+    docs = {r["document_id"] for r in raw["contradoc"]}
+    items = [r["item_id"] for r in raw["contradoc"]]
+    if pins is None:
+        pins = [{"over": "document_ids", "forms": ["joined"], "sha256": _ids_digest(docs, "joined")},
+                {"over": "item_ids", "forms": ["lines"], "sha256": _ids_digest(items, "lines")}]
+    value = {"schema": "shimmer-cloud-reference-sets-v1",
+             "closed": closed or [{"name": "fixture_final", "set_sha256": "a" * 64}],
+             "sets": [{"name": name, "benchmark": "contradoc", "documents": len(docs), "items": len(items), "pins": pins}]
+             + list(extra_sets)}
+    path = Path(folder) / file_name
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return path
+
+
+def frozen_fixture(folder):
+    """A stand-in for the frozen claim set and quick subset files: ids no fixture set shares, as the
+    paths gate_score._frozen_set_paths would give."""
+    path = Path(folder) / "frozen_fixture_ids.json"
+    path.write_text(json.dumps({"contradoc": [{"document_id": "zz0", "item_id": "zi0", "group": "zz0"}],
+                                "scitab": [{"document_id": "zt0", "item_ids": ["zs0"]}]}), encoding="utf-8")
+    return [path]
+
+
+def proof_gate_declared_sets(gs=None):
+    """D-1110, D-1111, D-1112: beside the frozen claim set (the default, unchanged), the gate mode runs
+    on a declared validation set of config/cloud_reference_sets.json named by --gate-set-name, held to
+    its id list digests and counts, recorded with its name and label; an undeclared name, a closed set
+    (by name, by file digest, and the frozen claim set itself in this mode), a closed set named as a
+    declared one, a copy sharing item or document ids with the frozen sets, a wrong digest and a wrong count each refuse before
+    any request or store line. The shipped declaration reads, names the three beta sets, and refuses
+    both closed final sets by name."""
+    import gate_score as imported
+    gs = gs or imported
+    with sandbox() as box, patch.dict(sys.modules, {"gate_score": gs}):
+        tmp = Path(box.tmp)
+        set_file, prompts = gate_files(tmp)
+        frozen_paths = frozen_fixture(tmp)
+        frozen_patch = patch.object(gs, "_frozen_set_paths", lambda: frozen_paths)
+        frozen_patch.start()
+        good = declared_sets_file(tmp, set_file, "good.json")
+        with patch.object(gs, "CLAIM_SET_SHA256", cr.sha(set_file)):
+            frozen = go_gate(box, FakeClient(), set_file, prompts, name="frozen")
+        client = FakeClient()
+        with patch.object(gs, "CLOUD_SETS_PATH", good):
+            m = go_gate(box, client, set_file, prompts, name="declared", gate_set_name="fixture_val")
+            plan = cr.gate_plan(prompts, set_file, prices_path=box.prices, store=box.store, held=held_for(prompts),
+                                rebuild=rebuild_copy, set_name="fixture_val")
+        before = len(store_lines(box))
+        refused_client = FakeClient()
+        cases = {
+            "unlisted": (good, "not_declared"),
+            "closed by name": (good, "fixture_final"),
+            "closed by digest": (declared_sets_file(tmp, set_file, "closed_digest.json",
+                                                    closed=[{"name": "fixture_final", "set_sha256": cr.sha(set_file)}]),
+                                 "fixture_val"),
+            "closed listed": (declared_sets_file(tmp, set_file, "closed_listed.json", name="fixture_final"), "fixture_final"),
+            "wrong digest": (declared_sets_file(tmp, set_file, "wrong.json", pins=[
+                {"over": "document_ids", "forms": ["joined"], "sha256": "f" * 64}]), "fixture_val"),
+            "wrong form": (declared_sets_file(tmp, set_file, "wrong_form.json", pins=[
+                {"over": "document_ids", "forms": ["lines"],
+                 "sha256": _ids_digest({r["document_id"] for r in json.loads(set_file.read_text(encoding="utf-8"))["contradoc"]},
+                                       "joined")}]), "fixture_val"),
+        }
+        why = {}
+        for case, (config, name) in cases.items():
+            with patch.object(gs, "CLOUD_SETS_PATH", config):
+                why[case] = stopped(lambda: go_gate(box, refused_client, set_file, prompts, name=case.replace(" ", "_"),
+                                                    gate_set_name=name))
+        with patch.object(gs, "CLOUD_SETS_PATH", good), patch.object(gs, "CLAIM_SET_SHA256", cr.sha(set_file)):
+            why["frozen file named"] = stopped(lambda: go_gate(box, refused_client, set_file, prompts, name="frozen_named",
+                                                               gate_set_name="fixture_val"))
+        # a re-serialised copy of the frozen claim set (other bytes, same ids), declared under its own digest and
+        # id list pins, and a copy sharing only a document id: refused by their ids, not by file digest
+        frozen_value = json.loads(frozen_paths[0].read_text(encoding="utf-8"))
+        copy_file = tmp / "reserialised_set_ids.json"
+        copy_file.write_text(json.dumps(frozen_value["contradoc"] and {"contradoc": frozen_value["contradoc"]}, indent=2,
+                                        sort_keys=True), encoding="utf-8")
+        doc_file = tmp / "doc_overlap_set_ids.json"
+        doc_file.write_text(json.dumps({"contradoc": [{"document_id": "zz0", "item_id": "other0", "group": "zz0"}]}),
+                            encoding="utf-8")
+        copy_config = declared_sets_file(tmp, copy_file, "copy.json")
+        doc_config = declared_sets_file(tmp, doc_file, "doc_overlap.json")
+        copy_why = stopped(lambda: gs.declared_set(copy_file, "contradoc", "fixture_val", copy_config), ValueError)
+        doc_why = stopped(lambda: gs.declared_set(doc_file, "contradoc", "fixture_val", doc_config), ValueError)
+        # the other-benchmark and listed-twice refusals, on the good declaration
+        twice_file = tmp / "twice_set_ids.json"
+        twice_rows = json.loads(set_file.read_text(encoding="utf-8"))["contradoc"]
+        twice_file.write_text(json.dumps({"contradoc": twice_rows + twice_rows[:1]}), encoding="utf-8")
+        mixed_file = tmp / "mixed_set_ids.json"
+        mixed_file.write_text(json.dumps({"contradoc": twice_rows, "scitab": [{"document_id": "t9", "item_ids": ["s9"]}]}),
+                              encoding="utf-8")
+        twice_why = stopped(lambda: gs.declared_set(twice_file, "contradoc", "fixture_val", good), ValueError)
+        mixed_why = stopped(lambda: gs.declared_set(mixed_file, "contradoc", "fixture_val", good), ValueError)
+        after = len(store_lines(box))
+        # SciTab's shape: items listed under their tables; a wrong count refused
+        st_file = tmp / "st_set_ids.json"
+        st_file.write_text(json.dumps({"scitab": [{"document_id": "t1", "item_ids": ["s1", "s2"]},
+                                                  {"document_id": "t2", "item_ids": ["s3"]}]}), encoding="utf-8")
+        st_pins = [{"over": "item_ids", "forms": ["joined", "lines"], "sha256": _ids_digest(["s1", "s2", "s3"], "lines")}]
+        st_config = tmp / "st.json"
+        st_config.write_text(json.dumps({"schema": "shimmer-cloud-reference-sets-v1", "closed": [{"name": "x", "set_sha256": "a" * 64}],
+                                         "sets": [{"name": "st_ok", "benchmark": "scitab", "documents": 2, "items": 3, "pins": st_pins},
+                                                  {"name": "st_count", "benchmark": "scitab", "documents": 2, "items": 4,
+                                                   "pins": st_pins}]}), encoding="utf-8")
+        st_ok = gs.declared_set(st_file, "scitab", "st_ok", st_config)
+        st_count = stopped(lambda: gs.declared_set(st_file, "scitab", "st_count", st_config), ValueError)
+        st_other = stopped(lambda: gs.declared_set(st_file, "contradoc", "st_ok", st_config), ValueError)
+        frozen_patch.stop()
+        shipped = gs.cloud_sets()
+        shipped_closed = {n: stopped(lambda n=n: gs.declared_set(set_file, "contradoc", n), ValueError)
+                          for n in ("contradoc_final_230", "scitab_final_363")}
+        set_digest = cr.sha(set_file)
+    sent = len(client.created)
+    ok = (frozen["complete"] and "gate_set_name" not in frozen and frozen["label"] == cr.GATE_LABEL
+          and m["complete"] and m["gate_set_name"] == "fixture_val" and m["gate_set_sha256"] == set_digest
+          and m["kind"] == cr.GATE_SCHEMA and m["label"] == cr.SET_LABEL % "fixture_val" and sent == 2 * len(GATE_DOCS)
+          and plan["gate_set_name"] == "fixture_val" and plan["label"] == cr.SET_LABEL % "fixture_val"
+          and all(why.values()) and not refused_client.created and after == before
+          and "not a declared set" in why["unlisted"] and "closed set" in why["closed by name"]
+          and "closed set" in why["closed by digest"] and "never declared" in why["closed listed"]
+          and "are not declared set" in why["wrong digest"]
+          and "are not declared set" in why["wrong form"] and "closed set" in why["frozen file named"]
+          and st_ok["name"] == "st_ok" and st_count and "holds 3 items" in st_count
+          and st_other and "is a scitab set" in st_other
+          and copy_why and "shares items or documents" in copy_why and doc_why and "shares items or documents" in doc_why
+          and twice_why and "lists an item twice" in twice_why and mixed_why and "another benchmark" in mixed_why
+          and set(shipped["sets"]) == {"al1_semtab_r2", "cd_fresh_60_first20", "cd_fresh_60_first40", "contradoc_val34","newpools_cd_fresh60", "newpools_semtab_big", "newpools_st_big", "scitab_val2c", "semtab_b30"}
+          and shipped["closed"].get("contradoc_final_230") == gs.CLAIM_SET_SHA256
+          and all(v and "closed set" in v for v in shipped_closed.values()))
+    return ok, ("frozen default complete %s; declared run complete %s, name %s, %d sent; plan named %s; refusals %s; no request "
+                "%s, no store line %s; scitab ok %s, wrong count %r, other benchmark %r; re-serialised copy %r, document overlap %r, "
+                "listed twice %r, two benchmarks %r; shipped sets %s, closed by name %s" % (
+                    frozen.get("complete"), m.get("complete"), m.get("gate_set_name"), sent, plan.get("gate_set_name"),
+                    {k: (v or "")[:60] for k, v in why.items()}, not refused_client.created, after == before,
+                    st_ok.get("name"), st_count, st_other, copy_why, doc_why, twice_why, mixed_why,
+                    sorted(shipped["sets"]), shipped_closed))
 
 
 def proof_gate_prompts_keep_b1_alone(mod=cr):
@@ -1970,9 +2173,12 @@ PROOFS = [
     ("the gate mode keeps every guard of the paid run", proof_gate_run_keeps_the_guards),
     ("the gate plan gives the worst case per group and form at the recorded prices, no client, no write",
      proof_gate_plan_at_recorded_prices),
+    ("the gate mode also runs on a declared validation set alone, the frozen claim set the default and every closed set "
+     "refused (D-1110)", proof_gate_declared_sets),
     ("gate-prompts keeps the b1 prompts doc_judge builds, ids unchanged", proof_gate_prompts_keep_b1_alone),
     ("the gate prompts file must be the one rebuilt from the named held build", proof_gate_prompts_pinned_to_held),
     ("a gate run resumes only a gate run on the same prompts, set and model, none sent twice", proof_gate_resume),
+    ("a gate run resumes only a run of the same declared set name", proof_gate_resume_names),
     ("the gate mode's CLI rules", proof_gate_cli_rules),
     ("half B (C's own split) is never sent, and asking for it is refused", proof_half_b_refused),
     ("the prompts must be C's universe on the pinned items file", proof_universe_is_c_s),
@@ -2057,6 +2263,8 @@ PROOFS = [
     ("a resumed run keeps the provider's model record", proof_provider_record_kept_after_a_resume),
     ("with no ledgers given, the budget ledger beside the store is read", proof_ledgers_found_beside_the_store),
     ("one evet approves one run; a resume of that run's chain may use it again", proof_one_evet_one_run),
+    ("the rule 4 standing-approval line approves a run with no evet; two lines or a malformed one refused",
+     proof_rule4_line),
 ]
 
 
@@ -2149,7 +2357,56 @@ def _python_mode_record(client, model):
 
 PROOFS_BY_NAME = {f.__name__: f for _, f in PROOFS}
 
+def _gate_score_swap(proof, passage, replacement, *more):
+    """The proof run on gate_score with one passage changed (the declared sets' reader); `more` are
+    further (passage, replacement) pairs changed at once."""
+    @contextlib.contextmanager
+    def swap():
+        import gate_score
+        source = Path(gate_score.__file__).read_text(encoding="utf-8")
+        for old, new in ((passage, replacement),) + tuple(more):
+            if source.count(old) != 1:
+                raise RuntimeError("the passage moved, so the neutralisation cannot be applied")
+            source = source.replace(old, new)
+        mod = types.ModuleType("gate_score_neutralised")
+        mod.__file__ = gate_score.__file__
+        exec(compile(source, gate_score.__file__, "exec"), mod.__dict__)
+        original = PROOFS_BY_NAME[proof]
+        globals()[proof] = lambda: original(mod)
+        try:
+            yield
+        finally:
+            globals()[proof] = original
+    return swap
+
+
 NEUTRALISATIONS = [
+    ("a declared set's id list digests not compared", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets", 'if not any(id_list_digest(ids, form) == pin["sha256"] for form in pin["forms"]):',
+                      "if False:")),
+    ("a closed set file read as a declared set", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets",
+                      'if digest in set(config["closed"].values()) | {CLAIM_SET_SHA256, QUICK_SET_SHA256}:', "if False:")),
+    ("a closed set's name read as a declared set", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets", '    if name in config["closed"]:\n', "    if False:\n")),
+    ("a closed set declared in the list", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets", "        if name in closed:\n", "        if False:\n")),
+    ("a closed set's name read as a declared set, in both places at once", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets", '    if name in config["closed"]:\n', "    if False:\n",
+                      ("        if name in closed:\n", "        if False:\n"))),
+    ("a declared set's items and documents not compared with the frozen sets'", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets",
+                      "if set(listed) & frozen_items or set(listed.values()) & frozen_docs:", "if False:")),
+    ("a declared set of another benchmark admitted", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets", 'if entry["benchmark"] != benchmark:', "if False:")),
+    ("a set file listing an item twice admitted", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets", "if given != len(listed):", "if False:")),
+    ("a set file with items of another benchmark admitted", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets", 'if raw.get("scitab" if benchmark == "contradoc" else "contradoc"):',
+                      "if False:")),
+    ("a declared set's counts not compared", "proof_gate_declared_sets",
+     _gate_score_swap("proof_gate_declared_sets",
+                      'if len(listed) != entry["items"] or len(set(listed.values())) != entry["documents"]:', "if False:")),
     ("the claim set's pin not compared", "proof_gate_claim_set_only",
      _gate_swap("proof_gate_claim_set_only", "refuse(sha(set_file) == pin,", "refuse(True or sha(set_file) == pin,")),
     ("a group's items not held to the claim set", "proof_gate_claim_set_only",
@@ -2170,6 +2427,8 @@ NEUTRALISATIONS = [
      _gate_swap("proof_gate_prompts_pinned_to_held", "refuse(digest == sha(prompts_path),", "refuse(True,")),
     ("the set digest not read on a gate resume", "proof_gate_resume",
      _gate_swap("proof_gate_resume", 'resume_digests["gate_set_sha256"] = scope["gate_set_sha256"]', "pass")),
+    ("the declared set's name not read on a gate resume", "proof_gate_resume_names",
+     _gate_swap("proof_gate_resume_names", 'resume_digests["gate_set_name"] = scope.get("gate_set_name")', "pass")),
     ("the gate resume read by the J1 kind", "proof_gate_resume",
      _gate_swap("proof_gate_resume", "kind=kind, model=model, digests=resume_digests", "kind=SCHEMA, model=model, digests=resume_digests")),
     ("--measured-output admitted outside the gate mode", "proof_gate_cli_rules",
@@ -2342,6 +2601,8 @@ NEUTRALISATIONS = [
                                                               "attested": cr.LEAD_ATTESTED})),
     ("the evet line not required", "proof_approval_required",
      lambda: patch.object(cr, "EVET_LINE", __import__("re").compile(r".*"))),
+    ("the rule 4 line not read", "proof_rule4_line",
+     lambda: patch.object(cr, "RULE4_LINE", __import__("re").compile(r"(?!x)x"))),
     ("the credit not held", "proof_credit_bounds_the_worst_case",
      lambda: patch.object(cr, "spend_limit", lambda cap, credit: cap)),
     ("a credit refusal taken for a passing failure", "proof_credit_fault_then_resume",

@@ -320,7 +320,9 @@ def model_manifest(cache, revisions):
 # run time: they compute, they are not gate checks (RELATIONS-A, INFRA-045 names
 # scripts/relation_checks.py, so the name stays). Each travels in every source archive;
 # tools/cloud_run_checks.py fails if a runtime module imports a file this rule would drop.
-RUNTIME_MODULES_NAMED_LIKE_CHECKS = ('scripts/relation_checks.py',)
+# benchmark/baselines/neg_position_checks.py: the new Shimmer's position checks (D-1245, D-1258), imported by
+# neg_advisor.check_decoding and run whenever a negotiation advisor config loads on the machine.
+RUNTIME_MODULES_NAMED_LIKE_CHECKS = ('scripts/relation_checks.py', 'benchmark/baselines/neg_position_checks.py')
 
 
 def gate_check_file(name):

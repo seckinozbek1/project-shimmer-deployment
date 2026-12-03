@@ -39,9 +39,12 @@ class Lane:
     enabled: bool = True
     auxiliary: bool = False
     transport: str = "in_process"
+    # D-630 part B (wave submission): how many concurrent tasks (Task.concurrent, a vLLM-routed call that loads
+    # nothing on the lane) may run on this lane at once. 1, the default, is one task at a time, as before.
+    in_flight: int = 1
 
     def __post_init__(self):
-        if not self.name or self.resident_limit < 1 or self.memory_gib < 0:
+        if not self.name or self.resident_limit < 1 or self.memory_gib < 0 or type(self.in_flight) is not int or self.in_flight < 1:
             raise ValueError("Invalid lane capability")
         if self.device != "cpu" and not (self.device.startswith("cuda:") and self.device[5:].isdigit()):
             raise ValueError("Device must be cpu or an explicit cuda index")
@@ -70,6 +73,9 @@ class Task:
     commit: object = None
     kind: str = "semantic"
     parent_finding: str = ""
+    # D-630 part B: a call another engine serves (the resident vLLM server), which may share its lane with
+    # other concurrent tasks up to Lane.in_flight; any other task runs alone on its lane.
+    concurrent: bool = False
 
 
 @dataclass
@@ -83,11 +89,33 @@ class Outcome:
 class Worker:
     def __init__(self, lane, emit):
         self.lane, self.emit = lane, emit
-        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="shimmer-" + lane.name)
+        self.pool = ThreadPoolExecutor(max_workers=lane.in_flight, thread_name_prefix="shimmer-" + lane.name)
         self.residents = {}
         self.loads = {}
         self.healthy = True
         self.busy = False
+        self.running = 0          # tasks running on this lane now
+        self.exclusive = False    # a task that is not concurrent holds the lane alone
+        self.last_end = time.perf_counter()
+
+    def admits(self, task):
+        """Whether this lane can start `task` now: a lane running nothing takes any task; a lane running only
+        concurrent tasks takes another concurrent one up to its in_flight bound (D-630 part B). With
+        in_flight 1 (the default) this is exactly "not busy"."""
+        if self.running == 0:
+            return True
+        return task.concurrent and not self.exclusive and self.running < self.lane.in_flight
+
+    def take(self, task):
+        self.running += 1
+        self.exclusive = self.exclusive or not task.concurrent
+        self.busy = True
+
+    def release(self):
+        self.running = max(0, self.running - 1)
+        if self.running == 0:
+            self.exclusive = False
+            self.busy = False
         self.last_end = time.perf_counter()
 
     def close(self):
@@ -265,16 +293,19 @@ class Scheduler:
                         self.outcomes[task.id] = Outcome("unavailable")
                         del pending[task.id]
                         continue
-                    free = [w for w in compatible if not w.busy]
+                    free = [w for w in compatible if w.admits(task)]
                     if not free:
                         continue
                     worker = min(free, key=lambda w: (w.lane.name not in task.preferred,
                                  task.family not in w.lane.families, task.model not in w.residents, w.lane.name))
-                    worker.busy = True
+                    idle = now - worker.last_end
+                    worker.take(task)
                     stop = threading.Event()
+                    lane_fields = {} if worker.lane.in_flight == 1 else dict(lane_in_flight=worker.running)
                     self.emit("assigned", task=task.id, worker=worker.lane.name, device=worker.lane.device,
-                              scheduler_wait_s=now-ready_at[task.id], worker_idle_s=now-worker.last_end,
-                              concurrent_tasks=len(running)+1, ready_queue_depth=len(pending), priority=task.priority)
+                              scheduler_wait_s=now-ready_at[task.id], worker_idle_s=idle,
+                              concurrent_tasks=len(running)+1, ready_queue_depth=len(pending), priority=task.priority,
+                              **lane_fields)
                     context = TaskContext(worker, task, stop, self.emit)
                     future = worker.pool.submit(self._execute, task, context)
                     running[future] = task, worker, stop, now
@@ -283,7 +314,7 @@ class Scheduler:
                     done, _ = wait(running, timeout=0.01, return_when=FIRST_COMPLETED)
                     for future in done:
                         task, worker, stop, assigned = running.pop(future)
-                        worker.busy, worker.last_end = False, time.perf_counter()
+                        worker.release()
                         outcome = future.result()
                         if cancel is not None and cancel.is_set():
                             terminal_override[task.id] = "cancelled"

@@ -278,9 +278,47 @@ def _regions(module, used, as_script):
     return stmts + [defs[n] for n in sorted(reached)]
 
 
-def references(name, source, used=ALL, as_script=False):
+LOADERS = ('spec_from_file_location', 'run_path', 'load_source')
+
+
+def _path_parts(node):
+    """The repo-relative parts of a path expression: a string, or a `/` chain such as ROOT / "tools" / "x.py"
+    whose leftmost operand is a name (the root anchor) and every other operand a string; None otherwise."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return [p for p in node.value.split('/') if p]
+    if isinstance(node, (ast.Name, ast.Attribute)):
+        return []
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        left, right = _path_parts(node.left), _path_parts(node.right)
+        if left is None or right is None or isinstance(node.right, (ast.Name, ast.Attribute)):
+            return None
+        return left + right
+    return None
+
+
+def loaded_paths(node):
+    """The .py repo paths a call loads as a module by file path (D-970): importlib's spec_from_file_location,
+    runpy.run_path, imp.load_source, or a project helper whose name ends in `_load` (neg_synth.py's
+    `_load("score_neg_advisor", ROOT / "tools" / "score_neg_advisor.py")`); the 26 Nov generation attempt 2 stopped
+    on the instance because the closure never followed a file loaded this way."""
+    if not isinstance(node, ast.Call):
+        return []
+    func = ast.unparse(node.func).rsplit('.', 1)[-1]
+    if func not in LOADERS and not func.endswith('_load'):
+        return []
+    found = []
+    for arg in list(node.args) + [k.value for k in node.keywords]:
+        parts = _path_parts(arg)
+        path = '/'.join(parts) if parts else ''
+        if path.endswith('.py') and REPO_PATH.match(path):
+            found.append(path)
+    return found
+
+
+def references(name, source, used=ALL, as_script=False, loads=None):
     """(edges, literal .py paths, other literal repo paths) of the parts of one Python file that run when
-    `used` names of it are used. An edge is (module, level, optional, names of it used)."""
+    `used` names of it are used. An edge is (module, level, optional, names of it used). When `loads` is a list,
+    the .py paths those parts load as a module by file path (loaded_paths) are appended to it."""
     try:
         module = _parse(source, filename=name)
     except SyntaxError:
@@ -302,6 +340,8 @@ def references(name, source, used=ALL, as_script=False):
     edges, code_paths, other_paths = [], [], []
     for node in nodes:
         opt = id(node) in optional
+        if loads is not None and not opt:
+            loads.extend(loaded_paths(node))
         if isinstance(node, ast.Import):
             for a in node.names:
                 edges.append((a.name, 0, opt, uses(a.asname) if a.asname else
@@ -419,7 +459,7 @@ def closure(tree, archive, entries, present=(), dispatcher=None, handler=None):
     declared = sorted(config_imports(tree, archive))
     scripts = set(entries[:1])
     while queue or declared:
-        lazy = set()
+        lazy, loads = set(), []
         if declared:
             name, is_strong, code_paths, other_paths = 'config', True, [], []
             edges = [(m, 0, False, frozenset({f})) for m, f in declared]
@@ -430,7 +470,7 @@ def closure(tree, archive, entries, present=(), dispatcher=None, handler=None):
             if not is_strong and name in used[True] and ('*' in used[True][name] or names <= used[True][name]):
                 continue
             source = tree.read(name)
-            edges, code_paths, other_paths = references(name, source, names, as_script=name in scripts)
+            edges, code_paths, other_paths = references(name, source, names, as_script=name in scripts, loads=loads)
             if name == dispatcher:
                 lazy = lazy_loader_modules(source)
         for module, level, opt, names_used in edges:
@@ -447,6 +487,11 @@ def closure(tree, archive, entries, present=(), dispatcher=None, handler=None):
                 continue
             for c in inside[:1]:
                 visit(c, edge_strong, names_used)
+        for p in loads:     # D-970: a file loaded by path runs like an import: followed, or refused when absent
+            if p in archive:
+                visit(p, is_strong, ALL)
+            elif p in tree.names and p not in have:
+                (missing_named if is_strong else latent).setdefault(p, set()).add(name)
         for p in code_paths:
             if p in tree.names and p not in have:
                 (missing_named if is_strong else latent).setdefault(p, set()).add(name)

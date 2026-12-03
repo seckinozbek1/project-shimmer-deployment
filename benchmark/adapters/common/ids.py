@@ -8,7 +8,11 @@ import hashlib
 # preregistration version 3 (Annex D, D-S13 item 8): its own name keeps its ids apart.
 # semtabfacts is SEM-TAB-FACTS, an auxiliary validation set (semtabfacts/adapter.py, D-798 item 4):
 # its own name keeps its ids apart from SciTab's, whose bundle form it shares.
-BENCHMARKS = ("contradoc", "cuad", "scitab", "findver", "contractnli", "cuad_claim", "semtabfacts")
+# pubhealth (Annex D, D-S77, D-S85), cladder and corr2cause (D-S78, the causal-readiness
+# probe) are development and probe sets outside the preregistration
+# (docs/loop/stages/targets/OTHER_DOMAIN_RULES.md); their names keep their ids apart too.
+BENCHMARKS = ("contradoc", "cuad", "scitab", "findver", "contractnli", "cuad_claim",
+              "semtabfacts", "pubhealth", "pubhealth_four", "cladder", "corr2cause")
 OPAQUE_LENGTH = 12
 SPLIT_MODULUS = 5
 DEVELOPMENT = "development"

@@ -1,0 +1,82 @@
+# REQUEST_ROLE_B_KG_ABLATION
+
+id: REQ-KG-ABLATION-20261202
+written: 2026-12-02 13:20 +0300 (draft by a lead helper, revised after blind reviews 1 and 2 of the pre-registration; placed only at the read time; answer_by is set at placing from DECISIONS)
+answer_by: TO_FILL at placing (the read time T0 plus 110 minutes of KG_ABLATION_PREREG_20261202.md section 4, plus 30 minutes; the first line of ACK within 15 minutes of the start)
+ACK: write `<USER_HOME>\local\shimmer-roles\_xfer\B_to_lead_dev\KG_ABLATION\ACK-REQ-KG-ABLATION-20261202.md` (one line: "taken" and the time from your own clock) before step 1.
+
+How to run commands (your Bash refuses compound commands): one plain command per Bash call. Never join commands with `&&`, `;` or `|`, and never use `cd`. Give git the folder with `git -C <absolute path>` and give every file as an absolute path. Make a folder with one `py -3.12 -c "import os; os.makedirs(r'<absolute path>', exist_ok=True)"` call, never `cmd /c mkdir`. To compute a SHA-256 use `certutil -hashfile "<absolute path>" SHA256` (path in double quotes) or one `py -3.12 -c` call. Where a step needs KMP_DUPLICATE_LIB_OK=TRUE, set it inside the python process (`os.environ` before the script runs, through `runpy` with the same argv), as you did in REQ-BUDGETED-NP-20261202. If a single command is still refused, write the refused command and the refusal text to `_xfer\B_to_lead_dev\KG_ABLATION\BLOCKED.md` and stop.
+
+You are role B. Read ROLE_B_GATE.md first and keep its rules. Unpaid: no model call, no API call, no rented machine, no network. Run each command as written, once. Do not print or open any reply, label, gold row, key, answer or per-item text. Your answer carries counts, figures and digests only; copy every hash from this request character by character. A STOP at any step is itself the result: write the step and the reason in KG_ABLATION_RESULT.md and DONE.json and end; do not retry, edit or delete anything to get past it.
+
+Purpose: KG_ABLATION_PREREG_20261202.md (D-1162): the knowledge-graph on/off ablation on ContraDoc np_cd fresh60 (60 documents, a development-side set, seen: "seen set, ablation, not a held-out claim" beside every figure). Two new B3 runs of the same 60 documents ran side by side on A10 machines: graph off at e9cccd287d64a628b7b1bc546bc901fdcb00941c (the pipeline part of the quote-checked system, not a plain Shimmer arm) and graph on at c9fec09981602a70f24f943ce17c82d96280c5b2 (e9cccd28 plus config/ontology_runtime.json in relations mode, graph_pairs 10). B1 is not rerun: your stored B1 passes of np_cd serve both arms. You read each arm once through your np_cd plan with only the B3 run map changed, then compute the paired on-minus-off difference. The outcome word is fixed once on all 60 documents at this read: a document with no entry in the copy below counts wrong in that arm.
+
+## Lead steps before placing (the lead does these; you do not)
+
+L1. At T0 plus 110 minutes (T0: the "m1 launched" line of output/light_runs/KG_ON_logs/started.txt), the two light-run sessions as they stand, copied bytes unchanged: `output\light_runs\KG_ON_session\batch\` to `<USER_HOME>\local\shimmer-roles\_xfer\lead_to_B\kg_ablation\sessions\kg_on\batch\` and `output\light_runs\KG_OFF_session\batch\` to `...\kg_ablation\sessions\kg_off\batch\`. TO_FILL: T0, the copy time, entry counts (60 each expected; fewer are placed as they are). Entries finishing after the copy go later to `...\kg_ablation_late\` for a separate labelled line; they are not in this read.
+L2. Run metadata, for each of the six light runs (external/s05/KG_ABLATION_20261202/runs and runs_off): its `plan.json` and `light_run_summary.json`, and its `results\provenance.json` when present, copied to `...\kg_ablation\runs_meta\<on|off>\<run id>\`. TO_FILL: the run id per arm and chunk.
+L3. `kg_paired.py` (SHA-256 cafd29d3d66e01ebe0c6576d21676672ed6792972208a9d94671d36353e5e1f8) and `kg_paired_checks.py` (873ab7ce79c9b18af97b0b3a24ea8b01133d4eebab69ac6ec60404ac9cfb4aea), the committed blobs of benchmark/baselines at 4e444905, copied to `...\kg_ablation\tools\`.
+L4. `<USER_HOME>\local\shimmer-roles\_xfer\lead_to_B\kg_ablation\MANIFEST.json`: the copy time of L1 and the SHA-256 and size of every file of L1 to L3 (written last). TO_FILL: its SHA-256 and file count.
+L5. The lead never reads anything under `_xfer\lead_to_B` back. At most one re-placement, for a mechanical fault, and only if no figure was printed.
+
+## Steps
+
+1. Scorer worktree: your detached worktree `B\budgeted_np_score_wt` of REQ-BUDGETED-NP-20261202, called SCORE_WT below. `git -C <SCORE_WT> rev-parse HEAD` must print 6111bb50bf58a0501e7ab32c2b0e6b9c7ed72b88 and `git -C <SCORE_WT> status --porcelain` must print nothing (else STOP). Hashes in SCORE_WT (any difference: STOP): benchmark/baselines/fallback_read_v2.py 195b5ceb76b7fcc561c5a69c49601c2081f41772d8f943d0df56d5bf0bd89cea; benchmark/baselines/quote_read.py dab9b6f4b97de84682fb8a3130b2a64ae891dd6df3a160e874d9a97e4d34d9bc; benchmark/baselines/newpools_read.py b99a3b9e5f9ae3217acc36c02193d8f9d91bf6386e33db1fdcca944fc97ea9dc; benchmark/baselines/fallback_read.py 21a7f2eee75b76a47ae59b1950ab5a15bcf58020facec9b5182288dc6d5d6ffa; benchmark/baselines/beta_read.py eed0f5d1d15c826aeddcaecdb2c8aa6219e48afe43e7eef9dbc510a87fe40c67; benchmark/baselines/budgeted_score.py a668d50f0537263b7c2bba91022fea3425e92639e54b7da8a215ebeb2138fe34; tools/miss_diagnosis.py 505d9d724a6ac48987f96154f659cb381f14eee54928ca2043458083cf3448b8. Then run once each, from SCORE_WT: `benchmark\baselines\fallback_read_v2_checks.py` and `benchmark\baselines\budgeted_score_checks.py`; report each last line (expected "all checks ran clean"). A failed check: STOP.
+2. Inputs (any mismatch: STOP, no score):
+   - `lead_to_B\kg_ablation\MANIFEST.json` SHA-256 TO_FILL, listing TO_FILL files; every listed file matches by SHA-256 and size, 0 missing, 0 unlisted under `sessions\`, `runs_meta\` and `tools\`. Report its copy time.
+   - `tools\kg_paired.py` cafd29d3d66e01ebe0c6576d21676672ed6792972208a9d94671d36353e5e1f8 and `tools\kg_paired_checks.py` 873ab7ce79c9b18af97b0b3a24ea8b01133d4eebab69ac6ec60404ac9cfb4aea. Run `py -3.12 -X utf8 <lead_to_B>\kg_ablation\tools\kg_paired_checks.py` once; last line expected "all checks ran clean (17, neutralised failed, restored passed)". Otherwise STOP.
+   - Your own work files, unchanged (report each SHA-256; do not edit): `<WORK>\PLAN_CD.json` 5f8d29aaa5f94880287fef562ca578cfef8c1a611399096c6cd5a3b7b37578da; `<WORK>\rows_capture.py` 54b7d954aa02f5069bfc0fcac0b7091388ee6e08f3dc20a930683ded31d80ecb; `<WORK>\ROWS_BUDGETED_NP.jsonl` cf58c719f53bed3d07ecbea9e87ae8fcd0024bcd609061ff80cfae7826c26463; the np_cd set file `cloud\newpools_cd_fresh60\set_ids.json` 0660c3b7e2e1d2fefa1d194088ce0eece705995e7934958e8423d445eb520b35. `<WORK>` is your REQ-BUDGETED-NP-20261202 work folder. Check that none of these exist yet in `<WORK>`: `B3_RUNS_CD_ON.json`, `B3_RUNS_CD_OFF.json`, `PLAN_CD_ON.json`, `PLAN_CD_OFF.json`, `ROWS_KG_ON.jsonl`, `ROWS_KG_OFF.jsonl`, `ROWS_KG_STORED_OFF.jsonl`, `KG_ON_QUOTE_REPORT.json`, `KG_OFF_QUOTE_REPORT.json` and their `.k1.log`, `KG_PAIRED.json`, `KG_NOISE.json`, `KG_SELF.json`, `KG_ON_BUDGETED_REPORT.json`, `KG_OFF_BUDGETED_REPORT.json`.
+   - String check, counts only: write `<WORK>\ROWS_KG_STORED_OFF.jsonl` = the rows of `ROWS_BUDGETED_NP.jsonl` whose `reading` is `np_cd`, in order, each line's bytes unchanged (report the count, 240 expected, and the SHA-256). Then once: `py -3.12 -X utf8 <lead_to_B>\kg_ablation\tools\kg_paired.py --reading np_cd --off <WORK>\ROWS_KG_STORED_OFF.jsonl --on <WORK>\ROWS_KG_STORED_OFF.jsonl --expect-n 60 --set-ids <set file> --out <WORK>\KG_SELF.json`. Expected: exit 0, every arm N 60, difference +0.00, discordant 0 against 0. Anything else: STOP (the arm keys or strings do not match).
+3. Run maps, one per arm. Exactly as step 4 of REQ-NEWPOOLS-AFTER-20261202, for the B3 entries of `sessions\kg_on\batch\` and of `sessions\kg_off\batch\`: `tools/miss_diagnosis.py resolve_run(<entry folder>, <new empty folder of your own>\<arm>\<entry folder name>)`, bundle name to document id through your own `SCORING_PLAN_CD_FRESH60.json` map, written to `<WORK>\B3_RUNS_CD_ON.json` and `<WORK>\B3_RUNS_CD_OFF.json`, each `{<document id>: <absolute run_dir>}`. Refuse and STOP when a bundle name has no id, two entries map to one document, or a document id is not in the set file. Then list, per arm, the set's document ids with no run (no entry, or an entry with no run folder): write them to `<WORK>\MISSING_ON.txt` and `<WORK>\MISSING_OFF.txt` as one comma-separated line each (empty when none). Print counts only per arm: entries, runs found, documents with no run.
+4. Run checks (fields only; do not open any other file in a run folder):
+   a. Graph record per document that ran. For each run_dir of `B3_RUNS_CD_ON.json`, read `audit\ontology_runtime.json` and take only `mode`, `delta_id`, `consumers`, `graph_pairs` and, summed over its `documents` rows, `judged_by_proposer` (embedding, graph, both), `proposed_by`, `kept_by_proposer` and `ontology.graph_places` (the count of its list). For each run_dir of `B3_RUNS_CD_OFF.json`, report only whether `audit\ontology_runtime.json` exists (it must not).
+   b. FIRST LINE of your result: the number of on-arm documents whose summed `judged_by_proposer["graph"]` is at least 1 (graph-only pairs; never count `both`). Then: on-arm documents with the audit file, with mode `relations`, delta_id `INFRA-058`, consumers exactly `["passage_pair_step"]`, graph_pairs `10`; the summed count objects; off-arm documents with an audit file (0 expected).
+   c. From `runs_meta`: for each run, `plan.json` field `commit` and `items.source.commit_variant` (on: sealed_set NEW_CD_FRESH60, planned_commit e9cccd287d64a628b7b1bc546bc901fdcb00941c, run_commit c9fec09981602a70f24f943ce17c82d96280c5b2, changed_files ["config/ontology_runtime.json"], changed_blob_sha256 of that file 9f41adbca9ddf08e79e112e66f44874f2dba01a1a8f5e237aec8dbc0077ef615, variants_sha256 5722fc32075871c58989ed1bc04e4f907c2270641b14d87293bbf763661b7438; off: null), `light_run_summary.json` `machine.instance_type` and `remote_exit`, and the instance type in `provenance.json` when present. Report per arm and chunk (01 to 20, 21 to 40, 41 to 60): run id, commit, variant fields, instance type, remote exit. Write any difference from these values; do not stop for it (the lead reads it against outcome 1).
+5. Plans. `<WORK>\PLAN_CD_ON.json` and `<WORK>\PLAN_CD_OFF.json` = your `PLAN_CD.json` with its one set's `b3_runs` value replaced by the absolute path of `B3_RUNS_CD_ON.json` or `B3_RUNS_CD_OFF.json`; every other key and value unchanged (same set_file, keys, b1_pass, doc_text_dir, reading np_cd). Report each SHA-256 and that a key-by-key comparison with PLAN_CD.json differs in `b3_runs` alone.
+6. Reads, once each, from SCORE_WT with KMP_DUPLICATE_LIB_OK=TRUE and SHIMMER_MAIN_CHECKOUT unset:
+
+```
+py -3.12 -X utf8 <WORK>\rows_capture.py <SCORE_WT> fallback_read_v2 np_cd <WORK>\ROWS_KG_OFF.jsonl newpools quote read --plan <WORK>\PLAN_CD_OFF.json --k 1 --out <WORK>\KG_OFF_QUOTE_REPORT.json
+```
+
+```
+py -3.12 -X utf8 <WORK>\rows_capture.py <SCORE_WT> fallback_read_v2 np_cd <WORK>\ROWS_KG_ON.jsonl newpools quote read --plan <WORK>\PLAN_CD_ON.json --k 1 --out <WORK>\KG_ON_QUOTE_REPORT.json
+```
+
+   Copy each call's printed lines, including the (d) arm's kept and taken counts (labels kept from the pipeline, taken from B1, by relation) and the rows_capture counts by arm and reason. Exit 4 or 2: record it and the lines printed before it, STOP.
+7. Paired difference, the one command of the read (`<MISSING_OFF>` and `<MISSING_ON>` are the single lines of step 3's files; give `--off-missing ""` when empty):
+
+```
+py -3.12 -X utf8 <lead_to_B>\kg_ablation\tools\kg_paired.py --reading np_cd --off <WORK>\ROWS_KG_OFF.jsonl --on <WORK>\ROWS_KG_ON.jsonl --expect-n 60 --set-ids <set file> --off-missing <MISSING_OFF> --on-missing <MISSING_ON> --arms d_quote_fallback,a_shimmer,c_fallback --out <WORK>\KG_PAIRED.json
+```
+
+   `d_quote_fallback` is the primary (the quote-checked system); `a_shimmer` is the pipeline alone; `c_fallback` beside them. B1 is the same stored passes in both files, so it is not a paired arm.
+8. Noise floor, a gate line, once:
+
+```
+py -3.12 -X utf8 <lead_to_B>\kg_ablation\tools\kg_paired.py --reading np_cd --off <WORK>\ROWS_KG_STORED_OFF.jsonl --on <WORK>\ROWS_KG_OFF.jsonl --expect-n 60 --set-ids <set file> --on-missing <MISSING_OFF> --arms d_quote_fallback,a_shimmer --out <WORK>\KG_NOISE.json
+```
+
+   Report its discordant counts per arm as "noise floor: two graph-off runs of e9cccd28 (stored NEWPOOLS run against this run)".
+9. Rule 21 for each arm, once each (first scores: the rule was in force before these runs, so not post hoc), seed 20261202:
+
+```
+py -3.12 -X utf8 <SCORE_WT>\benchmark\baselines\budgeted_score.py score --rows <WORK>\ROWS_KG_OFF.jsonl --seed 20261202 --gold-upper-bound --batch-out <WORK>\KG_OFF.human_batch.jsonl --key-out <WORK>\KG_OFF.human_key.private.json --out <WORK>\KG_OFF_BUDGETED_REPORT.json
+```
+
+```
+py -3.12 -X utf8 <SCORE_WT>\benchmark\baselines\budgeted_score.py score --rows <WORK>\ROWS_KG_ON.jsonl --seed 20261202 --gold-upper-bound --batch-out <WORK>\KG_ON.human_batch.jsonl --key-out <WORK>\KG_ON.human_key.private.json --out <WORK>\KG_ON_BUDGETED_REPORT.json
+```
+
+   Gold for `--gold-upper-bound` exactly as step 5 of REQ-BUDGETED-NP-20261202 (np_cd only). If a batch has rows, copy the batch file (no key) to `_xfer\B_to_lead_dev\ESCALATION\BATCH_KG_<ON|OFF>.jsonl` with the table files, as in REQ-BUDGETED-NP-20261202.
+10. Hand back, counts and figures only, to `<USER_HOME>\local\shimmer-roles\_xfer\B_to_lead_dev\KG_ABLATION\KG_ABLATION_RESULT.md`. First line: the step 4b document count. Then: steps 1 and 2 results (with the string check); step 3 counts; step 4 checks per arm and chunk; step 5 digests; step 6 printed lines, exit codes and k1 log lines; step 7 printed lines; step 8 noise floor line; step 9 table per arm (N, C, W, A, F, BA at 5 percent, coverage, selective accuracy, escalation rate, strict accuracy, effective reliability, F rate) with the batch counts; documents with no run per arm (counted F); each output file's SHA-256 and size; the exact command lines with key paths left out. Beside every figure: "seen set, ablation, not a held-out claim", 60 documents; say nothing stronger than the interval allows. Do not copy report JSON, rows files, plans, maps, missing lists, gold or keys into `_xfer`. Then `DONE.json` beside it, written last: `{"status": "DONE" or "STOPPED", "stopped_at_step": null or N, "graph_only_documents": N, "missing_on": N, "missing_off": N, "exit_code_off_read": N, "exit_code_on_read": N, "exit_code_paired": N, "exit_code_noise": N, "exit_code_budgeted_off": N, "exit_code_budgeted_on": N, "result_sha256": "<SHA-256 of KG_ABLATION_RESULT.md>"}`.
+
+STOP. Report only: result, exit codes, the step you stopped at if any, and the printed figures.
+
+## Notes for the lead (not part of what role B reads)
+
+- Outcome words (prereg section 4): outcome 1 when the step 4b first line is below 10, any run check of 4a or 4c fails, any chunk is not gpu_1x_a10, or role B STOPs at any step; otherwise the words follow step 7's `d_quote_fallback` line (help: lower bound above 0 and McNemar p below 0.05; harm: upper bound below 0 and p below 0.05; else no difference shown). A non-zero remote_exit is a gate line only. The word is fixed at this read and never changes.
+- One re-placement at most, for a mechanical fault, before any figure was printed (prereg section 4).
+- The table adds, from the lead's own records: the frozen plain baseline line (NEWPOOLS np_cd 0.7500, post hoc for this reading), the alpha line ContraDoc 0.875 (7 of 8, Wilson 95 percent [0.529, 0.978]), the fixed rule 11 and 22 sentence, and the kept and taken counts from step 6.
+- No new scorer bundle: role B's budgeted_np_score_wt at 6111bb50 holds every reader; kg_paired.py ships as a file whose bytes equal the committed blob at 4e444905.
+- Start file: docs/loop/private/role_starts/start_b_kg_ablation.cmd (its digest guard names kg_paired.py cafd29d3; not on ALLOWED_STARTS; needs a denetçiye line). Placing: copy this request (notes removed) to `_xfer\lead_to_B\kg_ablation\REQUEST_ROLE_B_KG_ABLATION.md` after L1 to L4, filling the TO_FILL lines first.

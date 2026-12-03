@@ -8,7 +8,11 @@ Proofs, each run as built (passes), neutralised (must fail), restored and run ag
   labeller:  a same-family id (OLMo) is accepted only while the labeller block carries the same-family rule and
              its forbidden-key list; without them it is refused; qwen, phi, claude and gpt stay refused;
   inputs:    a labelling file carrying a generator prompt, metadata or model id key at any depth is refused.
-The Granite 8B fallback is declared and inactive.
+The Granite 8B fallback is declared and inactive. The Claude API generator (D-1011) is active by D-1013: its guard
+(check_generator mode "api", proved in tools/neg_synth_gen_checks.py proof 768) passes the shipped split and still
+refuses an inactive block. The v2 config (config/neg_synth_v2.json, D-1018) declares the same block, active, in
+small_calls mode (D-1025): the same guard passes its split and refuses an inactive copy, and its default path keeps
+OLMo with Claude, GPT, Qwen and Phi refused.
 """
 from __future__ import annotations
 
@@ -27,6 +31,7 @@ import neg_synth as ns  # noqa: E402
 import neg_synth_label_pass as lp  # noqa: E402
 
 CFG = ns.load_config()
+CFG2 = ns.load_config(ns.CONFIG_V2_PATH)
 OLMO = CFG["labeller"]["candidates"][0]
 
 
@@ -39,26 +44,46 @@ def _try(fn):
 
 
 def observe_generator():
-    def gen(family, mid, cfg=CFG):
-        return _try(lambda: ns.check_generator(family, mid, cfg))
-    g = CFG["generation"]
+    def gen(family, mid, cfg=CFG, mode=None):
+        return _try(lambda: ns.check_generator(family, mid, cfg, mode=mode))
+    g, g2 = CFG["generation"], CFG2["generation"]
     return {"family": g["generator_family"], "never": sorted(g["families_never_generator"]),
             "olmo": gen("olmo", "olmo-fixture"), "claude": gen("claude", "claude-opus"),
             "gpt": gen("olmo", "gpt-fixture"), "qwen": gen("olmo", "Qwen/Qwen2.5-7B"),
             "id_not_family": gen("olmo", "granite-8b-fixture"), "dated": gen("olmo", "olmo-fixture-20261101"),
-            "fallback": [g["generator_fallback"]["family"], g["generator_fallback"]["active"]]}
+            "fallback": [g["generator_fallback"]["family"], g["generator_fallback"]["active"]],
+            # D-1013: the shipped block is active; an inactive copy (a fixture) is still refused
+            "api_declared_active": [g["api_generator"]["active"],
+                                    gen(g["api_generator"]["family"], ns.api_roles(CFG)[1], mode="api"),
+                                    gen(g["api_generator"]["family"], ns.api_roles(CFG)[1], cfg=_inactive(), mode="api")],
+            # the v2 config (sampler v2, D-1018) declares the same split, in small_calls, with the same family rule
+            "v2_api_declared_active": [g2["api_generator"]["active"], g2["call_mode"],
+                                       gen(g2["api_generator"]["family"], ns.api_roles(CFG2)[1], cfg=CFG2, mode="api"),
+                                       gen(g2["api_generator"]["family"], ns.api_roles(CFG2)[1],
+                                           cfg=_inactive(CFG2), mode="api")],
+            "v2_default_path": [g2["generator_family"], sorted(g2["families_never_generator"]),
+                                gen("olmo", "olmo-fixture", cfg=CFG2),
+                                gen("claude", ns.api_roles(CFG2)[1], cfg=CFG2)]}
+
+
+def _inactive(base=None):
+    cfg = copy.deepcopy(CFG if base is None else base)
+    cfg["generation"]["api_generator"]["active"] = False
+    return cfg
 
 
 def expected_generator():
     return {"family": "olmo", "never": ["claude", "gpt", "phi", "qwen"], "olmo": "ok", "claude": "refused",
             "gpt": "refused", "qwen": "refused", "id_not_family": "refused", "dated": "refused",
-            "fallback": ["granite", False]}
+            "fallback": ["granite", False], "api_declared_active": [True, "ok", "refused"],
+            "v2_api_declared_active": [True, "small_calls", "ok", "refused"],
+            "v2_default_path": ["olmo", ["claude", "gpt", "phi", "qwen"], "ok", "refused"]}
 
 
 def neutralise_generator():
     real = ns.check_generator
 
-    def loose(family, model_id, cfg):
+    def loose(family, model_id, cfg, mode=None, registry=None):
         return str(family).lower(), str(model_id)
     return patch.object(ns, "check_generator", loose)
 

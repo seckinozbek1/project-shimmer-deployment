@@ -28,6 +28,13 @@ it (ids alone do not pin the text sent). Every guard below holds; the kind is
 states the worst case per group and for the direct form alone and direct plus reasoning, at the
 recorded prices of the registry's configured model, with the store's room for each, read only.
 gate_score.cloud_arm reads the run as the `cloud` arm of gate_score.figures.
+D-1110, D-1111, D-1112: `--gate-set-name <name>` beside `--gate-set` runs the same mode on a declared
+validation set of config/cloud_reference_sets.json (the beta's ContraDoc and SciTab readings, BETA_PREREG
+sections 10 and 11) in place of the frozen claim set, which stays the default: the set file is held to the
+declared id list digests and counts (gate_score.declared_set), a closed set (the ContraDoc final 230 and
+SciTab final 363 in claim_set_ids.json, the quick subset) is refused by name and by file digest, and the
+name is recorded with the digest; gate_score.cloud_arm reads such a run on that set alone, and
+gate_score.figures never takes it.
 
     plan  counts, characters and the worst case at the recorded prices; no provider call
     run   the paid run (below)
@@ -89,8 +96,10 @@ D-401 (the cloud-check's twelve gaps on fad0f075):
     its measurement or any record), on the same prompts and config digests, the same model, and
     every reused reply ran the settings this run would send;
   - Seckin's yes is read from FOR_SECKIN.md beside the store: exactly one heading naming
-    `--seckin-approved`, and under it the line "Seckin: evet (<time>)", which the lead writes only
-    after his answer. It is LEAD-ATTESTED: the runner checks the line is there, not who wrote it;
+    `--seckin-approved`, and under it exactly one line: "Seckin: evet (<time>)", which the lead writes only
+    after his answer, or, since 2 Dec 2026 (RULES_20261201 rules 3 and 4: spend up to the hard limit approved,
+    never asked), the standing-approval line "Onay: kural 4, D-<n> (<time>)" citing the decision it runs under.
+    It is LEAD-ATTESTED: the runner checks the line is there, not who wrote it;
   - the store (`tools/loop/cloud_reference_spend.py`, the reader the guard imports too): an intent
     line under the store's lock before the first request, its limit counted as running until the
     close line; a handed-back role C file not appended refuses the run; the lead's form refuses in
@@ -257,6 +266,8 @@ def assert_half_a(prompts, split):
 GATE_SCHEMA = "cloud-reference-gate-v1"
 GATE_LABEL = ("Reference: a paid cloud model on the gate's claim set, on B1's own prompts. Not Shimmer's "
               "performance.")
+SET_LABEL = ("Reference: a paid cloud model on a declared validation set (%s), on B1's own prompts. Not "
+             "Shimmer's performance.")   # D-1110: config/cloud_reference_sets.json
 GATE_PROMPTS_SCHEMA = "doc-judge-prompts-v1"
 B1_FORM = "b1"
 
@@ -298,20 +309,30 @@ def build_gate_prompts(held, out, config_path=J1_CONFIG):
     return {"prompts_sha256": sha(out), "prompt_count": value["prompt_count"], "documents": len(value["documents"])}
 
 
-def gate_selection(value, set_file, groups=GROUP_ORDER, pin=None):
+def gate_selection(value, set_file, groups=GROUP_ORDER, pin=None, name=None):
     """The prompts a gate claim-set run sends: one benchmark, held to the frozen claim set file
     (`gate_score.CLAIM_SET_SHA256`, never the quick subset or any other set), every group given
     holding exactly one prompt per item of the set file under the document the set file lists it
-    under. Returns (prompts in group order, benchmark, set digest)."""
+    under. With `name` (D-1110: `--gate-set-name`), held instead to that declared validation set of
+    config/cloud_reference_sets.json (`gate_score.declared_set`: its id list digests and counts, a
+    closed set refused by name and by digest). Returns (prompts in group order, benchmark, set digest)."""
     import gate_score
-    pin = gate_score.CLAIM_SET_SHA256 if pin is None else pin
     refuse(groups and set(groups) <= set(GROUP_ORDER), "Groups are judge_direct and judge_reason")
-    refuse(sha(set_file) == pin, "The set file is not the frozen gate claim set (gate_score.CLAIM_SET_SHA256): "
-                                 "nothing is sent")
+    if name is None:
+        pin = gate_score.CLAIM_SET_SHA256 if pin is None else pin
+        refuse(sha(set_file) == pin, "The set file is not the frozen gate claim set (gate_score.CLAIM_SET_SHA256): "
+                                     "nothing is sent")
+    else:
+        refuse(pin is None, "A declared set is pinned by its declaration alone")
     benchmarks = {p.get("benchmark") for p in value["prompts"]}
     refuse(len(benchmarks) == 1, "A gate prompts file holds one benchmark")
     benchmark = benchmarks.pop()
     refuse(benchmark in ("contradoc", "scitab"), "The gate reads contradoc and scitab only")
+    if name is not None:
+        try:
+            pin = gate_score.declared_set(set_file, benchmark, name)["set_sha256"]
+        except ValueError as exc:
+            raise Stop("The set file is not the declared set %s (%s): nothing is sent" % (name, exc))
     _digest, listed = gate_score.set_items(set_file, benchmark)
     refuse(listed, "The claim set lists no %s item" % benchmark)
     chosen = []
@@ -343,20 +364,23 @@ def check_gate_prompts(prompts_path, held, rebuild=None):
 
 
 def gate_plan(prompts_path, set_file, groups=GROUP_ORDER, root=ROOT, prices_path=PRICES_PATH, store=None,
-              measured=None, held=None, rebuild=None):
+              measured=None, held=None, rebuild=None, set_name=None):
     """The claim-set run's plan, with no provider call: counts, characters, the token estimate and
     the worst case at the RECORDED prices of the registry's configured model (not resolved live:
     the run resolves it and refuses prices that differ), per group and for the direct form alone and
     direct plus reasoning; the spend store's room for each (read only); and, when `measured` gives
     the output tokens per call a measured run wrote per group, an expected figure labelled so."""
     value = load_gate_prompts(prompts_path)
-    chosen, benchmark, digest = gate_selection(value, set_file, tuple(groups))
+    chosen, benchmark, digest = gate_selection(value, set_file, tuple(groups), name=set_name)
     rebuilt = check_gate_prompts(prompts_path, held, rebuild)
     configured = seat_model(root)
     row = recorded_prices(configured, prices_path)
     prices = {"input_per_mtok": float(row["input_per_mtok"]), "output_per_mtok": float(row["output_per_mtok"])}
     out = plan(chosen, prices)
-    out.update(label=GATE_LABEL, benchmark=benchmark, gate_set_sha256=digest, prompts_sha256=sha(prompts_path), rebuilt=rebuilt,
+    if set_name is not None:
+        out.update(gate_set_name=set_name)
+    out.update(label=GATE_LABEL if set_name is None else SET_LABEL % set_name, benchmark=benchmark, gate_set_sha256=digest,
+               prompts_sha256=sha(prompts_path), rebuilt=rebuilt,
                model={"configured": configured, "resolved": "not read: the run resolves it live"},
                prices=dict(row, table_sha256=sha(prices_path)), count_margin=COUNT_MARGIN,
                worst_case_is="the token estimate x %.2f and the full output allowance on every call, at the recorded "
@@ -580,9 +604,10 @@ def open_run(store, run_id, limit_usd, run_folder, kind, check, approval=None, c
 # controller file and reads only `event`, `run_id` and `spent_usd`; the standing-orders check reads
 # `seckin_approved`, `key_source`, `chain_run_ids_before` and `time_utc`. D-610 adds `route`, `rates`,
 # `batch_ids` and `batch_custom_id_prefixes`, which no reader of the store needs to count a spend.
+# D-1119 adds `chain_run_ids_before` (a resumed run's earlier runs, the same list as its measurement file).
 CLOSE_LINE_FIELDS = ("event", "run_id", "spent_usd", "time_utc", "run_folder", "model", "complete", "stopped",
                      "seckin_approved", "key_source", "kind", "route", "rates", "batch_ids",
-                     "batch_custom_id_prefixes")
+                     "batch_custom_id_prefixes", "chain_run_ids_before")
 
 
 def close_line(run_id, spent_usd, **fields):
@@ -703,6 +728,8 @@ ROUTES = ("single", "batch")
 PRICED_USAGE = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
                 "cache_creation")
 TIER_OF_ROUTE = {"single": ("standard",), "batch": ("batch",)}
+# Text usage fields read but not priced, with the only values billed at the standard rates (None: not reported).
+STANDARD_USAGE_TEXT = {"inference_geo": (None, "global"), "speed": (None, "standard")}
 CUSTOM_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")   # the provider's custom_id form (batch-processing page)
 BATCH_POLL_SECONDS = 60        # how often a batch is read while it runs (not a budget figure)
 BATCH_CANCEL_GRACE_SECONDS = 900   # after a cancel, how long the batch is read until it ends
@@ -795,7 +822,14 @@ def usage_cost(reply, rates, *, ttl=None, route="single"):
     tier = usage.get("service_tier")
     if tier is not None and tier not in TIER_OF_ROUTE[route]:
         raise Unpriceable("service tier %s on the %s route" % (tier, route))
-    unknown = sorted(k for k, v in usage.items() if k not in PRICED_USAGE + ("service_tier",) and _carries(v))
+    # 30 Nov 2026: the provider now reports inference_geo and speed in usage. Only the values billed at the
+    # standard rates are read as priced (pricing page, read 2026-11-30: "global" is the default geography;
+    # "us" applies a 1.1x multiplier; "fast" speed is premium). Any other value stays unpriceable: the run stops.
+    for field, standard in STANDARD_USAGE_TEXT.items():
+        if field in usage and usage[field] not in standard:
+            raise Unpriceable("usage field %s=%s" % (field, usage[field]))
+    unknown = sorted(k for k, v in usage.items()
+                     if k not in PRICED_USAGE + ("service_tier",) + tuple(STANDARD_USAGE_TEXT) and _carries(v))
     if unknown:
         raise Unpriceable("usage field %s" % ", ".join(unknown))
     split = _fields(usage.get("cache_creation"))
@@ -895,8 +929,13 @@ def run_folder(out, runs_root=RUNS_ROOT):
 KEY_ENVIRONMENT = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL")
 API_BASE_URL = "https://api.anthropic.com"
 EVET_LINE = re.compile(r"Seckin: evet \(([^()\n]+)\)")
-LEAD_ATTESTED = ("lead-attested: the lead writes the evet line under the FOR_SECKIN heading only after Seckin's "
-                 "answer; the runner checks that the line is there, it cannot check who wrote it")
+# RULES_20261201 rules 3 and 4 (Seckin, 1 Dec 2026; hard limit D-1164): spend up to the hard limit is approved and
+# never asked. The lead then records the run under its FOR_SECKIN heading with the standing approval it runs under,
+# "Onay: kural 4, D-<decision> (<time>)", in place of an evet line (audit G-20261202-1320 item 4b).
+RULE4_LINE = re.compile(r"Onay: kural 4, D-[0-9]+ \(([^()\n]+)\)")
+LEAD_ATTESTED = ("lead-attested: the lead writes the evet line (after Seckin's answer) or the rule 4 line (the standing "
+                 "approval of RULES_20261201 rule 4, citing its decision) under the FOR_SECKIN heading; the runner "
+                 "checks that exactly one is there, it cannot check who wrote it")
 
 
 def clear_environment():
@@ -946,9 +985,10 @@ def spend_limit(cap_usd, credit_usd):
 
 
 def check_approval(seckin_approved, for_seckin):
-    """Seckin's yes (D-S106 item 2, D-401 item 3): `seckin_approved` names one heading of
-    FOR_SECKIN.md (its time), and a line beneath it, before the next heading, reads exactly
-    "Seckin: evet (<time>)". Lead-attested (LEAD_ATTESTED). Returns what is recorded."""
+    """The run's approval (D-S106 item 2, D-401 item 3; rules 3 and 4 of RULES_20261201): `seckin_approved` names
+    one heading of FOR_SECKIN.md (its time), and exactly one line beneath it, before the next heading, reads
+    "Seckin: evet (<time>)" or "Onay: kural 4, D-<n> (<time>)" (the standing approval, no question asked).
+    Lead-attested (LEAD_ATTESTED). Returns what is recorded; `evet_line` holds the line found, either form."""
     refuse(isinstance(seckin_approved, str) and seckin_approved.strip(),
            'A paid run needs Seckin\'s yes: --seckin-approved "<FOR_SECKIN entry heading time>" (D-S106 item 2)')
     named = seckin_approved.strip()
@@ -961,10 +1001,11 @@ def check_approval(seckin_approved, for_seckin):
            % ("no" if not heads else "more than one", named))
     start = heads[0]
     end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("#")), len(lines))
-    yes = [l.strip() for l in lines[start + 1:end] if EVET_LINE.fullmatch(l.strip())]
-    refuse(len(yes) == 1, 'No line "Seckin: evet (<time>)" under the heading %r; the lead writes it only after '
-                          "Seckin's answer" % lines[start].strip())
-    return {"named": named, "heading": lines[start].strip(), "evet_line": yes[0],
+    yes = [l.strip() for l in lines[start + 1:end] if EVET_LINE.fullmatch(l.strip()) or RULE4_LINE.fullmatch(l.strip())]
+    refuse(len(yes) == 1, 'Not exactly one line "Seckin: evet (<time>)" or "Onay: kural 4, D-<n> (<time>)" under the '
+                          "heading %r (%d found)" % (lines[start].strip(), len(yes)))
+    form = "rule 4 standing approval" if RULE4_LINE.fullmatch(yes[0]) else "operator evet"
+    return {"named": named, "heading": lines[start].strip(), "evet_line": yes[0], "approval_form": form,
             "for_seckin_sha256": sha(for_seckin), "attested": LEAD_ATTESTED}
 
 
@@ -1457,14 +1498,15 @@ def run(prompts_path, bar_path, items_path, answer_keys, out, *, cap_usd, credit
         seckin_approved, groups=GROUP_ORDER, resume_from=None, max_calls=None, keys=None, client=None,
         list_models=None, clock=time.perf_counter, root=ROOT, runs_root=RUNS_ROOT, prices_path=PRICES_PATH,
         store=None, ledgers=None, for_seckin=None, gate_set=None, gate_held=None, gate_rebuild=None,
-        route="single", batch_deadline_seconds=None, sleep=time.sleep, resend_no_answer=False):
+        route="single", batch_deadline_seconds=None, sleep=time.sleep, resend_no_answer=False, gate_set_name=None):
     """The paid run. `route` is `single` (one request a call) or `batch` (D-610 cut 1: one Message
     Batch a group, the same request bodies, every worst case at the recorded batch rates, cancelled
     and recorded past `batch_deadline_seconds`, which the batch route requires and which must be
     below the provider's own expiry). A resume carries the earlier run's no_answer rows forward and
     sends none of those prompts again (a given-up batch may still bill them) unless `resend_no_answer`. With `gate_set` (the frozen claim set file) it is the gate's claim-set mode: B1's own
     prompts of one benchmark, every item of the claim set, no J1 bar, items or keys (those are None),
-    every other guard the same; its kind is GATE_SCHEMA. `client`, `keys` and `list_models` are the SDK client (make_client), the
+    every other guard the same; its kind is GATE_SCHEMA. With `gate_set_name` too, the set is that declared
+    validation set (D-1110, `gate_selection`), recorded as `gate_set_name` beside its digest. `client`, `keys` and `list_models` are the SDK client (make_client), the
     credential file's keys and model_registry.list_available_models unless a proof hands stand-ins.
     Returns the measurement, which is written to `out` on any exit once the folder exists."""
     refuse(isinstance(prices, dict) and prices.get("input_per_mtok", 0) > 0 and prices.get("output_per_mtok", 0) > 0
@@ -1482,6 +1524,7 @@ def run(prompts_path, bar_path, items_path, answer_keys, out, *, cap_usd, credit
     out = run_folder(out, runs_root)
     store = spend_store(root) if store is None else Path(store)
     approval = check_approval(seckin_approved, Path(store).parent / FOR_SECKIN_NAME if for_seckin is None else for_seckin)
+    refuse(gate_set_name is None or gate_set is not None, "A declared set name belongs to the gate mode (--gate-set)")
     if gate_set is None:
         value, bar = load(prompts_path, bar_path)
         chosen = selection(value, bar, items_path, answer_keys, "A", tuple(groups))
@@ -1491,13 +1534,18 @@ def run(prompts_path, bar_path, items_path, answer_keys, out, *, cap_usd, credit
         refuse(bar_path is None and items_path is None and not answer_keys,
                "A gate claim-set run takes no J1 bar, items or keys")
         value = load_gate_prompts(prompts_path)
-        chosen, benchmark, gate_digest = gate_selection(value, gate_set, tuple(groups))
+        chosen, benchmark, gate_digest = gate_selection(value, gate_set, tuple(groups), name=gate_set_name)
         rebuilt = check_gate_prompts(prompts_path, gate_held, gate_rebuild)
         kind, label, scope = GATE_SCHEMA, GATE_LABEL, {
             "half": None, "set": "gate claim set", "gate_set_sha256": gate_digest, "benchmark": benchmark,
             "rebuilt": rebuilt,
             "reads": "B1's own prompts on the gate's claim set; ids, counts, tokens and dollars here, the replies in "
                      "the reply records"}
+        if gate_set_name is not None:
+            label = SET_LABEL % gate_set_name
+            scope.update({"set": "declared validation set", "gate_set_name": gate_set_name,
+                          "reads": "B1's own prompts on the declared validation set %s; ids, counts, tokens and dollars "
+                                   "here, the replies in the reply records" % gate_set_name})
     if keys is None:
         key, key_source = resolve_key()
         keys = {"ANTHROPIC_API_KEY": key}
@@ -1518,6 +1566,7 @@ def run(prompts_path, bar_path, items_path, answer_keys, out, *, cap_usd, credit
     resume_digests = {"prompts_sha256": sha(prompts_path), "config_sha256": value.get("config_sha256")}
     if gate_set is not None:
         resume_digests["gate_set_sha256"] = scope["gate_set_sha256"]
+        resume_digests["gate_set_name"] = scope.get("gate_set_name")
     earlier = earlier_run(resume_from, measurement_file=MEASUREMENT_FILE, kind=kind, model=model, digests=resume_digests)
     allowances = {text_digest(payload_text(p)): int(p["max_new_tokens"]) for p in chosen}
     done_before = answered(resume_from, model=model, decoding=lambda r: r.get("decoding") == {
@@ -1639,7 +1688,7 @@ def run(prompts_path, bar_path, items_path, answer_keys, out, *, cap_usd, credit
             append_store(store, close_line(context.run_id, state["spent"], run_folder=out.name, model=model,
                                            complete=measurement["complete"], stopped=state["stopped"],
                                            seckin_approved=approval, key_source=key_source, kind=kind,
-                                           route=route, rates=rates,
+                                           chain_run_ids_before=chain, route=route, rates=rates,
                                            batch_ids=[b["id"] for b in state["batches"]],
                                            batch_custom_id_prefixes=sorted({b["custom_id_prefix"]
                                                                             for b in state["batches"]})))
@@ -1755,6 +1804,9 @@ def main(argv=None):
             p.add_argument("--gate-set", default=None,
                            help="the gate's claim-set mode: the frozen claim_set_ids.json (gate_score.CLAIM_SET_SHA256), "
                                 "with B1's own prompts of one benchmark, in place of --bar, --items and --key")
+            p.add_argument("--gate-set-name", default=None,
+                           help="the gate mode on a declared validation set of config/cloud_reference_sets.json (D-1110): "
+                                "the set file is held to that set's id list digests in place of the frozen claim set")
             p.add_argument("--gate-held", default=None,
                            help="the gate mode: role B's held build the prompts file is rebuilt from, byte for byte")
             p.add_argument("--measured-output", default=None,
@@ -1818,8 +1870,8 @@ def main(argv=None):
         parser.error("give --gate-set alone, or --bar, --items and --key without it")
     if gate is not None and (args.bar or args.items or args.key):
         parser.error("--gate-set takes no --bar, --items or --key")
-    if args.command in ("plan", "run") and gate is None and (args.measured_output or args.gate_held):
-        parser.error("--measured-output and --gate-held belong to the gate mode (--gate-set)")
+    if args.command in ("plan", "run") and gate is None and (args.measured_output or args.gate_held or args.gate_set_name):
+        parser.error("--measured-output, --gate-held and --gate-set-name belong to the gate mode (--gate-set)")
     if args.command == "plan" and gate is not None and (args.price_input_per_mtok or args.price_output_per_mtok
                                                         or args.price_source):
         parser.error("the gate plan reads the recorded prices; it takes no --price-*")
@@ -1828,7 +1880,8 @@ def main(argv=None):
     try:
         if args.command == "plan" and gate is not None:
             print(json.dumps(gate_plan(args.prompts, gate, tuple(args.group or GROUP_ORDER),
-                                       measured=measured_output(args.measured_output), held=args.gate_held),
+                                       measured=measured_output(args.measured_output), held=args.gate_held,
+                                       set_name=args.gate_set_name),
                              indent=1, default=json_default))
         elif args.command == "plan":
             value, bar = load(args.prompts, args.bar)
@@ -1840,6 +1893,7 @@ def main(argv=None):
                                    credit_usd=args.credit_usd, seckin_approved=args.seckin_approved,
                                    resume_from=args.resume_from, max_calls=args.max_calls, prices=prices_from(args),
                                    deprecation_checked=args.deprecation_checked, gate_set=gate, gate_held=args.gate_held,
+                                   gate_set_name=args.gate_set_name,
                                    groups=tuple(args.group or GROUP_ORDER), route=args.route,
                                    batch_deadline_seconds=None if args.batch_deadline_minutes is None
                                    else args.batch_deadline_minutes * 60, resend_no_answer=args.resend_no_answer)))

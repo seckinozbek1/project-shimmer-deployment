@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Project Shimmer: Review desk</title>
+<title>Project Shimmer</title>
 <style>
   :root { --bg: #ffffff; --fg: #1d1d1f; --muted: #5f6368; --line: #d0d4d9; --model: #8a4b00; --python: #1f5f2e; }
   @media (prefers-color-scheme: dark) { :root { --bg: #16181b; --fg: #e8eaed; --muted: #9aa0a6; --line: #3c4043; --model: #f0a35a; --python: #81c995; } }
@@ -19,38 +19,212 @@
 </style>
 </head>
 <body>
-<h1>Project Shimmer: Review desk</h1>
-<p id="alpha-note"><b>Alpha prototype, below its accuracy targets.</b> Findings can be wrong or missing, and no run certifies that every problem was found. English only in the alpha.</p>
-<p id="where" class="muted">Connect to see where this server runs the review.</p>
-<p class="muted">A plain page for starting a review, answering a run's questions, following its progress and reading the reviewed document. Costs, run reports and everything else are in the full console at <a href="/console">/console</a>.</p>
+<h1 id="desk-title"></h1>
+<p><label><span id="t-language"></span> <select id="desk-language"><option value="en">English</option><option value="tr">Türkçe</option></select></label></p>
+<p id="alpha-note"><b id="t-alpha-head"></b> <span id="t-alpha-body"></span> <span id="t-results"></span></p>
+<p id="where" class="muted"></p>
+<p class="muted"><span id="t-intro"></span> <span id="t-intro-pre"></span> <a href="/console">/console</a><span id="t-intro-post"></span></p>
 <form id="token-form">
-  <span id="token-entry"><label>Token <input type="password" id="token" autocomplete="off"></label>
-  <button type="submit">Connect</button></span> <span id="token-state" class="muted">not connected</span>
+  <span id="token-entry"><label><span id="t-token"></span> <input type="password" id="token" autocomplete="off"></label>
+  <button type="submit"><span id="t-connect"></span></button></span> <span id="token-state" class="muted"></span>
 </form>
-<section><h2>In place</h2><div id="inputs" class="muted">Connect to list the inputs.</div></section>
-<section><h2>Start a review</h2>
-  <p class="muted">Files are sent to this server the same way the console sends them. Nothing starts until you confirm the plan.</p>
-  <p><label>Files <input type="file" id="start-files" multiple></label></p>
-  <div id="start-roles" class="muted">Choose files, then give each one a role.</div>
-  <p><label>Framing question (optional) <input type="text" id="start-question" size="50"></label></p>
-  <p>Privacy:
-    <label><input type="radio" name="start-privacy" value="normal"> Normal</label>
-    <label><input type="radio" name="start-privacy" value="sensitive"> Sensitive</label></p>
+<section><h2 id="t-in-place"></h2><div id="inputs" class="muted"></div></section>
+<section><h2 id="t-start"></h2>
+  <p class="muted" id="t-start-note"></p>
+  <p><label><span id="t-files"></span> <input type="file" id="start-files" multiple></label></p>
+  <div id="start-roles" class="muted"></div>
+  <p><label><span id="t-question"></span> <input type="text" id="start-question" size="50"></label></p>
+  <p><span id="t-privacy"></span>
+    <label><input type="radio" name="start-privacy" value="normal"> <span id="t-normal"></span></label>
+    <label><input type="radio" name="start-privacy" value="sensitive"> <span id="t-sensitive"></span></label></p>
   <div id="start-plan"></div>
-  <p><label><input type="checkbox" id="start-confirm"> I have read this plan</label>
-    <button type="button" id="start-submit">Start the review</button> <span id="start-state" class="muted"></span></p>
+  <p><label><input type="checkbox" id="start-confirm"> <span id="t-confirm"></span></label>
+    <button type="button" id="start-submit"></button> <span id="start-state" class="muted"></span></p>
 </section>
-<section><h2>Waiting for a decision</h2><div id="approvals" class="muted">Connect to list pending decisions.</div></section>
-<section><h2>Runs</h2><div id="runs" class="muted">Connect to list the runs.</div></section>
-<section><h2>Run</h2><div id="action-result"></div><div id="run" class="muted">Choose a run.</div><div id="log"></div><div id="reader"></div></section>
+<section><h2 id="t-approvals"></h2><div id="approvals" class="muted"></div></section>
+<section><h2 id="t-runs"></h2><div id="runs" class="muted"></div></section>
+<section><h2 id="t-run"></h2><div id="action-result"></div><div id="run" class="muted"></div><div id="log"></div><div id="reader"></div></section>
+<script>
+// DESK-L (row 47): every sentence the page shows lives here once, in English and in Turkish, under
+// one key. English is the default. A key missing in a language shows its English text, never an
+// invented one. {name} marks a part filled in at show time. Not translated, because they are not the
+// page's own words: run, document and rule ids, file names and paths, the server's messages, the
+// model's text, the reviewed document and the log.
+var DESK_TEXT = {
+  title: { en: "Project Shimmer: Review desk", tr: "Project Shimmer: Sade inceleme sayfası" },
+  language: { en: "Language", tr: "Dil" },
+  alpha_head: { en: "Alpha prototype, below its accuracy targets.", tr: "Alfa deneme sürümü, doğruluk hedeflerinin altında." },
+  alpha_body: { en: "Findings can be wrong or missing, and no run certifies that every problem was found.", tr: "Bulgular yanlış ya da eksik olabilir; hiçbir çalışma her sorunun bulunduğunu garanti etmez." },
+  results: { en: "Measured results:", tr: "Ölçülen sonuçlar:" },
+  where_connect: { en: "Connect to see where this server runs the review.", tr: "Bu sunucunun incelemeyi nerede yaptığını görmek için bağlanın." },
+  intro: { en: "A plain page for starting a review, answering a run's questions, following its progress and reading the reviewed document.", tr: "İnceleme başlatmak, bir çalışmanın sorularını yanıtlamak, ilerleyişini izlemek ve incelenmiş belgeyi okumak için sade bir sayfa." },
+  intro_pre: { en: "Costs, run reports and everything else are in the full console at", tr: "Maliyetler, çalışma raporları ve geri kalan her şey" },
+  intro_post: { en: ".", tr: " adresindeki tam konsoldadır." },
+  token: { en: "Token", tr: "Erişim kodu" },
+  connect: { en: "Connect", tr: "Bağlan" },
+  not_connected: { en: "not connected", tr: "bağlı değil" },
+  not_connected_why: { en: "not connected: {message}", tr: "bağlı değil: {message}" },
+  connected_keyless: { en: "connected (local trial: no token needed on this computer)", tr: "bağlı (yerel deneme: bu bilgisayarda erişim kodu gerekmez)" },
+  connected: { en: "connected", tr: "bağlı" },
+  in_place: { en: "In place", tr: "Hazır olanlar" },
+  inputs_connect: { en: "Connect to list the inputs.", tr: "Girdileri listelemek için bağlanın." },
+  folder_missing: { en: "This folder is not present.", tr: "Bu klasör yok." },
+  folder_empty: { en: "No files.", tr: "Dosya yok." },
+  bytes: { en: "{n} bytes", tr: "{n} bayt" },
+  files_listed: { en: "{n} files; the first {m} are listed.", tr: "{n} dosya; ilk {m} tanesi listelendi." },
+  rules_h: { en: "Compiled rules", tr: "Okunan kurallar" },
+  rules_none: { en: "No rules read yet: the rules in input/conventions are read when a run starts.", tr: "Henüz okunmuş kural yok: input/conventions içindeki kurallar bir çalışma başlarken okunur." },
+  rules_none_tech: { en: "(Technical detail: config/convention_registry.json is absent or empty.)", tr: "(Teknik ayrıntı: config/convention_registry.json yok ya da boş.)" },
+  start_h: { en: "Start a review", tr: "İnceleme başlat" },
+  start_note: { en: "Files are sent to this server the same way the console sends them. Nothing starts until you confirm the plan.", tr: "Dosyalar bu sunucuya konsolun gönderdiği gibi gönderilir. Planı onaylayana kadar hiçbir şey başlamaz." },
+  files: { en: "Files", tr: "Dosyalar" },
+  choose_files: { en: "Choose files, then give each one a role.", tr: "Dosyaları seçin, sonra her birine bir rol verin." },
+  question: { en: "Framing question (optional)", tr: "İncelemeye yön veren soru (isteğe bağlı)" },
+  privacy: { en: "Privacy:", tr: "Gizlilik:" },
+  normal: { en: "Normal", tr: "Normal" },
+  sensitive: { en: "Sensitive", tr: "Hassas" },
+  confirm_plan: { en: "I have read this plan", tr: "Planı okudum" },
+  start_submit: { en: "Start the review", tr: "İncelemeyi başlat" },
+  role_target: { en: "Review target", tr: "İncelenecek belge" },
+  role_prior: { en: "Earlier version", tr: "Önceki sürüm" },
+  role_grounding: { en: "Reference (background)", tr: "Kaynak (arka plan)" },
+  role_rules: { en: "Rules file (the server decides)", tr: "Kural dosyası (sunucu belirler)" },
+  th_file: { en: "File", tr: "Dosya" },
+  th_role: { en: "Role", tr: "Rol" },
+  where_local: { en: "Local: the review runs on the computer that runs this server, with a local model. Document text is not sent to model providers and there are no provider charges.", tr: "Yerel (Local): inceleme, bu sunucuyu çalıştıran bilgisayarda yerel bir modelle yapılır. Belge metni model sağlayıcılarına gönderilmez, sağlayıcı ücreti de yoktur." },
+  where_cloud: { en: "Cloud: document text is sent to the configured model providers, and their usage charges apply. The cost of each run is in the full console.", tr: "Bulut (Cloud): belge metni ayarlanmış model sağlayıcılarına gönderilir ve onların kullanım ücretleri geçerlidir. Her çalışmanın maliyeti tam konsoldadır." },
+  where_unknown: { en: "Where this server runs the review is not known (no backend profile reported).", tr: "Sunucunun incelemeyi nerede yaptığı bilinmiyor (arka uç profili bildirilmedi)." },
+  privacy_sensitive_on: { en: "Sensitive: the privacy protection is active, so redaction stays on and the server adds no override flag.", tr: "Hassas: gizlilik koruması açık; bu yüzden karartma (gizleme) açık kalır ve sunucu korumayı devre dışı bırakan hiçbir bayrak eklemez." },
+  privacy_sensitive_off: { en: "Sensitive cannot start here: the privacy protection is inactive (not switched on) in this alpha, so the server refuses a Sensitive review before any file is used.", tr: "Hassas inceleme burada başlatılamaz: bu alfa sürümünde gizlilik koruması kapalı (açılmamış). Sunucu Hassas bir incelemeyi, hiçbir dosyayı kullanmadan reddeder." },
+  privacy_normal: { en: "Normal: nothing in the documents is redacted (blacked out) for this run. Technical detail: the server adds --sensitivity-layer-inactive-override and --no-redaction-override for this run, as it does for the console.", tr: "Normal: bu çalışmada belgelerdeki hiçbir şey karartılmaz (gizlenmez). Teknik ayrıntı: sunucu bu çalışma için, konsolda yaptığı gibi, --sensitivity-layer-inactive-override ve --no-redaction-override bayraklarını ekler." },
+  choose_privacy: { en: "Choose Normal or Sensitive.", tr: "Normal ya da Hassas seçin." },
+  protection_active: { en: "The privacy protection is active.", tr: "Gizlilik koruması açık." },
+  protection_inactive: { en: "The privacy protection is inactive in this alpha, so only Normal can start.", tr: "Bu alfa sürümünde gizlilik koruması kapalı, bu yüzden yalnızca Normal başlatılabilir." },
+  err_duplicate: { en: "Two selected files are named {name}. Rename one and choose them again.", tr: "Seçilen iki dosyanın adı aynı: {name}. Birinin adını değiştirip dosyaları yeniden seçin." },
+  err_no_file: { en: "Choose at least one file.", tr: "En az bir dosya seçin." },
+  err_no_target: { en: "Mark at least one file as a review target.", tr: "En az bir dosyayı incelenecek belge olarak işaretleyin." },
+  err_sensitive_off: { en: "Sensitive cannot start while the privacy layer is inactive. Nothing will be uploaded.", tr: "Gizlilik koruması kapalıyken Hassas inceleme başlatılamaz. Hiçbir şey yüklenmeyecek." },
+  plan_h: { en: "Plan", tr: "Plan" },
+  plan_review: { en: "Review", tr: "İncelenecek" },
+  plan_prior: { en: "Earlier versions", tr: "Önceki sürümler" },
+  plan_reference: { en: "Reference and rules files", tr: "Kaynak ve kural dosyaları" },
+  none: { en: "none", tr: "yok" },
+  plan_expected: { en: "Expected time", tr: "Beklenen süre" },
+  expected_value: { en: "About {x} min for {n} documents, at the median of {k} earlier finished runs ({m} min per document).", tr: "Yaklaşık {x} dk, {n} belge için; biten {k} önceki çalışmanın ortancası ({m} dk/belge)." },
+  expected_none: { en: "No estimate yet: no earlier run has finished with a measured time per document.", tr: "Henüz tahmin yok: belge başına süresi ölçülmüş, biten bir önceki çalışma yok." },
+  plan_reference_note: { en: "(sent the same way: the server reads each one and decides whether it is a rules file; otherwise it is background, with the documents already in input/context)", tr: "(aynı şekilde gönderilir: sunucu her birini okuyup kural dosyası olup olmadığına karar verir; değilse input/context içindeki belgelerle birlikte arka plan belgesi olarak kullanılır)" },
+  plan_rules_note: { en: "The rules already in input/conventions stay in force. A file whose name exists with different content is refused by the server, never overwritten.", tr: "input/conventions içindeki kurallar geçerli kalır. Aynı adla zaten bulunan ama içeriği farklı bir dosyayı sunucu reddeder, üzerine yazmaz." },
+  queued: { en: "Queued as {id} ({mode} review, {privacy}). Open it under Runs to follow its progress.", tr: "{id} olarak sıraya alındı ({mode} incelemesi, {privacy}). İlerleyişini izlemek için Çalışmalar bölümünden açın." },
+  connect_first: { en: "Connect first.", tr: "Önce bağlanın." },
+  tick_first: { en: "Read the plan and tick the box first.", tr: "Önce planı okuyup kutuyu işaretleyin." },
+  plan_refused: { en: "The plan is refused; nothing was sent.", tr: "Plan reddedildi; hiçbir şey gönderilmedi." },
+  sending: { en: "Sending...", tr: "Gönderiliyor..." },
+  refused_start: { en: "Refused, nothing started: {message}", tr: "Reddedildi, hiçbir şey başlamadı: {message}" },
+  approvals_h: { en: "Waiting for a decision", tr: "Karar bekleyenler" },
+  approvals_connect: { en: "Connect to list pending decisions.", tr: "Bekleyen kararları listelemek için bağlanın." },
+  approvals_none: { en: "No run is waiting for a decision.", tr: "Karar bekleyen çalışma yok." },
+  sealed_timings: { en: "sealed run, timings only", tr: "mühürlü çalışma, yalnızca süreler" },
+  no_message_recorded: { en: "no message recorded", tr: "kayıtlı mesaj yok" },
+  open: { en: "Open", tr: "Aç" },
+  runs_h: { en: "Runs", tr: "Çalışmalar" },
+  runs_connect: { en: "Connect to list the runs.", tr: "Çalışmaları listelemek için bağlanın." },
+  runs_none: { en: "No runs yet.", tr: "Henüz çalışma yok." },
+  th_run: { en: "Run", tr: "Çalışma" },
+  th_state: { en: "State", tr: "Durum" },
+  th_outcome: { en: "Outcome", tr: "Sonuç" },
+  th_submitted: { en: "Submitted", tr: "Gönderilme zamanı" },
+  sealed_counts: { en: "(sealed: counts only)", tr: "(mühürlü: yalnızca sayılar)" },
+  sealed_what: { en: "What sealed means: a sealed run is a test whose answers must not leak, so this page shows only how many documents are done and how long it has taken. It can still be cancelled, and its questions can still be answered. See the desk guide, section 3.", tr: "Mühürlü ne demek: mühürlü çalışma, yanıtlarının dışarı sızmaması gereken bir sınav çalışmasıdır; bu yüzden sayfa yalnızca kaç belgenin bittiğini ve ne kadar süre geçtiğini gösterir. Yine de iptal edilebilir ve soruları yanıtlanabilir. Bkz. kullanım kılavuzu, bölüm 3." },
+  sealed_tip: { en: "A sealed run is a test whose answers must not leak: counts and timings only.", tr: "Mühürlü çalışma, yanıtlarının dışarı sızmaması gereken bir sınavdır: yalnızca sayılar ve süreler gösterilir." },
+  not_known: { en: "not known", tr: "bilinmiyor" },
+  none_yet: { en: "none yet", tr: "henüz yok" },
+  run_h: { en: "Run", tr: "Çalışma" },
+  run_choose: { en: "Choose a run.", tr: "Bir çalışma seçin." },
+  no_progress: { en: "No progress reading.", tr: "İlerleme ölçümü yok." },
+  not_measurable: { en: "not measurable: {why}", tr: "ölçülemiyor: {why}" },
+  no_reading: { en: "no reading", tr: "ölçüm yok" },
+  progress_h: { en: "Progress (measured)", tr: "İlerleme (ölçülen)" },
+  documents_done: { en: "Documents done", tr: "Biten belgeler" },
+  n_of_m: { en: "{n} of {m}", tr: "{m} belgeden {n}" },
+  elapsed: { en: "Elapsed", tr: "Geçen süre" },
+  rate: { en: "Rate", tr: "Hız" },
+  remaining: { en: "Remaining at that rate", tr: "Bu hızla kalan süre" },
+  unit_min: { en: "min", tr: "dk" },
+  unit_rate: { en: "documents/min", tr: "belge/dk" },
+  stopped: { en: "Stopped: {code}", tr: "Durdu: {code}" },
+  sealed_note: { en: "Sealed run: counts and timings only. {n} of {m} documents done. Findings and the reviewed document are not shown for a sealed run.", tr: "Mühürlü çalışma: yalnızca sayılar ve süreler. {m} belgeden {n} tanesi bitti. Mühürlü bir çalışmada bulgular ve incelenmiş belge gösterilmez." },
+  documents_h: { en: "Documents", tr: "Belgeler" },
+  read_document: { en: "Read reviewed document", tr: "İncelenmiş belgeyi oku" },
+  in_progress: { en: "in progress", tr: "sürüyor" },
+  not_finished: { en: "not finished", tr: "bitmedi" },
+  no_document_yet: { en: "No document has reached the review phase yet.", tr: "Henüz inceleme aşamasına gelen belge yok." },
+  cost_note: { en: "The cost of this run and its full report are in the full console.", tr: "Bu çalışmanın maliyeti ve raporun tamamı tam konsoldadır." },
+  findings_h: { en: "Findings", tr: "Bulgular" },
+  findings_none: { en: "No findings were recorded for this run. This does not certify a clean review.", tr: "Bu çalışma için bulgu kaydedilmedi. Bu, incelemenin temiz olduğu anlamına gelmez." },
+  findings_count: { en: "Findings ({n})", tr: "Bulgular ({n})" },
+  th_document: { en: "Document", tr: "Belge" },
+  th_unit: { en: "Unit", tr: "Birim" },
+  th_rule: { en: "Rule", tr: "Kural" },
+  th_verdict: { en: "Verdict", tr: "Değerlendirme" },
+  th_written_by: { en: "Written by", tr: "Yazan" },
+  th_explanation: { en: "Explanation", tr: "Açıklama" },
+  written_model: { en: "model.", tr: "model." },
+  written_python: { en: "Python", tr: "Python" },
+  model_findings_h: { en: "Model findings, not promoted ({n})", tr: "Model bulguları, kesinleşmiş bulguya yükseltilmedi ({n})" },
+  reviewed_h: { en: "Reviewed document: {id}", tr: "İncelenmiş belge: {id}" },
+  all_deliverables: { en: "All deliverables", tr: "Tüm çıktılar" },
+  cancel_run: { en: "Cancel this run", tr: "Bu çalışmayı iptal et" },
+  cancel_note: { en: "Cancelling stops further work and deletes nothing; partial output stays.", tr: "İptal etmek kalan işi durdurur, hiçbir şeyi silmez; o ana kadarki çıktı yerinde kalır." },
+  log_show: { en: "Show the end of the log", tr: "Kaydın sonunu göster" },
+  download: { en: "Download (zip):", tr: "İndir (zip):" },
+  cancel_done: { en: "Nothing was deleted; whatever the run wrote before the stop stays in its folder.", tr: "Hiçbir şey silinmedi; çalışmanın durmadan önce yazdığı her şey kendi klasöründe kalır." },
+  waiting_h: { en: "Waiting for your decision", tr: "Kararınızı bekliyor" },
+  sealed_question: { en: "Sealed run: the question is not shown, timings only. Asked {time}.", tr: "Mühürlü çalışma: soru gösterilmez, yalnızca süreler. Sorulduğu an: {time}." },
+  no_question_message: { en: "The run recorded no message for this question. Read the log before answering.", tr: "Çalışma bu soru için mesaj kaydetmedi. Yanıtlamadan önce kaydı okuyun." },
+  timeout_default: { en: "With no answer by {time}, it defaults to {default}.", tr: "{time} saatine kadar yanıt gelmezse {default} uygulanır." },
+  rationale: { en: "Rationale (optional)", tr: "Gerekçe (isteğe bağlı)" },
+  approve: { en: "Approve", tr: "Onayla" },
+  deny: { en: "Deny", tr: "Reddet" },
+  decision_recorded: { en: "Decision recorded: {decision}.", tr: "Karar kaydedildi: {decision}." },
+  decision_note: { en: "Recorded is not resumed: the run reads the decision the next time it checks, and its state here changes when it does.", tr: "Kaydedilmesi çalışmanın devam ettiği anlamına gelmez: çalışma kararı bir sonraki kontrolünde okur ve buradaki durumu o zaman değişir." },
+  no_message: { en: "no message", tr: "mesaj yok" },
+  code_n: { en: "(code {n})", tr: "(kod {n})" },
+  log_end: { en: "End of the log ({n} lines)", tr: "Kaydın sonu ({n} satır)" },
+  archive_partial: { en: "Partial archive: the run has not finished successfully, so documents or files may be missing.", tr: "Eksik arşiv: çalışma başarıyla bitmediği için bazı belgeler ya da dosyalar eksik olabilir." },
+  archive_complete: { en: "Complete archive.", tr: "Eksiksiz arşiv." },
+  confirm_cancel: { en: "Cancel run {id}? Further work stops; nothing is deleted.", tr: "{id} çalışması iptal edilsin mi? Sonraki iş durur; hiçbir şey silinmez." },
+  confirm_approve: { en: "Approve for run {id}? The run reads this answer the next time it checks.", tr: "{id} çalışmasının sorusu onaylansın mı? Çalışma bu yanıtı bir sonraki kontrolünde okur." },
+  confirm_deny: { en: "Deny for run {id}? The run reads this answer the next time it checks.", tr: "{id} çalışmasının sorusu reddedilsin mi? Çalışma bu yanıtı bir sonraki kontrolünde okur." }
+};
+</script>
 <script>
 var DeskViews = (function () {
+  var LANG = "en";
+  function setLang(l) { LANG = l === "tr" ? "tr" : "en"; }
+  // The page's one text lookup. Parts not given stay as {name} so a caller can place HTML there.
+  function t(key, params) {
+    var row = typeof DESK_TEXT !== "undefined" && Object.prototype.hasOwnProperty.call(DESK_TEXT, key) ? DESK_TEXT[key] : null;
+    var text = row ? (row[LANG] || row.en) : String(key);
+    return !params ? text : text.replace(/\{(\w+)\}/g, function (m, k) {
+      return Object.prototype.hasOwnProperty.call(params, k) ? String(params[k]) : m;
+    });
+  }
+  // Turkish-only display maps; English text is left as the server sent it.
+  function modeLabel(m) { return LANG === "tr" ? ({ wide: "geniş", paired: "eşli" }[m] || m) : m; }
+  function defaultLabel(d) { return LANG === "tr" && d === "DEFERRED" ? "ERTELENDİ" : d; }
+  function decisionLabel(d) {
+    if (LANG !== "tr") { return d; }
+    var s = String(d).toUpperCase();
+    return s.indexOf("APPROVE") === 0 ? "Onaylandı" : (s.indexOf("DENY") === 0 || s.indexOf("DENIED") === 0 ? "Reddedildi" : d);
+  }
   function esc(v) {
     return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, function (c) {
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
-  function show(v, none) { return v === null || v === undefined || v === "" ? '<span class="muted">' + esc(none || "not known") + "</span>" : esc(v); }
+  function show(v, none) { return v === null || v === undefined || v === "" ? '<span class="muted">' + esc(none || t("not_known")) + "</span>" : esc(v); }
+  // Puts ready HTML where a {part} stands in an escaped sentence.
+  function fill(text, part, html) { return esc(text).replace("{" + part + "}", function () { return html; }); }
   var LIVE = { queued: 1, running: 1, awaiting_approval: 1 };
 
   function isSealed(record) { return !!record && record.exposure === "sealed"; }
@@ -72,66 +246,71 @@ var DeskViews = (function () {
     ["conventions", "context", "operational"].forEach(function (name) {
       var f = folders[name] || { present: false, files: [], count: 0 };
       html += "<h3>input/" + esc(name) + "</h3>";
-      if (!f.present) { html += '<p class="muted">This folder is not present.</p>'; return; }
-      if (!f.count) { html += '<p class="muted">No files.</p>'; return; }
-      html += "<ul>" + f.files.map(function (x) { return "<li>" + esc(x.name) + ' <span class="muted">' + esc(x.bytes) + " bytes</span></li>"; }).join("") + "</ul>";
-      if (f.truncated) { html += '<p class="muted">' + esc(f.count) + " files; the first " + esc(f.files.length) + " are listed.</p>"; }
+      if (!f.present) { html += '<p class="muted">' + esc(t("folder_missing")) + "</p>"; return; }
+      if (!f.count) { html += '<p class="muted">' + esc(t("folder_empty")) + "</p>"; return; }
+      html += "<ul>" + f.files.map(function (x) { return "<li>" + esc(x.name) + ' <span class="muted">' + esc(t("bytes", { n: x.bytes })) + "</span></li>"; }).join("") + "</ul>";
+      if (f.truncated) { html += '<p class="muted">' + esc(t("files_listed", { n: f.count, m: f.files.length })) + "</p>"; }
     });
     var rules = (data && data.conventions_compiled) || [];
-    html += "<h3>Compiled rules</h3>" + (rules.length
+    html += "<h3>" + esc(t("rules_h")) + "</h3>" + (rules.length
       ? "<p>" + rules.map(function (r) { return esc(r.id) + (r.category ? " (" + esc(r.category) + ")" : ""); }).join(", ") + "</p>"
-      : '<p class="muted">No rules read yet: the rules in input/conventions are read when a run starts. <span class="muted">(Technical detail: config/convention_registry.json is absent or empty.)</span></p>');
+      : '<p class="muted">' + esc(t("rules_none")) + ' <span class="muted">' + esc(t("rules_none_tech")) + "</span></p>");
     return html;
   }
 
   function runsHtml(runs) {
-    if (!runs || !runs.length) { return '<p class="muted">No runs yet.</p>'; }
-    return '<div class="table-wrap"><table><tr><th>Run</th><th>State</th><th>Outcome</th><th>Submitted</th><th></th></tr>' +
+    if (!runs || !runs.length) { return '<p class="muted">' + esc(t("runs_none")) + "</p>"; }
+    return '<div class="table-wrap"><table><tr><th>' + esc(t("th_run")) + "</th><th>" + esc(t("th_state")) + "</th><th>" + esc(t("th_outcome")) +
+      "</th><th>" + esc(t("th_submitted")) + "</th><th></th></tr>" +
       runs.slice().reverse().map(function (r) {
-        return "<tr><td>" + esc(r.run_id) + (isSealed(r) ? ' <span class="muted">(sealed: counts only)</span>' : "") + "</td><td>" + show(r.state) +
-          "</td><td>" + show(r.outcome, "none yet") + "</td><td>" + show(r.submitted_at) +
-          '</td><td><button data-run="' + esc(r.run_id) + '">Open</button></td></tr>';
+        return "<tr><td>" + esc(r.run_id) + (isSealed(r) ? ' <span class="muted" title="' + esc(t("sealed_tip")) + '">' + esc(t("sealed_counts")) + "</span>" : "") + "</td><td>" + show(r.state) +
+          "</td><td>" + show(r.outcome, t("none_yet")) + "</td><td>" + show(r.submitted_at) +
+          '</td><td><button data-run="' + esc(r.run_id) + '">' + esc(t("open")) + "</button></td></tr>";
       }).join("") + "</table></div>";
   }
 
   function progressHtml(p) {
-    if (!p) { return '<p class="muted">No progress reading.</p>'; }
+    if (!p) { return '<p class="muted">' + esc(t("no_progress")) + "</p>"; }
     var why = p.not_measurable || {};
-    function cell(v, key, unit) { return v === null || v === undefined ? '<span class="muted">not measurable: ' + esc(why[key] || "no reading") + "</span>" : esc(v) + (unit ? " " + unit : ""); }
-    return '<h3>Progress (measured)</h3><div class="table-wrap"><table>' +
-      "<tr><td>Documents done</td><td>" + esc(p.documents_done) + " of " + cell(p.documents_total, "total") + "</td></tr>" +
-      "<tr><td>Elapsed</td><td>" + cell(p.elapsed_seconds === null || p.elapsed_seconds === undefined ? null : (p.elapsed_seconds / 60).toFixed(1), "elapsed", "min") + "</td></tr>" +
-      "<tr><td>Rate</td><td>" + cell(p.rate_documents_per_minute, "rate", "documents/min") + "</td></tr>" +
-      "<tr><td>Remaining at that rate</td><td>" + cell(p.remaining_minutes, "remaining", "min") + "</td></tr></table></div>" +
+    function cell(v, key, unit) {
+      return v === null || v === undefined ? '<span class="muted">' + esc(t("not_measurable", { why: why[key] || t("no_reading") })) + "</span>"
+        : esc(v) + (unit ? " " + esc(t(unit)) : "");
+    }
+    return "<h3>" + esc(t("progress_h")) + '</h3><div class="table-wrap"><table>' +
+      "<tr><td>" + esc(t("documents_done")) + "</td><td>" + fill(t("n_of_m", { n: p.documents_done }), "m", cell(p.documents_total, "total")) + "</td></tr>" +
+      "<tr><td>" + esc(t("elapsed")) + "</td><td>" + cell(p.elapsed_seconds === null || p.elapsed_seconds === undefined ? null : (p.elapsed_seconds / 60).toFixed(1), "elapsed", "unit_min") + "</td></tr>" +
+      "<tr><td>" + esc(t("rate")) + "</td><td>" + cell(p.rate_documents_per_minute, "rate", "unit_rate") + "</td></tr>" +
+      "<tr><td>" + esc(t("remaining")) + "</td><td>" + cell(p.remaining_minutes, "remaining", "unit_min") + "</td></tr></table></div>" +
       (p.phase_note ? '<p class="muted">' + esc(p.phase_note) + "</p>" : "") +
       (p.reading ? '<p class="muted">' + esc(p.reading) + "</p>" : "");
   }
 
   function runHtml(record) {
     var html = "<p><b>" + esc(record.run_id) + "</b>: " + show(record.state) + (record.outcome ? ", " + esc(record.outcome) : "") + "</p>";
-    if (record.stop_reason && record.stop_reason.code) { html += "<p>Stopped: " + esc(record.stop_reason.code) + (record.stop_reason.detail ? ", " + esc(record.stop_reason.detail) : "") + "</p>"; }
+    if (record.stop_reason && record.stop_reason.code) { html += "<p>" + esc(t("stopped", { code: record.stop_reason.code })) + (record.stop_reason.detail ? ", " + esc(record.stop_reason.detail) : "") + "</p>"; }
     if (isSealed(record)) {
-      return html + '<p class="muted">Sealed run: counts and timings only. ' + esc(record.documents_done || 0) + " of " + esc(record.document_count || 0) +
-        " documents done. Findings and the reviewed document are not shown for a sealed run.</p>";
+      return html + '<p class="muted">' + esc(t("sealed_note", { n: record.documents_done || 0, m: record.document_count || 0 })) + "</p>" +
+        '<p class="muted">' + esc(t("sealed_what")) + "</p>";
     }
     var docs = record.documents || [];
-    html += "<h3>Documents</h3>" + (docs.length ? "<ul>" + docs.map(function (d) {
+    html += "<h3>" + esc(t("documents_h")) + "</h3>" + (docs.length ? "<ul>" + docs.map(function (d) {
       return "<li>" + esc(d.doc_id) + " " + (d.status === "done"
-        ? '<button data-doc="' + esc(d.doc_id) + '">Read reviewed document</button>'
-        : '<span class="muted">' + (LIVE[record.state] ? "in progress" : "not finished") + "</span>") + "</li>";
-    }).join("") + "</ul>" : '<p class="muted">No document has reached the review phase yet.</p>');
-    return html + '<p class="muted">The cost of this run and its full report are in the full console.</p>';
+        ? '<button data-doc="' + esc(d.doc_id) + '">' + esc(t("read_document")) + "</button>"
+        : '<span class="muted">' + esc(LIVE[record.state] ? t("in_progress") : t("not_finished")) + "</span>") + "</li>";
+    }).join("") + "</ul>" : '<p class="muted">' + esc(t("no_document_yet")) + "</p>");
+    return html + '<p class="muted">' + esc(t("cost_note")) + "</p>";
   }
 
   // HONEST-OUTPUT-A: every model-written record stays visible and carries the server's own mark.
   function findingsHtml(data, mark) {
     var rows = (data && data.findings) || [];
-    if (!rows.length) { return '<h3>Findings</h3><p class="muted">No findings were recorded for this run. This does not certify a clean review.</p>'; }
-    return "<h3>Findings (" + esc(rows.length) + ')</h3><div class="table-wrap"><table><tr><th>Document</th><th>Unit</th><th>Rule</th><th>Verdict</th><th>Written by</th><th>Explanation</th></tr>' +
+    if (!rows.length) { return "<h3>" + esc(t("findings_h")) + '</h3><p class="muted">' + esc(t("findings_none")) + "</p>"; }
+    return "<h3>" + esc(t("findings_count", { n: rows.length })) + '</h3><div class="table-wrap"><table><tr><th>' + esc(t("th_document")) + "</th><th>" + esc(t("th_unit")) +
+      "</th><th>" + esc(t("th_rule")) + "</th><th>" + esc(t("th_verdict")) + "</th><th>" + esc(t("th_written_by")) + "</th><th>" + esc(t("th_explanation")) + "</th></tr>" +
       rows.map(function (f) {
         var model = f.written_by !== "python";
         return '<tr class="' + (model ? "model-item" : "python-item") + '"><td>' + esc(f.doc_id) + "</td><td>" + esc(f.unit_id) + "</td><td>" + esc(f.source_rule_id || f.rule_id) +
-          "</td><td>" + show(f.record_verdict) + "</td><td>" + (model ? "model. " + esc(mark || "") : "Python") + "</td><td>" + esc(f.explanation) + "</td></tr>";
+          "</td><td>" + show(f.record_verdict) + "</td><td>" + (model ? esc(t("written_model")) + " " + esc(mark || "") : esc(t("written_python"))) + "</td><td>" + esc(f.explanation) + "</td></tr>";
       }).join("") + "</table></div>";
   }
 
@@ -140,13 +319,13 @@ var DeskViews = (function () {
     var items = [];
     docs.forEach(function (d) { (d.items || []).forEach(function (i) { items.push([d.doc_id, i]); }); });
     if (!items.length) { return ""; }
-    return "<h3>Model findings, not promoted (" + esc(items.length) + ")</h3><ul>" + items.map(function (p) {
+    return "<h3>" + esc(t("model_findings_h", { n: items.length })) + "</h3><ul>" + items.map(function (p) {
       return '<li class="model-item">' + esc(p[0]) + " " + esc(p[1].unit_id) + " " + esc(p[1].rule_id) + ": " + esc(p[1].line || p[1].model_wrote) + " <i>" + esc(p[1].mark || mark) + "</i></li>";
     }).join("") + "</ul>";
   }
 
   function reviewedHtml(docId, text) {
-    return "<h3>Reviewed document: " + esc(docId) + "</h3><pre>" + esc(text) + "</pre>";
+    return "<h3>" + esc(t("reviewed_h", { id: docId })) + "</h3><pre>" + esc(text) + "</pre>";
   }
 
   // ---- Start a review (step 2). The page only builds the fields /submit already takes;
@@ -154,43 +333,37 @@ var DeskViews = (function () {
   // refuses a Sensitive one while the privacy layer is inactive.
   // "Reference" and "Rules file" are sent the same way: the server reads each file and decides
   // whether it is a rules file; only the review targets and earlier versions are named to it.
-  var ROLES = { target: "Review target", prior: "Earlier version", grounding: "Reference (background)", rules: "Rules file (the server decides)" };
+  var ROLES = { target: "role_target", prior: "role_prior", grounding: "role_grounding", rules: "role_rules" };
 
   // Where the work runs and whether it costs money, from /health's backend_profile.
   function whereHtml(health) {
     var profile = health && health.backend_profile;
-    if (profile === "local") { return "Local: the review runs on the computer that runs this server, with a local model. Document text is not sent to model providers and there are no provider charges."; }
-    if (profile === "cloud" || profile === "api") { return "Cloud: document text is sent to the configured model providers, and their usage charges apply. The cost of each run is in the full console."; }
-    return "Where this server runs the review is not known (no backend profile reported).";
+    if (profile === "local") { return t("where_local"); }
+    if (profile === "cloud" || profile === "api") { return t("where_cloud"); }
+    return t("where_unknown");
   }
 
   function privacyNote(health, privacy) {
     var active = !!(health && health.sensitive_layer_active);
-    if (privacy === "sensitive") {
-      return active ? "Sensitive: the privacy protection is active, so redaction stays on and the server adds no override flag."
-        : "Sensitive cannot start here: the privacy protection is inactive (not switched on) in this alpha, so the server refuses a Sensitive review before any file is used.";
-    }
-    if (privacy === "normal") {
-      return "Normal: nothing in the documents is redacted (blacked out) for this run. Technical detail: the server adds " +
-        "--sensitivity-layer-inactive-override and --no-redaction-override for this run, as it does for the console.";
-    }
-    return "Choose Normal or Sensitive. The privacy protection is " + (active ? "active." : "inactive in this alpha, so only Normal can start.");
+    if (privacy === "sensitive") { return active ? t("privacy_sensitive_on") : t("privacy_sensitive_off"); }
+    if (privacy === "normal") { return t("privacy_normal"); }
+    return t("choose_privacy") + " " + (active ? t("protection_active") : t("protection_inactive"));
   }
 
   function startPlan(files, roles, privacy, health, question) {
     var errors = [], groups = { target: [], prior: [], grounding: [], rules: [] }, seen = {};
     (files || []).forEach(function (f) {
       var key = String(f.name).toLowerCase();
-      if (seen[key]) { errors.push("Two selected files are named " + f.name + ". Rename one and choose them again."); }
+      if (seen[key]) { errors.push(t("err_duplicate", { name: f.name })); }
       seen[key] = 1;
       var role = (roles || {})[f.name];
       (groups[role] || groups.grounding).push(f.name);
     });
-    if (!files || !files.length) { errors.push("Choose at least one file."); }
-    else if (!groups.target.length) { errors.push("Mark at least one file as a review target."); }
-    if (privacy !== "normal" && privacy !== "sensitive") { errors.push("Choose Normal or Sensitive."); }
+    if (!files || !files.length) { errors.push(t("err_no_file")); }
+    else if (!groups.target.length) { errors.push(t("err_no_target")); }
+    if (privacy !== "normal" && privacy !== "sensitive") { errors.push(t("choose_privacy")); }
     if (privacy === "sensitive" && !(health && health.sensitive_layer_active)) {
-      errors.push("Sensitive cannot start while the privacy layer is inactive. Nothing will be uploaded.");
+      errors.push(t("err_sensitive_off"));
     }
     var fields = errors.length ? null : {
       task: "review", intake_mode: "standalone",
@@ -214,30 +387,38 @@ var DeskViews = (function () {
   }
 
   function rolesHtml(files, roles) {
-    if (!files || !files.length) { return '<p class="muted">Choose files, then give each one a role.</p>'; }
-    return '<div class="table-wrap"><table><tr><th>File</th><th>Role</th></tr>' + files.map(function (f, i) {
+    if (!files || !files.length) { return '<p class="muted">' + esc(t("choose_files")) + "</p>"; }
+    return '<div class="table-wrap"><table><tr><th>' + esc(t("th_file")) + "</th><th>" + esc(t("th_role")) + "</th></tr>" + files.map(function (f, i) {
       var role = (roles || {})[f.name] || "grounding";
-      return "<tr><td>" + esc(f.name) + ' <span class="muted">' + esc(f.size) + ' bytes</span></td><td><select data-role-file="' + i + '">' +
-        Object.keys(ROLES).map(function (k) { return '<option value="' + k + '"' + (k === role ? " selected" : "") + ">" + esc(ROLES[k]) + "</option>"; }).join("") +
+      return "<tr><td>" + esc(f.name) + ' <span class="muted">' + esc(t("bytes", { n: f.size })) + '</span></td><td><select data-role-file="' + i + '">' +
+        Object.keys(ROLES).map(function (k) { return '<option value="' + k + '"' + (k === role ? " selected" : "") + ">" + esc(t(ROLES[k])) + "</option>"; }).join("") +
         "</select></td></tr>";
     }).join("") + "</table></div>";
   }
 
-  function list(names) { return names.length ? names.map(esc).join(", ") : '<span class="muted">none</span>'; }
+  function list(names) { return names.length ? names.map(esc).join(", ") : '<span class="muted">' + esc(t("none")) + "</span>"; }
 
-  function startPlanHtml(p) {
-    var html = "<h3>Plan</h3><p>" + esc(p.note) + "</p>";
+  // The expected time before a start: documents to review times the measured minutes per
+  // document of earlier finished runs (the server's duration_basis); never a typed-in figure.
+  function expectedHtml(p, basis) {
+    var m = basis && basis.minutes_per_document, n = p.targets.length;
+    if (m === null || m === undefined || !n) { return '<span class="muted">' + esc(t("expected_none")) + "</span>"; }
+    return esc(t("expected_value", { x: (Math.round(m * n * 10) / 10).toFixed(1), n: n, k: basis.runs_used, m: m }));
+  }
+
+  function startPlanHtml(p, basis) {
+    var html = "<h3>" + esc(t("plan_h")) + "</h3><p>" + esc(p.note) + "</p>";
     if (!p.ok) { return html + '<ul class="error">' + p.errors.map(function (e) { return "<li>" + esc(e) + "</li>"; }).join("") + "</ul>"; }
     return html + '<div class="table-wrap"><table>' +
-      "<tr><td>Review</td><td>" + list(p.targets) + "</td></tr>" +
-      "<tr><td>Earlier versions</td><td>" + list(p.prior) + "</td></tr>" +
-      "<tr><td>Reference and rules files</td><td>" + list(p.grounding.concat(p.rules)) + ' <span class="muted">(sent the same way: the server reads each one and decides whether it is a rules file; otherwise it is background, with the documents already in input/context)</span></td></tr>' +
-      "</table></div><p class=\"muted\">The rules already in input/conventions stay in force. A file whose name exists with different content is refused by the server, never overwritten.</p>";
+      "<tr><td>" + esc(t("plan_review")) + "</td><td>" + list(p.targets) + "</td></tr>" +
+      "<tr><td>" + esc(t("plan_prior")) + "</td><td>" + list(p.prior) + "</td></tr>" +
+      "<tr><td>" + esc(t("plan_expected")) + "</td><td>" + expectedHtml(p, basis) + "</td></tr>" +
+      "<tr><td>" + esc(t("plan_reference")) + "</td><td>" + list(p.grounding.concat(p.rules)) + ' <span class="muted">' + esc(t("plan_reference_note")) + "</span></td></tr>" +
+      '</table></div><p class="muted">' + esc(t("plan_rules_note")) + "</p>";
   }
 
   function submitResultHtml(answer) {
-    return "<span>Queued as " + esc(answer.run_id) + " (" + esc(answer.review_mode) + " review, " +
-      (answer.sensitive ? "Sensitive" : "Normal") + "). Open it under Runs to follow its progress.</span>";
+    return "<span>" + esc(t("queued", { id: answer.run_id, mode: modeLabel(answer.review_mode), privacy: answer.sensitive ? t("sensitive") : t("normal") })) + "</span>";
   }
 
   // ---- Cancel, decisions, log and downloads (step 3). A sealed run gets cancel and the
@@ -251,7 +432,7 @@ var DeskViews = (function () {
     if (record.has_log) { acts.log = "/runs/" + id + "/log"; }
     var done = (record.documents || []).filter(function (d) { return d && d.status === "done"; });
     if (done.length) {
-      acts.downloads.push({ label: "All deliverables", path: "/runs/" + id + "/deliverables" });
+      acts.downloads.push({ label: t("all_deliverables"), path: "/runs/" + id + "/deliverables" });
       done.forEach(function (d) { acts.downloads.push({ label: d.doc_id, path: "/runs/" + id + "/deliverables/" + encodeURIComponent(d.doc_id) }); });
     }
     return acts;
@@ -259,43 +440,43 @@ var DeskViews = (function () {
 
   function actionsHtml(record) {
     var a = actions(record), html = "";
-    if (a.cancel) { html += '<p><button data-cancel="' + esc(record.run_id) + '">Cancel this run</button> <span class="muted">Cancelling stops further work and deletes nothing; partial output stays.</span></p>'; }
-    if (a.log) { html += '<p><button data-log="' + esc(a.log) + '">Show the end of the log</button></p>'; }
+    if (a.cancel) { html += '<p><button data-cancel="' + esc(record.run_id) + '">' + esc(t("cancel_run")) + '</button> <span class="muted">' + esc(t("cancel_note")) + "</span></p>"; }
+    if (a.log) { html += '<p><button data-log="' + esc(a.log) + '">' + esc(t("log_show")) + "</button></p>"; }
     if (a.downloads.length) {
-      html += "<p>Download (zip): " + a.downloads.map(function (d) { return '<button data-download="' + esc(d.path) + '">' + esc(d.label) + "</button>"; }).join(" ") + "</p>";
+      html += "<p>" + esc(t("download")) + " " + a.downloads.map(function (d) { return '<button data-download="' + esc(d.path) + '">' + esc(d.label) + "</button>"; }).join(" ") + "</p>";
     }
     return html;
   }
 
   function cancelResultHtml(record) {
     return "<p>" + esc(record.run_id) + ": " + show(record.state) + (record.stop_reason && record.stop_reason.detail ? ", " + esc(record.stop_reason.detail) : "") +
-      '. <span class="muted">Nothing was deleted; whatever the run wrote before the stop stays in its folder.</span></p>';
+      '. <span class="muted">' + esc(t("cancel_done")) + "</span></p>";
   }
 
   function approvalHtml(record) {
     var pa = record && record.pending_approval;
     if (!pa) { return ""; }
-    var html = "<h3>Waiting for your decision</h3>";
+    var html = "<h3>" + esc(t("waiting_h")) + "</h3>";
     if (isSealed(record)) {
-      html += '<p class="muted">Sealed run: the question is not shown, timings only. Asked ' + show(pa.asked_at) + ".</p>";
+      html += '<p class="muted">' + fill(t("sealed_question"), "time", show(pa.asked_at)) + "</p>";
     } else if (pa.message || pa.topic) {
       html += "<p>" + esc(pa.message || pa.topic) + "</p>";
       var keys = Object.keys(pa.payload || {}).filter(function (k) { return k !== "message"; });
       if (keys.length) { html += '<div class="table-wrap"><table>' + keys.map(function (k) { return "<tr><td>" + esc(k) + "</td><td>" + esc(typeof pa.payload[k] === "object" ? JSON.stringify(pa.payload[k]) : pa.payload[k]) + "</td></tr>"; }).join("") + "</table></div>"; }
     } else {
-      html += '<p class="muted">The run recorded no message for this question. Read the log before answering.</p>';
+      html += '<p class="muted">' + esc(t("no_question_message")) + "</p>";
     }
-    if (pa.timeout_at) { html += '<p class="muted">With no answer by ' + esc(pa.timeout_at) + ", it defaults to " + esc(pa.default_on_timeout || "DEFERRED") + ".</p>"; }
-    return html + '<p><label>Rationale (optional) <input type="text" data-rationale="' + esc(record.run_id) + '" size="40"></label> ' +
-      '<button data-approve="' + esc(record.run_id) + '" data-decision="APPROVE">Approve</button> ' +
-      '<button data-approve="' + esc(record.run_id) + '" data-decision="DENY">Deny</button></p>';
+    if (pa.timeout_at) { html += '<p class="muted">' + esc(t("timeout_default", { time: pa.timeout_at, default: defaultLabel(pa.default_on_timeout || "DEFERRED") })) + "</p>"; }
+    return html + '<p><label>' + esc(t("rationale")) + ' <input type="text" data-rationale="' + esc(record.run_id) + '" size="40"></label> ' +
+      '<button data-approve="' + esc(record.run_id) + '" data-decision="APPROVE">' + esc(t("approve")) + "</button> " +
+      '<button data-approve="' + esc(record.run_id) + '" data-decision="DENY">' + esc(t("deny")) + "</button></p>";
   }
 
   function approvalBody(decision, rationale) { return { decision: String(decision), rationale: String(rationale || "").trim() }; }
 
   // The server records the decision; the run reads it when it next checks and decides what it means.
   function approvalResultHtml(answer) {
-    return "<p>Decision recorded: " + esc(answer.decision) + '. <span class="muted">Recorded is not resumed: the run reads the decision the next time it checks, and its state here changes when it does.</span></p>';
+    return "<p>" + esc(t("decision_recorded", { decision: decisionLabel(answer.decision) })) + ' <span class="muted">' + esc(t("decision_note")) + "</span></p>";
   }
 
   // A refusal's own message, not the raw answer: FastAPI's {"detail": ...} when present.
@@ -310,17 +491,17 @@ var DeskViews = (function () {
     } else if (detail && typeof detail === "object") {
       detail = detail.error || detail.message || detail.reason || JSON.stringify(detail);
     }
-    var text = String(detail || body || "").slice(0, 300) || "no message";
-    return text + " (code " + status + ")";
+    var text = String(detail || body || "").slice(0, 300) || t("no_message");
+    return text + " " + t("code_n", { n: status });
   }
 
   function approvalsHtml(data) {
     var rows = (data && data.approvals) || [];
-    if (!rows.length) { return '<p class="muted">No run is waiting for a decision.</p>'; }
+    if (!rows.length) { return '<p class="muted">' + esc(t("approvals_none")) + "</p>"; }
     return "<ul>" + rows.map(function (a) {
       var sealed = a.exposure === "sealed";
-      return "<li>" + esc(a.run_id) + ": " + (sealed ? '<span class="muted">sealed run, timings only</span>' : esc(a.message || a.topic || "no message recorded")) +
-        ' <button data-run="' + esc(a.run_id) + '">Open</button></li>';
+      return "<li>" + esc(a.run_id) + ": " + (sealed ? '<span class="muted">' + esc(t("sealed_timings")) + "</span>" : esc(a.message || a.topic || t("no_message_recorded"))) +
+        ' <button data-run="' + esc(a.run_id) + '">' + esc(t("open")) + "</button></li>";
     }).join("") + "</ul>";
   }
 
@@ -331,11 +512,11 @@ var DeskViews = (function () {
 
   function logHtml(text) {
     var tail = logTail(text, 40);
-    return "<h3>End of the log (" + esc(tail.length) + " lines)</h3><pre>" + esc(tail.join("\n")) + "</pre>";
+    return "<h3>" + esc(t("log_end", { n: tail.length })) + "</h3><pre>" + esc(tail.join("\n")) + "</pre>";
   }
 
   function downloadNote(partial) {
-    return partial ? "Partial archive: the run has not finished successfully, so documents or files may be missing." : "Complete archive.";
+    return partial ? t("archive_partial") : t("archive_complete");
   }
 
   return { esc: esc, plan: plan, isSealed: isSealed, live: function (r) { return !!LIVE[r && r.state]; },
@@ -345,7 +526,8 @@ var DeskViews = (function () {
            startPlanHtml: startPlanHtml, submitResultHtml: submitResultHtml, actions: actions, actionsHtml: actionsHtml,
            cancelResultHtml: cancelResultHtml, approvalHtml: approvalHtml, approvalBody: approvalBody,
            approvalResultHtml: approvalResultHtml, approvalsHtml: approvalsHtml, logTail: logTail, logHtml: logHtml,
-           downloadNote: downloadNote, whereHtml: whereHtml, errorText: errorText };
+           downloadNote: downloadNote, whereHtml: whereHtml, errorText: errorText,
+           t: t, setLang: setLang, lang: function () { return LANG; }, languages: ["en", "tr"] };
 })();
 
 (function () {
@@ -355,16 +537,70 @@ var DeskViews = (function () {
   // only); the page then connects with no token. Anywhere else the token is asked for.
   var keyless = typeof DESK_ACCESS !== "undefined" && DESK_ACCESS === "keyless-local";
   function $(id) { return document.getElementById(id); }
+  var t = DeskViews.t, esc = DeskViews.esc;
   var RESULTS = "https://github.com/seckinozbek1/project-shimmer-deployment/blob/main/docs/RESULTS.md";
-  $("alpha-note").innerHTML += ' Measured results: <a target="_blank" rel="noopener" href="' + RESULTS + '">docs/RESULTS.md</a>.';
+
+  // DESK-L: what each region shows is kept as a function of the current language, so choosing
+  // the other language draws every region again from what the page already holds. It reads
+  // nothing from the server and sends nothing: no new request.
+  var views = {};
+  function paint(id, fn, mode) {
+    views[id] = { fn: fn, mode: mode || "html" };
+    render(id);
+  }
+  function render(id) {
+    var v = views[id], el = v && $(id);
+    if (el) { el[v.mode === "text" ? "textContent" : "innerHTML"] = v.fn(); }
+  }
+  function unpaint(id) { delete views[id]; $(id).innerHTML = ""; }
+  function repaintAll() { Object.keys(views).forEach(render); }
+
+  // The page's own fixed texts: element id, key.
+  var STATIC = { "desk-title": "title", "t-language": "language", "t-alpha-head": "alpha_head", "t-alpha-body": "alpha_body",
+    "t-intro": "intro", "t-intro-pre": "intro_pre", "t-intro-post": "intro_post", "t-token": "token", "t-connect": "connect",
+    "t-in-place": "in_place", "t-start": "start_h", "t-start-note": "start_note", "t-files": "files", "t-question": "question",
+    "t-privacy": "privacy", "t-normal": "normal", "t-sensitive": "sensitive", "t-confirm": "confirm_plan",
+    "start-submit": "start_submit", "t-approvals": "approvals_h", "t-runs": "runs_h", "t-run": "run_h" };
+  function applyStatic() {
+    Object.keys(STATIC).forEach(function (id) { $(id).textContent = t(STATIC[id]); });
+    document.title = t("title");
+    if (document.documentElement) { document.documentElement.lang = DeskViews.lang(); }
+    paint("t-results", function () {
+      return esc(t("results")) + ' <a target="_blank" rel="noopener" href="' + RESULTS + '">docs/RESULTS.md</a>.';
+    });
+  }
+
+  // Remembered in this browser only (never sent anywhere); English when nothing is stored.
+  var LANG_KEY = "shimmer_desk_language";
+  function storedLanguage() {
+    try { return localStorage.getItem(LANG_KEY) === "tr" ? "tr" : "en"; } catch (e) { return "en"; }
+  }
+  function setLanguage(lang) {
+    lang = lang === "tr" ? "tr" : "en";
+    DeskViews.setLang(lang);
+    try { localStorage.setItem(LANG_KEY, lang); } catch (e) {}
+    $("desk-language").value = lang;
+    var typed = document.querySelector("[data-rationale]"), typedText = typed ? typed.value : "";
+    applyStatic();
+    repaintAll();
+    var again = document.querySelector("[data-rationale]");
+    if (again && typedText) { again.value = typedText; }
+  }
+
   function send(path, options) {
     options = options || {};
     options.headers = Object.assign(token ? { Authorization: "Bearer " + token } : {}, options.headers || {});
     return fetch(path, options).then(function (r) {
-      if (!r.ok) { return r.text().then(function (t) { throw new Error(DeskViews.errorText(r.status, t)); }); }
+      if (!r.ok) { return r.text().then(function (body) { var e = new Error(DeskViews.errorText(r.status, body)); e.status = r.status; e.body = body; throw e; }); }
       return r;
     });
   }
+  // The refusal's text is made when it is drawn, so it follows the language chosen then.
+  function errText(e) { return e && e.status !== undefined ? DeskViews.errorText(e.status, e.body) : String(e && e.message); }
+  function fail(id) {
+    return function (e) { paint(id, function () { return '<p class="error">' + esc(errText(e)) + "</p>"; }); };
+  }
+  function say(id, key, params) { paint(id, function () { return esc(t(key, params)); }); }
   function call(path, asText) {
     return send(path).then(function (r) { return asText ? r.text() : r.json(); });
   }
@@ -376,8 +612,8 @@ var DeskViews = (function () {
     return DeskViews.startPlan(chosen.map(function (f) { return { name: f.name, size: f.size }; }), roles, privacy(), health, $("start-question").value);
   }
   function refreshPlan() {
-    $("start-roles").innerHTML = DeskViews.rolesHtml(chosen, roles);
-    $("start-plan").innerHTML = DeskViews.startPlanHtml(currentPlan());
+    paint("start-roles", function () { return DeskViews.rolesHtml(chosen, roles); });
+    paint("start-plan", function () { return DeskViews.startPlanHtml(currentPlan(), durationBasis); });
   }
   // Any change to the plan other than the tick itself (files, roles, privacy, question,
   // the server's own reading) clears the tick, so a paid start is never confirmed on an old plan.
@@ -386,7 +622,7 @@ var DeskViews = (function () {
     refreshPlan();
   }
   function loadApprovals() {
-    return call("/approvals").then(function (d) { $("approvals").innerHTML = DeskViews.approvalsHtml(d); }, fail($("approvals")));
+    return call("/approvals").then(function (d) { paint("approvals", function () { return DeskViews.approvalsHtml(d); }); }, fail("approvals"));
   }
   $("start-files").addEventListener("change", function () {
     chosen = Array.prototype.slice.call($("start-files").files || []); roles = {};
@@ -395,43 +631,47 @@ var DeskViews = (function () {
     planChanged();
   });
   document.addEventListener("change", function (ev) {
-    var t = ev.target;
-    if (t.getAttribute && t.getAttribute("data-role-file") !== null && chosen[+t.getAttribute("data-role-file")]) {
-      roles[chosen[+t.getAttribute("data-role-file")].name] = t.value; planChanged();
+    var el = ev.target;
+    if (el.getAttribute && el.getAttribute("data-role-file") !== null && chosen[+el.getAttribute("data-role-file")]) {
+      roles[chosen[+el.getAttribute("data-role-file")].name] = el.value; planChanged();
     }
-    if (t.name === "start-privacy") { planChanged(); }
+    if (el.name === "start-privacy") { planChanged(); }
   });
   $("start-question").addEventListener("input", planChanged);
+  $("desk-language").addEventListener("change", function () { setLanguage($("desk-language").value); });
   $("start-submit").addEventListener("click", function () {
     var p = currentPlan(), fields = DeskViews.submitFields(p, $("start-confirm").checked);
     refreshPlan();
-    if (!token && !keyless) { $("start-state").textContent = "Connect first."; return; }
-    if (!fields) { $("start-state").textContent = p.ok ? "Read the plan and tick the box first." : "The plan is refused; nothing was sent."; return; }
+    if (!token && !keyless) { say("start-state", "connect_first"); return; }
+    if (!fields) { say("start-state", p.ok ? "tick_first" : "plan_refused"); return; }
     var form = new FormData();
     fields.forEach(function (kv) { form.append(kv[0], kv[1]); });
     chosen.forEach(function (f) { form.append("files", f, f.name); });
-    $("start-state").textContent = "Sending...";
+    say("start-state", "sending");
     send("/submit", { method: "POST", body: form }).then(function (r) { return r.json(); }).then(function (answer) {
-      $("start-state").innerHTML = DeskViews.submitResultHtml(answer);
+      paint("start-state", function () { return DeskViews.submitResultHtml(answer); });
       $("start-confirm").checked = false;
       loadRuns();
-    }, function (e) { $("start-state").textContent = "Refused, nothing started: " + e.message; });
+    }, function (e) { paint("start-state", function () { return esc(t("refused_start", { message: errText(e) })); }); });
   });
-  function fail(el) { return function (e) { el.innerHTML = '<p class="error">' + DeskViews.esc(e.message) + "</p>"; }; }
 
   function loadRuns() {
-    return call("/runs").then(function (d) { $("runs").innerHTML = DeskViews.runsHtml(d.runs); }, fail($("runs")));
+    return call("/runs").then(function (d) { paint("runs", function () { return DeskViews.runsHtml(d.runs); }); }, fail("runs"));
   }
   // What, when it changes, means the run panel must be drawn again (state, documents, question).
   function shape(record) {
     return JSON.stringify([record.state, record.outcome, !!record.pending_approval, record.has_log,
       (record.documents || []).map(function (d) { return [d && d.doc_id, d && d.status]; })]);
   }
+  function showProgress(p) { paint("progress", function () { return DeskViews.progressHtml(p); }); }
   function drawRun(record) {
     var routes = DeskViews.plan(record);
-    $("run").innerHTML = DeskViews.runHtml(record) + DeskViews.approvalHtml(record) + DeskViews.actionsHtml(record) +
-      '<div id="progress"></div><div id="findings"></div><div id="model-findings"></div>';
-    call(routes[0]).then(function (p) { $("progress").innerHTML = DeskViews.progressHtml(p); }, fail($("progress")));
+    ["progress", "findings", "model-findings"].forEach(function (id) { delete views[id]; });
+    paint("run", function () {
+      return DeskViews.runHtml(record) + DeskViews.approvalHtml(record) + DeskViews.actionsHtml(record) +
+        '<div id="progress"></div><div id="findings"></div><div id="model-findings"></div>';
+    });
+    call(routes[0]).then(showProgress, fail("progress"));
     loadFindings(record);
   }
   // The two finding routes; never for a sealed run (counts and timings only).
@@ -440,9 +680,9 @@ var DeskViews = (function () {
     var routes = DeskViews.plan(record), runId = record.run_id;
     call(routes[2]).then(function (mf) {
       if (current !== runId) { return; }
-      $("model-findings").innerHTML = DeskViews.modelFindingsHtml(mf);
-      return call(routes[1]).then(function (f) { if (current === runId) { $("findings").innerHTML = DeskViews.findingsHtml(f, mf.mark); } });
-    }).catch(function (e) { if (current === runId) { fail($("findings"))(e); } });
+      paint("model-findings", function () { return DeskViews.modelFindingsHtml(mf); });
+      return call(routes[1]).then(function (f) { if (current === runId) { paint("findings", function () { return DeskViews.findingsHtml(f, mf.mark); }); } });
+    }).catch(function (e) { if (current === runId) { fail("findings")(e); } });
   }
   // While a run is live only its progress is read again every 5 seconds; the panel is drawn
   // again only when the run's state or documents change. The reviewed document, the log and
@@ -455,7 +695,7 @@ var DeskViews = (function () {
         if (current !== runId) { return; }
         if (shape(record) !== seen && !typing) { seen = shape(record); drawRun(record); loadRuns(); loadApprovals(); }
         else {
-          call(DeskViews.plan(record)[0]).then(function (p) { $("progress").innerHTML = DeskViews.progressHtml(p); }, fail($("progress")));
+          call(DeskViews.plan(record)[0]).then(showProgress, fail("progress"));
           loadFindings(record);
         }
         if (DeskViews.live(record) || shape(record) !== seen) { timer = setTimeout(tick, 5000); }
@@ -465,45 +705,45 @@ var DeskViews = (function () {
   }
   function openRun(runId) {
     if (timer) { clearTimeout(timer); timer = null; }
-    current = runId; $("reader").innerHTML = ""; $("log").innerHTML = ""; $("action-result").innerHTML = "";
+    current = runId; unpaint("reader"); unpaint("log"); unpaint("action-result");
     call("/runs/" + encodeURIComponent(runId)).then(function (record) {
       if (current !== runId) { return; }
       drawRun(record);
       if (DeskViews.live(record)) { watch(runId, shape(record)); }
-    }, fail($("run")));
+    }, fail("run"));
   }
   document.addEventListener("click", function (ev) {
-    var t = ev.target;
-    if (t.getAttribute && t.getAttribute("data-run")) { openRun(t.getAttribute("data-run")); }
-    if (t.getAttribute && t.getAttribute("data-doc") && current) {
-      var doc = t.getAttribute("data-doc");
+    var el = ev.target;
+    if (el.getAttribute && el.getAttribute("data-run")) { openRun(el.getAttribute("data-run")); }
+    if (el.getAttribute && el.getAttribute("data-doc") && current) {
+      var doc = el.getAttribute("data-doc");
       call("/runs/" + encodeURIComponent(current) + "/reviewed/" + encodeURIComponent(doc), true)
-        .then(function (text) { $("reader").innerHTML = DeskViews.reviewedHtml(doc, text); }, fail($("reader")));
+        .then(function (text) { paint("reader", function () { return DeskViews.reviewedHtml(doc, text); }); }, fail("reader"));
     }
-    if (t.getAttribute && t.getAttribute("data-cancel")) {
-      var cid = t.getAttribute("data-cancel");
-      if (!window.confirm("Cancel run " + cid + "? Further work stops; nothing is deleted.")) { return; }
+    if (el.getAttribute && el.getAttribute("data-cancel")) {
+      var cid = el.getAttribute("data-cancel");
+      if (!window.confirm(t("confirm_cancel", { id: cid }))) { return; }
       send("/runs/" + encodeURIComponent(cid) + "/cancel", { method: "POST" }).then(function (r) { return r.json(); }).then(function (rec) {
         if (timer) { clearTimeout(timer); timer = null; }
-        $("action-result").innerHTML = DeskViews.cancelResultHtml(rec); loadRuns();
-      }, fail($("action-result")));
+        paint("action-result", function () { return DeskViews.cancelResultHtml(rec); }); loadRuns();
+      }, fail("action-result"));
     }
-    if (t.getAttribute && t.getAttribute("data-approve")) {
-      var aid = t.getAttribute("data-approve"), decision = t.getAttribute("data-decision");
-      if (!window.confirm((decision === "DENY" ? "Deny" : "Approve") + " for run " + aid + "? The run reads this answer the next time it checks.")) { return; }
+    if (el.getAttribute && el.getAttribute("data-approve")) {
+      var aid = el.getAttribute("data-approve"), decision = el.getAttribute("data-decision");
+      if (!window.confirm(t(decision === "DENY" ? "confirm_deny" : "confirm_approve", { id: aid }))) { return; }
       var quoted = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(aid) : String(aid).replace(/["\\]/g, "\\$&");
       var box = document.querySelector('[data-rationale="' + quoted + '"]');
       send("/runs/" + encodeURIComponent(aid) + "/approval", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(DeskViews.approvalBody(decision, box ? box.value : "")) })
         .then(function (r) { return r.json(); }).then(function (answer) {
-          $("action-result").innerHTML = DeskViews.approvalResultHtml(answer); loadApprovals();
-        }, fail($("action-result")));
+          paint("action-result", function () { return DeskViews.approvalResultHtml(answer); }); loadApprovals();
+        }, fail("action-result"));
     }
-    if (t.getAttribute && t.getAttribute("data-log")) {
-      call(t.getAttribute("data-log"), true).then(function (text) { $("log").innerHTML = DeskViews.logHtml(text); }, fail($("log")));
+    if (el.getAttribute && el.getAttribute("data-log")) {
+      call(el.getAttribute("data-log"), true).then(function (text) { paint("log", function () { return DeskViews.logHtml(text); }); }, fail("log"));
     }
-    if (t.getAttribute && t.getAttribute("data-download")) {
-      var path = t.getAttribute("data-download");
+    if (el.getAttribute && el.getAttribute("data-download")) {
+      var path = el.getAttribute("data-download");
       send(path).then(function (r) {
         var name = ((r.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "deliverables.zip";
         var partial = r.headers.get("X-Shimmer-Partial") === "true";
@@ -511,27 +751,40 @@ var DeskViews = (function () {
           var a = document.createElement("a"), url = URL.createObjectURL(b);
           a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
           setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-          $("action-result").innerHTML = '<p class="muted">' + DeskViews.esc(name) + ": " + DeskViews.esc(DeskViews.downloadNote(partial)) + "</p>";
+          paint("action-result", function () { return '<p class="muted">' + esc(name) + ": " + esc(DeskViews.downloadNote(partial)) + "</p>"; });
         });
-      }, fail($("action-result")));
+      }, fail("action-result"));
     }
   });
+  var durationBasis = null;
   function connect() {
     return call("/inputs").then(function (d) {
-      $("token-state").textContent = keyless && !token ? "connected (local trial: no token needed on this computer)" : "connected";
-      $("inputs").innerHTML = DeskViews.inputsHtml(d);
+      durationBasis = d && d.duration_basis || null;
+      paint("token-state", function () { return t(keyless && !token ? "connected_keyless" : "connected"); }, "text");
+      paint("inputs", function () { return DeskViews.inputsHtml(d); });
       fetch("/health").then(function (r) { return r.json(); }).then(function (h) {
-        health = h; $("where").textContent = DeskViews.whereHtml(h); planChanged();
+        health = h; paint("where", function () { return DeskViews.whereHtml(health); }, "text"); planChanged();
       }, function () { planChanged(); });
       loadApprovals();
       return loadRuns();
-    }, function (e) { $("token-state").textContent = "not connected: " + e.message; });
+    }, function (e) { paint("token-state", function () { return t("not_connected_why", { message: errText(e) }); }, "text"); });
   }
   $("token-form").addEventListener("submit", function (ev) {
     ev.preventDefault();
     token = $("token").value.trim();
     connect();
   });
+
+  // The first draw, in the remembered language (English when none), before anything is asked.
+  DeskViews.setLang(storedLanguage());
+  paint("where", function () { return t("where_connect"); }, "text");
+  paint("token-state", function () { return t("not_connected"); }, "text");
+  paint("inputs", function () { return t("inputs_connect"); }, "text");
+  paint("approvals", function () { return t("approvals_connect"); }, "text");
+  paint("runs", function () { return t("runs_connect"); }, "text");
+  paint("run", function () { return t("run_choose"); }, "text");
+  paint("start-roles", function () { return DeskViews.rolesHtml(chosen, roles); });
+  setLanguage(DeskViews.lang());
   // Keyless local mode: no token is asked for, so the token box is hidden.
   if (keyless) {
     $("token-entry").hidden = true;

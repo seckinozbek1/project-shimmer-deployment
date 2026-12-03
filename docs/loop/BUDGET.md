@@ -1,5 +1,7 @@
 # Loop budget
 
+> Current (2026-12-02 13:20 +0300): the hard limit is 750 USD on the loop's total-spend basis (Seckin 2 Dec 12:37, G-20261202-1238b, D-1164; 730 under D-1160, 700 under D-1127). The figures live only in `config/loop_spend_limits.json` (remaining 553 on the 197 USD baseline; 50 USD single-step pre-approval, D-1127), read at call time by `tools/loop_budget_guard.py`; the reaper's hard stop is 750 in the private ledger. Rule 4 of `docs/loop/RULES_20261201.md` governs. Every older figure in this file is history.
+
 The Lambda budget for this loop is 50 USD in total (Part II, H3), counted from the start of S0, taken as the ledger's opening line (2026-10-27 03:16 UTC; the session started at 03:00 UTC and nothing was spent before the ledger opened). This file shows the running total, the forecast against the actual cost of every run, and what remains. It never holds an instance id. The private ledger (`docs/loop/private/budget_ledger.jsonl`) holds the detail.
 
 > Note (2026-10-27 13:23 +0300): since the operator's decision D-S9 (09:34 UTC) the budget is 70 USD with a 69 USD hard stop; see the allocation table from 09:34 UTC below and DECISIONS.md D-030 and D-031.
@@ -371,3 +373,27 @@ Seckin, 20:14 +0300: a single Lambda step up to 5 USD needs no question, above 5
 | Lambda hard stop | 600 USD (budget 601, warning 463) | unchanged (D-594) | the ledger's latest budget line, read by the reaper and the guard |
 
 At 2026-11-16 about 20:25 +0300 the reaper's reading of the ledgers (private and R's) is about 251.4 USD, so about 85.6 USD of the remaining limit is left before running caps, storage and the next forecast. The API spend keeps its own ceiling in the spend store (D-S121) and is not counted in the remaining limit.
+
+## Spend limits, 26 November 2026 (D-978)
+
+Seckin, 12:23 +0300 (relayed G-20261126-1225): "Üst sınır 500 USD oldu, her şeyi ona göre güncelle." The figures still live only in `config/loop_spend_limits.json`.
+
+| Limit | Figure | Earlier | How it is counted |
+|---|---|---|---|
+| Per-step pre-approval | 5.00 USD | unchanged (D-708) | the launch's IV.3 forecast; above it the launch needs his approval naming its decision |
+| Remaining-spend limit | 303 USD | 278 (D-945), 238 (D-826), 203 (D-749), 140 (D-708), 120 (D-703), 100 (D-599) | from the 197 USD baseline of 13 November: spend, running caps, storage forecast, overrun reserve and the forecast together stay at or below 500 USD |
+| Lambda hard stop | 600 USD (budget 601, warning 463) | unchanged (D-594) | the ledger's latest budget line; the warning follows the hard stop by its own rule (463 of 600), so it does not move with the cap |
+
+At 2026-11-26 12:26 +03:00 the reaper reads 410.7238 USD, so 87.28 USD is left under the 500 cap after the 2 USD billing margin.
+
+## Spend limits, 26 November 2026, 23:03 (D-1005)
+
+Seckin, 23:03 +0300 (relayed G-20261126-2305): the cap rises by 10 USD, from 500 to 510 USD. The hard stop of 600, the single-step 5 USD rule and the money floor rule are unchanged. The figures live only in `config/loop_spend_limits.json`.
+
+| Limit | Figure | Earlier | How it is counted |
+|---|---|---|---|
+| Per-step pre-approval | 5.00 USD | unchanged (D-708) | as above |
+| Remaining-spend limit | 313 USD | 303 (D-978), 278 (D-945), 238 (D-826), 203 (D-749), 140 (D-708), 120 (D-703), 100 (D-599) | from the 197 USD baseline of 13 November; total at or below 510 USD |
+| Lambda hard stop | 600 USD | unchanged (D-594) | as above |
+
+At 2026-11-26 23:04 +0300 the reaper reads 415.8723 USD, so 92.13 USD is left under the 510 cap after the 2 USD billing margin.

@@ -15,6 +15,9 @@ the dispatcher by an import, its only absent files behind the per-pass loaders, 
 the dispatcher imports a pass module at module level and an absent tools module in a function that is no loader,
 the same request is REFUSED naming both. Neutralised (resolve finds nothing; the loader rule takes every import of
 the dispatcher as a loader's, which must fail the B3 refusal): each failed; restored, passed.
+By path (D-970, generation attempt 2 of 26 Nov 2026): a tools file loaded through `_load(name, ROOT / "tools" /
+"x.py")` is refused while absent, followed once carried (its own absent import is refused), complete with both;
+neutralised (no call loads a file by path), it failed.
 """
 from __future__ import annotations
 
@@ -201,6 +204,46 @@ def proof_b3():
         shutil.rmtree(base, ignore_errors=True)
 
 
+BY_PATH_FILES = {
+    # D-970 (generation attempt 2, 26 Nov 2026): a module loaded by file path, as neg_synth.py loads
+    # score_neg_advisor.py through ROOT / "tools" / "score_neg_advisor.py", runs like an import.
+    'scripts/trainer.py': 'import path_loader\n' + FILES['scripts/trainer.py'],
+    'scripts/path_loader.py': (
+        "import importlib.util\nfrom pathlib import Path\nROOT = Path(__file__).resolve().parents[1]\n\n\n"
+        "def _load(name, path):\n    spec = importlib.util.spec_from_file_location(name, path)\n"
+        "    module = importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(module)\n    return module\n\n\n"
+        "TOOL = _load('by_path_tool', ROOT / 'tools' / 'by_path_tool.py')\n"),
+    'tools/by_path_tool.py': "import deep_tool\n",
+    'tools/deep_tool.py': "D = 1\n",
+}
+
+
+def proof_by_path():
+    """A tools file loaded by path is refused while absent; once carried, the file it imports is refused in turn
+    (so the loaded file is followed); with both carried the request is complete."""
+    base = Path(tempfile.mkdtemp(prefix='shimmer_archive_closure_path_'))
+    try:
+        repo = base / 'repo'
+        for name, text in {**FILES, **BY_PATH_FILES}.items():
+            (repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (repo / name).write_text(text, encoding='utf-8')
+        _git(repo, 'init', '-q')
+        carried = ('genesis.md', 'tools/overlap_tool.py', 'tools/graph_builder.py')
+        result = ac.check_folder(_folder(base, _commit(repo, carried, 'by-path tool absent')), repo)[0]
+        need(result['missing_named'] == {'tools/by_path_tool.py': ['scripts/path_loader.py']} and not result['missing'],
+             'the file loaded by path was not refused: %s %s' % (result['missing_named'], result['missing']))
+        result = ac.check_folder(_folder(base, _commit(repo, carried + ('tools/by_path_tool.py',), 'carried')), repo)[0]
+        need(result['missing'] == {'tools/deep_tool.py': ['tools/by_path_tool.py']},
+             'the file loaded by path was not followed: %s' % result['missing'])
+        rc, text = _main(_folder(base, _commit(repo, carried + ('tools/by_path_tool.py', 'tools/deep_tool.py'),
+                                               'both carried')), repo)
+        need(rc == 0 and text.startswith('COMPLETE FIXTURE_B1'), 'the by-path fixture was not complete (exit %d): %s'
+             % (rc, text.splitlines()[:3]))
+        return 'by-path load: refused while absent, followed once carried, complete with its import'
+    finally:
+        shutil.rmtree(base, ignore_errors=True)
+
+
 def proof_repository():
     head = subprocess.run(['git', '-C', str(REPO), 'rev-parse', 'HEAD'], capture_output=True, text=True,
                           creationflags=ac.no_window()).stdout.strip()
@@ -224,7 +267,7 @@ def proof_repository():
 
 
 def proof():
-    return proof_fixture() + '; ' + proof_b3() + '; ' + proof_repository()
+    return proof_fixture() + '; ' + proof_b3() + '; ' + proof_by_path() + '; ' + proof_repository()
 
 
 @contextlib.contextmanager
@@ -246,6 +289,7 @@ NEUTRALISATIONS = (
     ('resolve finds nothing, so no import is followed', 'resolve', lambda module, level, importer, names: [],
      proof_fixture),
     ('the dispatcher rule accepts every import as a loader\'s', 'lazy_loader_modules', _every_import, proof_b3),
+    ('no call loads a file by path', 'loaded_paths', lambda node: [], proof_by_path),
 )
 
 

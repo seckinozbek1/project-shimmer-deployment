@@ -22,7 +22,7 @@ import fs_listing as fs  # noqa: E402
 
 START = 1_800_000_000.0
 RATE = 1.29
-HARD_STOP = 600.0      # the ledger's budget line (the reaper's hard stop), above every declared remaining ceiling
+HARD_STOP = 770.0      # fixture hard stop above the 750 USD declared ceiling (D-1164: the real reaper stop is 750, equal to the ceiling; 730 under D-1160, 700 under D-1127)
 
 
 def minutes_for(usd, rate=RATE):
@@ -65,22 +65,24 @@ def limits_file(base, step, limit, baseline=197.0):
 
 
 def proof_step_five_admitted_five_point_oh_one_refused(base):
-    """The declared per-step pre-approval is 5 USD: a 5.00 USD step goes ahead with no question, a 5.01 USD
-    step is refused and sent to Seckin, unless his approval of at least its forecast names its decision."""
+    """The declared per-step pre-approval (50 USD since D-1127, 5 before): a step at it goes ahead with no
+    question, a step one cent above it is refused, unless an approval of at least its forecast names its decision."""
     limits = guard.read_spend_limits()            # the repository's one declared source, as it is
-    assert limits['step_preapproved_usd'] == 5.0, limits
+    step = limits['step_preapproved_usd']
+    assert step == 50.0, limits
     ledger = ledger_with_spend(base, 250.0)
-    admitted = decide(ledger, 5.00, limits)
-    assert round(admitted['forecast_usd'], 2) == 5.00 and admitted['step_rule'] == 'pre-approved', admitted
-    assert admitted['step_preapproved_usd'] == 5.0 and admitted['spend_limits_decision'] == limits['decision'], admitted
-    said = refusal(lambda: decide(ledger, 5.01, limits))
-    assert said and 'per-step pre-approval' in said and 'ask Seckin' in said, said
-    # his word, recorded under a decision, admits exactly what it approves
-    assert decide(ledger, 5.01, limits, step_approval=dict(usd=6.0, source='D-999'))['step_rule'] == 'approved'
-    assert 'approved in D-999' in (refusal(lambda: decide(ledger, 5.01, limits,
-                                                          step_approval=dict(usd=5.005, source='D-999'))) or '')
-    assert 'names the decision' in (refusal(lambda: decide(ledger, 5.01, limits,
-                                                           step_approval=dict(usd=6.0, source='yes'))) or '')
+    admitted = decide(ledger, step, limits)
+    assert round(admitted['forecast_usd'], 2) == step and admitted['step_rule'] == 'pre-approved', admitted
+    assert admitted['step_preapproved_usd'] == step and admitted['spend_limits_decision'] == limits['decision'], admitted
+    over = round(step + 0.01, 2)
+    said = refusal(lambda: decide(ledger, over, limits))
+    assert said and 'per-step pre-approval' in said, said
+    # an approval, recorded under a decision, admits exactly what it approves
+    assert decide(ledger, over, limits, step_approval=dict(usd=step + 1.0, source='D-999'))['step_rule'] == 'approved'
+    assert 'approved in D-999' in (refusal(lambda: decide(ledger, over, limits,
+                                                          step_approval=dict(usd=step + 0.005, source='D-999'))) or '')
+    assert 'names the decision' in (refusal(lambda: decide(ledger, over, limits,
+                                                           step_approval=dict(usd=step + 1.0, source='yes'))) or '')
 
 
 def declared_history_entry(limits):
@@ -145,13 +147,13 @@ def proof_a_real_launch_reads_the_file_at_call_time(base):
 def proof_listing_cap_follows_the_declared_step(base):
     """tools/loop/fs_listing.py's own cap is the declared per-step pre-approval: 5.00 admitted, 5.01 refused;
     and it follows the file (a file saying 3 refuses a 4 USD cap)."""
-    fs.check_plan(5.0, 15.0, 30.0, 0.0)
+    fs.check_plan(50.0, 15.0, 30.0, 0.0)
     try:
-        fs.check_plan(5.01, 15.0, 30.0, 0.0)
+        fs.check_plan(50.01, 15.0, 30.0, 0.0)
     except fs.ListingRefusal as exc:
         assert 'per-step pre-approval' in str(exc), exc
     else:
-        raise AssertionError('a 5.01 USD listing cap was admitted')
+        raise AssertionError('a 50.01 USD listing cap was admitted')
     saved = guard.SPEND_LIMITS
     guard.SPEND_LIMITS = limits_file(base, 3.0, 140.0)
     try:
@@ -165,8 +167,48 @@ def proof_listing_cap_follows_the_declared_step(base):
         guard.SPEND_LIMITS = saved
 
 
+def ledger_with_running(base, names):
+    """The closed-spend ledger plus one open launch per name (no termination line), deadlines in the future."""
+    path = ledger_with_spend(base, 250.0)
+    t = guard.utc(START - 600)
+    with path.open('a', encoding='utf-8') as handle:
+        for i, name in enumerate(names):
+            handle.write(json.dumps(dict(event='launch', time_utc=t, launch_requested_utc=t, instance_id='%032x' % (i + 1),
+                                         instance_name=name, price_usd_per_hour=RATE,
+                                         deadline_utc=guard.utc(START + 3600))) + '\n')
+    return path
+
+
+def proof_at_most_the_declared_machines_at_once(base):
+    """D-1232: the declared machine limit (4, read from config/loop_spend_limits.json as it is): a launch with
+    3 loop machines running is admitted, with 4 running it is refused before any instance, a provider-listed
+    loop instance counts once beside its ledger line, and a limits object without the figure sets no limit."""
+    limits = guard.read_spend_limits()
+    most = limits['max_running_machines']
+    assert most == 4 and limits['max_running_machines_decision'] == 'D-1232', limits
+    names = ['shimmer-loop-run-%d' % i for i in range(most)]
+    admitted = decide(ledger_with_running(base, names[:most - 1]), 2.0, limits)
+    assert admitted['cap_usd'] >= admitted['forecast_usd'], admitted
+    said = refusal(lambda: decide(ledger_with_running(base, names), 2.0, limits))
+    assert said and 'At most 4 loop machines run at once (D-1232); 4 run now' in said, said
+    listed_too = refusal(lambda: decide(ledger_with_running(base, names[:most - 1]), 2.0, limits,
+                                        provider_names=names[:most - 1]))
+    assert listed_too is None, listed_too               # the same machine on the ledger and the listing is one machine
+    said = refusal(lambda: decide(ledger_with_running(base, names[:most - 1]), 2.0, limits,
+                                  provider_names=['shimmer-loop-unrecorded']))
+    assert said and 'no ledger records' in said, said   # an unrecorded one is refused earlier, as before
+    no_figure = dict(limits, max_running_machines=None)
+    assert decide(ledger_with_running(base, names), 2.0, no_figure)['cap_usd'] > 0
+    bad = Path(base) / 'bad_limits.json'
+    raw = json.loads(Path(guard.SPEND_LIMITS).read_text(encoding='utf-8'))
+    for value in (0, '4', 4.0):
+        bad.write_text(json.dumps(dict(raw, max_running_machines=value)), encoding='utf-8')
+        assert refusal(lambda: guard.read_spend_limits(bad)) == 'Invalid max_running_machines', value
+
+
 PROOFS = [proof_step_five_admitted_five_point_oh_one_refused, proof_remaining_limit_from_the_declared_baseline,
-          proof_a_real_launch_reads_the_file_at_call_time, proof_listing_cap_follows_the_declared_step]
+          proof_a_real_launch_reads_the_file_at_call_time, proof_listing_cap_follows_the_declared_step,
+          proof_at_most_the_declared_machines_at_once]
 
 
 def run(proof):
@@ -192,6 +234,8 @@ NEUTRALISE = {
     'proof_a_real_launch_reads_the_file_at_call_time': patch_attr(guard, 'read_spend_limits', lambda path=None: None),
     # the old constant back in the listing tool
     'proof_listing_cap_follows_the_declared_step': patch_attr(fs, 'max_cap_usd', lambda: 3.0),
+    # the machine count no longer refuses: a fifth machine goes ahead
+    'proof_at_most_the_declared_machines_at_once': patch_attr(guard, 'machines_refusal', lambda running, listed, limits: None),
 }
 
 
@@ -223,11 +267,13 @@ def check():
         except Exception as exc:
             return 'FAIL', '%s: %s %s' % (proof.__name__, type(exc).__name__, str(exc)[:200])
         passed.append(proof.__name__)
-    return 'PASS', ('%d proofs, each neutralise, fail, restore, pass, fixtures and the declared file only: a 5.00 USD '
-                    'step admitted with no question and a 5.01 USD one refused unless approved under a decision; the '
+    return 'PASS', ('%d proofs, each neutralise, fail, restore, pass, fixtures and the declared file only: a step at the '
+                    'declared 50.00 USD pre-approval (D-1127) admitted with no question and one cent above it refused '
+                    'unless approved under a decision; the '
                     'declared remaining-spend limit from the declared baseline (%s: %.0f USD from %.0f, ceiling %.0f) '
                     'refusing a forecast past it that the hard stop would admit; a real launch reading config/loop_spend_limits.json at call '
-                    'time; the listing cap following the declared step'
+                    'time; the listing cap following the declared step; at most the declared number of loop machines '
+                    'running at once (D-1232)'
                     % ((len(passed),) + _declared_figures()))
 
 

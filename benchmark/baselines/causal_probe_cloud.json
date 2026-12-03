@@ -1,0 +1,11 @@
+{
+  "schema": "causal-probe-cloud-v1",
+  "source": "docs/loop/stages/CAUSAL_PROBE_PLAN.md section 4.3 (D-S102 item 2, D-388, D-394, D-398, D-399): the causal probe's cloud reference arm, fixed before role B's freeze. Run by role R on the sealed prompts files; never by a lane.",
+  "seat": "the registry agent cloud_reference.SEAT_AGENT names, the same cloud reference as every other set's (D-394); its model is read from config/agent_registry.json and resolved live, never typed here",
+  "temperature": 0,
+  "max_new_tokens": 2048,
+  "record_form": "causal-probe-measurement-v1",
+  "prices": "cloud_reference_prices.json",
+  "budget": "causal_probe_cloud_budget.json",
+  "max_retries": 0
+}

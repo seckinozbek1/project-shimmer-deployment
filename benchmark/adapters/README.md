@@ -202,3 +202,18 @@ Where the preregistration left a choice, the adapters made one. The list of read
 - The single-claim analysis of section 7. It is computed from `items.json` and the labels.
 - The real budget inputs and tokenizer. These are pending VERSIONS.md.
 - The CUAD descriptions. These are pending freeze. The SciTab demonstration tables are role B's to identify (`--exclude`).
+
+## Outside the preregistration: PUBHEALTH, CLadder, Corr2Cause (Annex D, D-S77, D-S78)
+
+`pubhealth/` (D-S77, D-S85: the one other-domain set, a claim checked against the article that examines it), `cladder/` and `corr2cause/` (D-S78: the causal-readiness probe, measurement only, never trained or tuned on) are not in the preregistration and change nothing above. Their rules, mappings, draws and success readings were written before any test item was read, in `docs/loop/stages/targets/OTHER_DOMAIN_RULES.md`; role B's request is `docs/loop/stages/targets/OTHER_DOMAIN_ROLE_B_REQUEST.md`. Their B1 entries in `benchmark/baselines/b1_prompt.json` carry `registered_in`, naming that file, and `scripts/baseline_checks.py` holds their words there instead of in section 5.4.
+
+They take the five shared commands, `--sample <file>` on build, and four more from `common/compare.py`:
+
+- `draw`: the seeded stratified draw each adapter declares (`draw_plan`), with `--exclude` taking the overlap check's file; the sample file holds ids and counts only.
+- `label-fields` (CLadder, Corr2Cause): the probe's second arm, the causal engine's answers per item (`{"items": [{item_id, answer, refused, parsed}]}`), as a labels file `score` reads; a refusal or an unparsed reply is ABSTAIN with its reason, counted by reason.
+- `compare`: the exact two-sided McNemar test on per-item correctness between two labels files, overall and per declared stratum.
+- `report`: Wilson 95 percent intervals per stratum, the figures reweighted to the population counts the draw wrote (`--population`), and Corr2Cause's bootstrap interval (10,000 resamples, seed 20261108).
+
+`overlap-digest` and `overlap` (`common/overlap.py`) are D-S77 item 1's document-level check, split so no one reads both sides: the lead hashes every 8-word run of the training mixes' rows; role B hashes each benchmark document's runs and gets counts and the overlapping documents' source ids, a file `draw --exclude` and `build --exclude` read. The checks are the `otherdomains` group of `scripts/adapter_checks.py` (invented items only).
+
+D-376: `pubhealth_four/` builds the same PUBHEALTH sample under the paper's four labels for the arms that can write them (B1 on its own entry, the cloud reference); it refuses `label` and `score` and scores with `score-four` (four-class macro-F1, and reweighted to the test split's label mix with the draw's file). B3 stays on `pubhealth/`'s three-class figure, labelled "not the paper's setting". `report --population` adds `reweighted_macro_f1` (PUBHEALTH) and `overall_reweighted` (CLadder, the rung mix); every CLadder row carries "close: v1 balanced file, not v1.0 aggregate"; Corr2Cause's `compare` reports `primary`, the paired-bootstrap interval on the difference of F1 of valid, with the McNemar test labelled secondary.

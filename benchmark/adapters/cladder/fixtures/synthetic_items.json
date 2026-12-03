@@ -1,0 +1,178 @@
+[
+ {
+  "question_id": 1,
+  "desc_id": "desc_marker_001",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "Is Z more likely when X is on?",
+  "answer": "yes",
+  "reasoning": "Invented reasoning that states the answer yes.",
+  "meta": {
+   "query_type": "correlation",
+   "rung": 1,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_001",
+   "groundtruth": "groundtruth_marker_001"
+  }
+ },
+ {
+  "question_id": 2,
+  "desc_id": "desc_marker_002",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "Is Y on more often than off overall?",
+  "answer": "no",
+  "reasoning": "Invented reasoning that states the answer no.",
+  "meta": {
+   "query_type": "marginal",
+   "rung": 1,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_002",
+   "groundtruth": "groundtruth_marker_002"
+  }
+ },
+ {
+  "question_id": 3,
+  "desc_id": "desc_marker_003",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "If Z is on, does X tell us about Y?",
+  "answer": "yes",
+  "reasoning": "Invented reasoning that states the answer yes.",
+  "meta": {
+   "query_type": "exp_away",
+   "rung": 1,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_003",
+   "groundtruth": "groundtruth_marker_003"
+  }
+ },
+ {
+  "question_id": 4,
+  "desc_id": "desc_marker_004",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "Does turning X on raise the chance of Z?",
+  "answer": "yes",
+  "reasoning": "Invented reasoning that states the answer yes.",
+  "meta": {
+   "query_type": "ate",
+   "rung": 2,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_004",
+   "groundtruth": "groundtruth_marker_004"
+  }
+ },
+ {
+  "question_id": 5,
+  "desc_id": "desc_marker_005",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "To find the effect of X on Z, must we adjust for Y?",
+  "answer": "no",
+  "reasoning": "Invented reasoning that states the answer no.",
+  "meta": {
+   "query_type": "backadj",
+   "rung": 2,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_005",
+   "groundtruth": "groundtruth_marker_005"
+  }
+ },
+ {
+  "question_id": 6,
+  "desc_id": "desc_marker_006",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "Does conditioning on Z make X and Y independent?",
+  "answer": "no",
+  "reasoning": "Invented reasoning that states the answer no.",
+  "meta": {
+   "query_type": "collider_bias",
+   "rung": 2,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_006",
+   "groundtruth": "groundtruth_marker_006"
+  }
+ },
+ {
+  "question_id": 7,
+  "desc_id": "desc_marker_007",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "For units with X on, would Z be less likely had X been off?",
+  "answer": "yes",
+  "reasoning": "Invented reasoning that states the answer yes.",
+  "meta": {
+   "query_type": "ett",
+   "rung": 3,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_007",
+   "groundtruth": "groundtruth_marker_007"
+  }
+ },
+ {
+  "question_id": 8,
+  "desc_id": "desc_marker_008",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "Does X affect Z other than through Y?",
+  "answer": "no",
+  "reasoning": "Invented reasoning that states the answer no.",
+  "meta": {
+   "query_type": "nde",
+   "rung": 3,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_008",
+   "groundtruth": "groundtruth_marker_008"
+  }
+ },
+ {
+  "question_id": 9,
+  "desc_id": "desc_marker_009",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "Does X affect Z through Y?",
+  "answer": "yes",
+  "reasoning": "Invented reasoning that states the answer yes.",
+  "meta": {
+   "query_type": "nie",
+   "rung": 3,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_009",
+   "groundtruth": "groundtruth_marker_009"
+  }
+ },
+ {
+  "question_id": 10,
+  "desc_id": "desc_marker_010",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "Had X been off, would Z have been off?",
+  "answer": "yes",
+  "reasoning": "Invented reasoning that states the answer yes.",
+  "meta": {
+   "query_type": "det-counterfactual",
+   "rung": 3,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_010",
+   "groundtruth": "groundtruth_marker_010"
+  }
+ },
+ {
+  "question_id": 11,
+  "desc_id": "desc_marker_011",
+  "given_info": "Imagine an invented world with three invented switches, X, Y and Z. X causes Y. Y causes Z. The chance of Y when X is on is 0.7, and 0.2 when X is off.",
+  "question": "Is the invented question of a type the plan does not list?",
+  "answer": "no",
+  "reasoning": "Invented reasoning that states the answer no.",
+  "meta": {
+   "query_type": "an_unlisted_type",
+   "rung": 1,
+   "story_id": "story_marker_one",
+   "graph_id": "graph_marker_chain",
+   "model_id": "model_marker_011",
+   "groundtruth": "groundtruth_marker_011"
+  }
+ }
+]

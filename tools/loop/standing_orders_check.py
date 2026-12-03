@@ -37,7 +37,8 @@ The registered checkers, and what each reads:
                 unable to check, named with how to restore it (a moved or renamed record folder:
                 where it is now and its old name to move it back to; open item 155 b). Before the landing every launch since 5 November is read.
   2  API key    every cloud_reference_spend.jsonl close line since D-S106 (9 Nov 14:44 UTC) names
-                a FOR_SECKIN heading with exactly one "Seckin: evet (...)" line under it, no two
+                a FOR_SECKIN heading with exactly one "Seckin: evet (...)" line, or the rule 4 standing-approval
+                line "Onay: kural 4, D-n (...)" (rules 3 and 4, 2 Dec 2026), under it, no two
                 run chains share a heading, and its key_source is a name of the repository's
                 credential rule (agent_wrapper.candidate_config_paths); earlier lines are counted
                 apart.
@@ -113,6 +114,9 @@ KEY_PATTERN = re.compile('|'.join([_SK + 'ant-[A-Za-z0-9_-]{8,}', _SK + 'proj-[A
                                    'api' + r'''_key\s*=\s*["'][A-Za-z0-9_-]{16,}''',
                                    'sec' + r'''ret\s*=\s*["'][A-Za-z0-9_-]{16,}''']), re.IGNORECASE)
 EVET = re.compile(r'Seckin: evet \(.+\)')
+# Rules 3 and 4 of RULES_20261201 (spend up to the hard limit approved, never asked; audit G-20261202-1320 item 4b):
+# the lead's standing-approval line stands in for an evet, the same form cloud_reference.RULE4_LINE reads.
+RULE4 = re.compile(r'Onay: kural 4, D-[0-9]+ \(.+\)')
 INTERVAL = re.compile(r'\[\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*\]')
 GATE_CHECK = re.compile(r'\bgate checks?\s+(\d{1,3})(?:\s*(?:,|and)\s*(\d{1,3}))*')
 STATE_LABEL = {'kept': 'kept', 'kept_in_part': 'kept in part', 'code_only': 'code proven, not the order',
@@ -450,6 +454,17 @@ def rule_names():
 # ceiling, reserve and skipped lines, which name no FOR_SECKIN heading and are not runs.
 SPEND_EVENTS = (None, 'close')
 
+# D-1061: the honest key_source of a run that stopped before reading any key (RUN3, D-1046).
+NOT_READ = 'not read'
+
+
+def unread_and_unspent(row):
+    """True only when the row itself shows no spend (a real number, exactly 0, never a bool or a string),
+    complete false and no model: such a run read no key and made no paid call."""
+    spent = row.get('spent_usd')
+    return (type(spent) in (int, float) and spent == 0 and row.get('complete') is False
+            and row.get('model') == '')
+
 
 def check_api_key(ctx, names=None):
     store = ctx.private_text('cloud_reference_spend.jsonl') or ''
@@ -470,7 +485,7 @@ def check_api_key(ctx, names=None):
         names = rule_names() if names is None else names
     except Exception as exc:  # the credential rule cannot be read: nothing is proven
         return False, 'the credential rule names cannot be read (%s)' % type(exc).__name__
-    problems, chains = [], {}
+    problems, chains, unread = [], {}, 0
     for row in after:
         approval = row.get('seckin_approved')
         heading = approval.get('heading') if isinstance(approval, dict) else row.get('seckin_approved_heading')
@@ -483,18 +498,39 @@ def check_api_key(ctx, names=None):
             problems.append('%s: heading %r found %d times in FOR_SECKIN' % (run, heading, len(heads)))
         else:
             end = next((i for i in range(heads[0] + 1, len(seckin)) if seckin[i].startswith('#')), len(seckin))
-            if sum(1 for l in seckin[heads[0] + 1:end] if EVET.fullmatch(l.strip())) != 1:
-                problems.append('%s: no single "Seckin: evet (...)" line under its heading' % run)
-        if row.get('key_source') not in names:
+            if sum(1 for l in seckin[heads[0] + 1:end] if EVET.fullmatch(l.strip()) or RULE4.fullmatch(l.strip())) != 1:
+                problems.append('%s: no single "Seckin: evet (...)" or "Onay: kural 4, D-n (...)" line under its heading'
+                                % run)
+        if row.get('key_source') == NOT_READ and NOT_READ not in names:
+            # D-1061: a run that read no key and spent nothing proves no key use; it counts as "no key read,
+            # no spend", never as a rule-named key source, and only with every one of these in its own row
+            if not unread_and_unspent(row):
+                problems.append('%s: key_source %r without spend exactly 0, complete false and no model'
+                                % (run, NOT_READ))
+            else:
+                unread += 1
+        elif row.get('key_source') not in names:
             problems.append('%s: key_source %r is not a name of the credential rule' % (run, row.get('key_source')))
-        chain = set(row.get('chain_run_ids_before') or []) | {run}
+        earlier = row.get('chain_run_ids_before')
+        if not earlier and row.get('run_folder'):
+            # 30 Nov 2026, D-1119: a resumed run's close line written before CLOSE_LINE_FIELDS carried the chain
+            # has none; its own measurement file (named by run_folder, run id matching) holds the same list.
+            try:
+                found = json.loads((Path(ctx.root) / 'output' / 'cloud_reference' / Path(str(row['run_folder'])).name
+                                    / 'replay_measurement.json').read_text(encoding='utf-8'))
+                if isinstance(found, dict) and found.get('run_id', run) == run and                         isinstance(found.get('chain_run_ids_before'), list):
+                    earlier = found['chain_run_ids_before']
+            except Exception:  # any error keeps the old reading
+                pass
+        chain = set(earlier or []) | {run}
         for other_run, other_chain in chains.get(heading, []):
             if not (chain & other_chain):
                 problems.append('%s and %s, two run chains, share the heading %r' % (run, other_run, heading))
         chains.setdefault(heading, []).append((run, chain))
     if problems:
         return False, '; '.join(problems)
-    return True, '%d paid run(s) since D-S106, each with one evet, one chain and a rule-named key source' % len(after)
+    return True, ('%d paid run(s) since D-S106, each with one evet and one chain; %d with a rule-named key source, '
+                  '%d with no key read and no spend' % (len(after), len(after) - unread, unread))
 
 
 def _budget_lines(rows):
@@ -563,7 +599,10 @@ def api_budget(ctx, seckin):
     used = figures['spent_usd'] + figures['running_caps_usd']
     if figures['spent_usd'] > limits['ceiling_usd']:
         return False, 'API spend %.2f is past its ceiling %s' % (figures['spent_usd'], _figure(limits['ceiling_usd']))
-    if used >= limits['warning_usd'] and not warning_entries(seckin, limits['warning_usd'], limits['ceiling_usd'], 'API'):
+    sys.path.insert(0, str(ROOT / 'tools' / 'loop'))
+    import instance_reaper
+    if used >= limits['warning_usd'] and not (warning_entries(seckin, limits['warning_usd'], limits['ceiling_usd'], 'API')
+                                              or instance_reaper.announced('\n'.join(seckin), 'API', limits['warning_usd'])):
         return False, ('API spend and running caps %.2f are at or past its warning %s and FOR_SECKIN holds no API '
                        'warning in its form' % (used, _figure(limits['warning_usd'])))
     return True, 'API %.2f of %s (warning %s)' % (used, _figure(limits['ceiling_usd']), _figure(limits['warning_usd']))
@@ -596,10 +635,16 @@ def check_budget(ctx):
     if last is None or (datetime.now(timezone.utc) - last).total_seconds() > REAPER_STALE_MINUTES * 60:
         return 'unable', 'the reaper\'s spend reading is stale (last pass %s)' % status.get('last_run_utc')
     seckin = (ctx.private_text('FOR_SECKIN.md') or '').splitlines()
-    if spend >= warning and not warning_entries(seckin, warning, budget):
+    # the stop a warning names is the hard stop (where every loop instance ends), not the budget one dollar above it;
+    # one warning per crossing: an entry whose stated spend already passed this warning holds (audit G-20261202-1320 4d)
+    stop = hard_stop if hard_stop is not None else budget
+    sys.path.insert(0, str(ROOT / 'tools' / 'loop'))
+    import instance_reaper
+    if spend >= warning and not (warning_entries(seckin, warning, stop) or warning_entries(seckin, warning, budget)
+                                 or instance_reaper.announced('\n'.join(seckin), 'Lambda', warning)):
         return False, ('Lambda spend %.2f is at or past %s and FOR_SECKIN holds no warning in its form (a heading '
-                       'naming %s whose entry states the spend in USD and the %s stop)'
-                       % (spend, _figure(warning), _figure(warning), _figure(budget)))
+                       'naming %s whose entry states the spend in USD and the %s stop, or an earlier warning whose '
+                       'stated spend already passed it)' % (spend, _figure(warning), _figure(warning), _figure(stop)))
     if status.get('error'):
         return 'unable', 'the reaper\'s last pass recorded an error'
     if spend >= budget:

@@ -11,6 +11,29 @@ state boundaries. Start with the [project guide](../README.md) or the
 suppression rule or general sparse speedup is established. `reference_serial`
 is the default topology; `dependency_dag` preserves semantic dependencies.
 
+### Which system is Shimmer
+
+`config/shimmer_system.json` holds the one key `system`, read at call time by `scripts/shimmer_system.py`
+(QUOTE-CHECKED-A, D-1150). The shipped value is `quote_checked`: the pipeline (arm B3) and the bare open model
+(arm B1) run on the same items, and each item keeps the pipeline's label only where a finding of its rule
+passes the quote gate (a quote of at least 12 characters and 2 tokens found word for word in the document
+text) or where the two agree; elsewhere the bare model's label is taken. The rule is the code of
+`benchmark/baselines/quote_read.py`, held to the SHA-256 the file declares. `frozen_baseline` names plain
+Shimmer at commit e9cccd28 (tag v1.0-beta-freeze-2), for reproducing recorded figures only. An unreadable
+file, an undeclared value or an unknown key stops the reader with exit 9, and `scripts/pipeline.py` reads the
+key once at start, so such a file stops a run with exit 9 before any model call. No environment variable and no
+server route selects the system. The pipeline carries the in-run step (phase B: after the review, the quote
+gate per document and rule and one JUDGE call of the bare model's question per rule with no passing finding,
+recorded in `<run>/audit/quote_gate.json` and one run summary line, shown marked in the reviewed document at its unit, never promoted) switched off: it runs only
+when quote_checked declares `in_run_step: on` and `config/constitution.json` holds the ratifying amendment, and
+`on` without it stops the run with exit 9. As shipped the step is off, so a single run from the launcher, the
+desk, the wizard or `scripts/pipeline.py` is the pipeline part only. The two arms are composed after they ran:
+`tools/loop/light_run.py run` takes its arms from the key (B3 and B1; one arm only with `--component REASON`;
+plain Shimmer only with `--frozen-baseline REASON` at the frozen commit) and records the system in plan.json
+and light_run_summary.json; `benchmark/baselines/system_read.py` prints "Shimmer (quote-checked)" first, with
+"pipeline alone" and "bare model (B1)" beside it. The choice was selected on these test sets (NEWPOOLS, after
+their results were seen); confirmatory evidence must come from items not yet used.
+
 ## End-to-end architecture
 
 Legend: **D** deterministic infrastructure, **S** semantic/model reasoning,
@@ -232,6 +255,30 @@ output/runs/<run folder>/
   audit/agent_activation.json run_completion.json / run_identity.json
   audit/model_replies/         <sequence>_<call_id>.json per call, outcomes.jsonl
 ```
+
+**Negotiation advice as a Word draft.** `scripts/neg_advice_docx.py` renders one saved advice answer (a
+row of a negotiation advisor answers file, or of a composed quote-checked file) against the document it
+advises on (the item in the prompts file the answer was made from) into `negotiation_advice.docx`,
+through `scripts/docx_builder.py`, the builder of `tracked_changes.docx`. No model is called and no
+answer, measurement or score file is written. Only a text change the advice proposes is a tracked change:
+a counter-proposal with its own wording, whose quote Python's quote gate
+(`benchmark/baselines/neg_quote_gate.py`) found word for word in the document, is a real `w:del` of the
+proposal's text and `w:ins` of the wording; its reasoning, quote and labels are a margin comment by
+`Shimmer / NEG_ADVISOR`, marked as model-written advice for you to accept or reject, its quote found word
+for word but its support not checked, never applied by Shimmer. Every entry the gate did not pass, and the
+trades, parties to approach, alignment and article states, stand apart after the draft text with
+`MODEL_FINDING_MARK`; their wording is shown, never applied. A malformed part of a reply, or an entry for a
+proposal the document does not have, stands apart too, with its reason and raw text. English by default,
+the second language with `--output-language tr`. Beside the draft it writes `<name>.docx.source.json`
+(item id and the SHA-256 of the inputs and the draft).
+
+```text
+py -3.12 -X utf8 scripts/neg_advice_docx.py --prompts <prompts.json> --answers <answers.json> \
+    --item <item id> --out <folder>/negotiation_advice.docx [--group system_advice] [--output-language en|tr]
+```
+
+The demo offers the file as a download with `tools/build_demo.py --advice synthetic=<file>.docx`, only when
+its source record matches it and names a declared development case. Check 837.
 
 **Paired judging calls.** Every model call the paired review makes to judge a unit
 is recorded with its outcome by `paired_review.judging_call_record`: under the key

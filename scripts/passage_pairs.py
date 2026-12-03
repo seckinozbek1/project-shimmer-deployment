@@ -15,7 +15,13 @@ model's record, never Python's.
     passages(text)            the passages of a text, with their offsets
     propose(items, limit)     the `limit` best pairs of those passages, best first
     prepare(units, config)    a document's passages, encoded once, and its pairs
+    mix(ranked, proposed, ...) relations mode only: the graph's proposals inside the same limit
     review(...)               a declared rule's pairs put to `ask`, both orders, as a model's records
+
+The ontology switch (config/ontology_runtime.json, scripts/ontology_runtime.py) ships off, and off
+is this step exactly as before. Its relations mode (INFRA-058 draft, measurement only) lets the
+run-scoped document graph of scripts/doc_graph.py propose some of the pairs; who proposed a pair
+is on its row and in audit/ontology_runtime.json, never in the question.
 
 A rule asks for this with `[compare: passages]` on its heading: the operator declares it, and no
 rule's words are read to decide it.
@@ -413,10 +419,63 @@ def too_many(items, config):
     return len(items) > config["max_passages"]
 
 
+def _pair_key(pair):
+    return pair["a"], pair["b"]
+
+
+def mix(ranked, proposed, limit, graph_pairs):
+    """(pairs, graph places): relations mode's judged set (INFRA-058 draft). At most `graph_pairs`
+    places go to the graph's proposals not already among the ranker's pairs, in the graph's order;
+    the rest are the ranker's best in its own order; never more than `limit`, never a pair twice.
+    Each pair is a copy marked `proposed_by` (embedding, graph or both) with its graph distance; a
+    ranker pair the graph also proposed is `both`. With nothing fresh from the graph, the pairs are
+    the ranker's exactly, only marked."""
+    proposed_at = {_pair_key(p): p for p in proposed}
+    ranked_keys = {_pair_key(p) for p in ranked}
+    fresh = [p for p in proposed if _pair_key(p) not in ranked_keys]
+    places = max(0, min(graph_pairs, limit, len(fresh)))
+    out = []
+    for pair in ranked[:max(0, limit - places)]:
+        graph = proposed_at.get(_pair_key(pair))
+        out.append(dict(pair, proposed_by="both" if graph else "embedding",
+                        graph_distance=graph["graph_distance"] if graph else None))
+    for pair in fresh[:places]:
+        out.append({"a": pair["a"], "b": pair["b"], "score": pair["score"], "figures": pair["figures"],
+                    "proposed_by": "graph", "graph_distance": pair["graph_distance"]})
+    return out, places
+
+
+def _relations(prepared, items, vectors, config, runtime):
+    """Relations mode on a prepared document: the run-scoped graph's proposals mixed into the ranker's
+    pairs within the same limit; the embedding-only pairs carry the distance between their units."""
+    import doc_graph
+    graph = doc_graph.build(prepared["units"], items)
+    proposed = doc_graph.propose(graph, items, config["limit"], vectors)
+    pairs, places = mix(prepared["pairs"], proposed, config["limit"], runtime["graph_pairs"])
+    apart = doc_graph.distances(graph)
+    for pair in pairs:
+        if pair["graph_distance"] is None:
+            ua, ub = items[pair["a"]]["unit_id"], items[pair["b"]]["unit_id"]
+            pair["graph_distance"] = apart.get((ua, ub), apart.get((ub, ua)))
+    prepared["pairs"] = pairs
+    prepared["ontology"] = {"mode": runtime["mode"], "consumer": ONTOLOGY_CONSUMER,
+                            "graph_pairs": runtime["graph_pairs"], "graph_places": places,
+                            "graph_proposed": len(proposed), "graph": doc_graph.stats(graph)}
+
+
+ONTOLOGY_CONSUMER = "passage_pair_step"
+
+
 def prepare(units, config, embed_with=None):
     """A document's side of the review, done once whatever number of rules declares it: its
     passages, their one encoding and their pairs. Above the declared `max_passages` nothing is
-    encoded and no pair proposed, and every rule's row says so."""
+    encoded and no pair proposed, and every rule's row says so.
+
+    The ontology switch (scripts/ontology_runtime.py) is read here: off, the pairs are the ranker's
+    and the prepared record is what it always was. In relations mode (INFRA-058 draft, measurement
+    only) the run-scoped document graph (scripts/doc_graph.py) proposes up to the declared
+    graph_pairs of the same `limit` places, every pair is marked `proposed_by`, and `ontology`
+    holds the counts; the question put to the model is the same for every pair."""
     prepared = {"units": units, "items": [], "pairs": [], "ranked_by": None, "raised": None,
                 "not_split": [], "context": "\n\n".join(str(u.get("text") or "") for u in units)}
     try:
@@ -425,6 +484,10 @@ def prepare(units, config, embed_with=None):
             vectors = (embed_with or embed)(items) if items else None
             prepared["ranked_by"] = "embedding" if vectors else "words"
             prepared["pairs"] = propose(items, config["limit"], vectors)
+            import ontology_runtime
+            runtime = ontology_runtime.consumer(ONTOLOGY_CONSUMER)
+            if runtime is not None:
+                _relations(prepared, items, vectors, config, runtime)
     except CAUGHT as exc:
         prepared["raised"] = type(exc).__name__
     return prepared
@@ -540,6 +603,16 @@ def review(prepared, rule, source_rule_id, ask, config, memo=None, fields_presen
     memo = {} if memo is None else memo
     text_of = {u.get("unit_id"): u.get("text") for u in prepared["units"]}
     streak = [0]
+    # Relations mode only (INFRA-058 draft): who proposed each pair, on this row and in the run's
+    # audit file; never in a prompt. Off, `prepared` has no `ontology` and the row is as it was.
+    marked = "ontology" in prepared
+    if marked:
+        calls["ontology"] = dict(prepared["ontology"])
+        calls["proposals"] = [{"passages": [items[p["a"]]["index"], items[p["b"]]["index"]],
+                               "units": [items[p["a"]]["unit_id"], items[p["b"]]["unit_id"]],
+                               "proposed_by": p["proposed_by"], "score": p["score"],
+                               "graph_distance": p["graph_distance"]} for p in proposed]
+        calls["judged_by_proposer"] = judged = {"embedding": 0, "graph": 0, "both": 0}
     try:
         for pair in proposed:
             first, second = items[pair["a"]], items[pair["b"]]
@@ -551,6 +624,8 @@ def review(prepared, rule, source_rule_id, ask, config, memo=None, fields_presen
             # Answered means both replies came back; a failed order leaves the pair open.
             whole = all(c != FAILED_ORDER for c, _ in answers)
             calls["pairs"] += whole
+            if marked and whole:
+                judged[pair["proposed_by"]] += 1
             flags = [c == "FLAG" for c, _ in answers]
             if all(flags):
                 unit_id, other = first["unit_id"], second["unit_id"]
@@ -583,4 +658,25 @@ def review(prepared, rule, source_rule_id, ask, config, memo=None, fields_presen
         calls["raised"] = type(exc).__name__
         calls["stopped"] = "stopped by a raised %s, %d of %d pairs answered" % (
             calls["raised"], calls["pairs"], len(proposed))
+    if marked:
+        _audit(prepared, rule, calls, records)
     return records, calls
+
+
+def _audit(prepared, rule, calls, records):
+    """One row of the run's audit/ontology_runtime.json: counts, ids and the document's digest, no text."""
+    import hashlib
+    import ontology_runtime
+    proposed = {"embedding": 0, "graph": 0, "both": 0}
+    for row in calls["proposals"]:
+        proposed[row["proposed_by"]] += 1
+    kept = {"embedding": 0, "graph": 0, "both": 0}
+    marks = {tuple(row["passages"]): row["proposed_by"] for row in calls["proposals"]}
+    for item in records:
+        parts = item["item_id"].rsplit("-", 2)
+        kept[marks.get((int(parts[1]), int(parts[2])), "embedding")] += 1
+    ontology_runtime.record_document({
+        "document_sha256": hashlib.sha256(prepared["context"].encode("utf-8")).hexdigest(),
+        "rule_id": rule["id"], "passages": calls["passages"], "ontology": calls["ontology"],
+        "proposed_by": proposed, "judged_by_proposer": calls["judged_by_proposer"], "kept_by_proposer": kept,
+        "pairs": calls["proposals"]})

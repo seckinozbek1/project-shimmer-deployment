@@ -36,5 +36,24 @@
   "blob": "34b8dfd83fbeaed6d5c9ea467c39d60092eee82e",
   "rule": "OpenAI project key prefix",
   "reason": "the tool's own pattern list, prefixes only"
+ },
+ {
+  "path": "tools/loop/suite_launch_checks.py",
+  "blob": "6a8e28430d47d02bec760f1fcf93a880aee48292",
+  "rule": "api_key assignment",
+  "reason": "D-1063 (the operator's own word, 28 Nov 2026): a test fixture string, not a credential (the instance-side key check proof, line 233); D-614 ruling 3 kind, private"
+ },
+ {
+  "path": "tools/loop/suite_launch_checks.py",
+  "blob": "6fbdccfdd096d07efb93d3104f3658999f6c6495",
+  "rule": "api_key assignment",
+  "public": false,
+  "reason": "D-1063 fixture string, not a credential (the instance-side key check proof, now line 232 after 6fe162b9 moved it up one line unchanged); counted as added in merge 33cb3a37 because its second parent lacks the file; same D-614 ruling 3 kind as the 6a8e2843 entry, private (D-1087, two blind Opus agents)"
+ },
+ {
+  "path": "tools/loop/suite_launch_checks.py",
+  "blob": "5d8bddd829a9075cfd3910bbcc0b33753ed597c0",
+  "rule": "api_key assignment",
+  "reason": "fixture value fixture-not-a-key in proof_gate_job, checking that the gate environment drops key variables; read and confirmed by the lead 2026-12-02 14:04, not a key (D-614 practice)"
  }
 ]

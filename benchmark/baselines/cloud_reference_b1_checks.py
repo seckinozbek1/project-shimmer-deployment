@@ -519,8 +519,8 @@ def go_neg(box, prompts, out, client, opened, mod=cb, lead_store=False, **kw):
 def proof_negotiation_form(mod=None):
     """#262, D-605, D-606: the role session's prompts_cloud.json under role C's flags, the lead's
     open-role-c intent (kind cloud-reference-b1-role-c) closed by the append of the file it hands back;
-    each prompt sent as B1's one user turn with B1's allowance; the replies in texts.json beside it; the
-    measurement and the spend line counts, tokens and cost only."""
+    each prompt sent as B1's one user turn with B1's allowance (6,144 since attempt 4, D-1154; 2,048 before); the
+    replies in texts.json beside it; the measurement and the spend line counts, tokens and cost only."""
     import os
     mod = mod or cb
     with fixture() as box, neg_prompts() as (path, prompts, tmp):
@@ -534,14 +534,16 @@ def proof_negotiation_form(mod=None):
         cr.spend.append_handed_back(box.store, handed)
         after = cr.spend.state(box.store)
         texts = json.loads((tmp / "out" / cb.NEG_TEXTS_FILE).read_text(encoding="utf-8"))
+        stops = json.loads((tmp / "out" / cb.NEG_STOPS_FILE).read_text(encoding="utf-8"))
         shown = (tmp / "out" / cb.NEG_MEASUREMENT_FILE).read_text(encoding="utf-8") + json.dumps(lines)
         leaked = [p["prompt_id"] for p in prompts if p["prompt_id"] in shown or p["item_id"] in shown] + \
                  [t for t in texts.values() if t and t in shown]
         turns = [(c.get("system"), len(c["messages"]), c["max_tokens"]) for c in client.created]
     ok = (m["complete"] and m["prompts"] == len(prompts) == 2 and sorted(texts) == sorted(p["prompt_id"] for p in prompts)
-          and turns == [(None, 1, 2048)] * 2 and len(lines) == 1 and lines[0]["run_id"] == opened["role_c_run_id"]
+          and turns == [(None, 1, 6144)] * 2 and len(lines) == 1 and lines[0]["run_id"] == opened["role_c_run_id"]
           and lines[0]["kind"] == cb.NEG_SCHEMA and after["running_caps_usd"] == 0.0
-          and abs(after["spent_usd"] - m["spent_usd"]) < 1e-9 and not leaked)
+          and abs(after["spent_usd"] - m["spent_usd"]) < 1e-9 and not leaked
+          and sorted(stops) == sorted(texts) and m["at_allowance"] == sum(1 for s in stops.values() if s == "max_tokens"))
     return ok, ("%d prompts, complete %s, turns %s; one spend line under the intent, appended (running %.2f, spent %.4f);"
                 " ids or text in what leaves role C: %s" % (m["prompts"], m["complete"], turns, after["running_caps_usd"],
                                                              after["spent_usd"], leaked))

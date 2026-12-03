@@ -1,110 +1,108 @@
 # Shimmer results
 
-Every result Shimmer has, newest first: the first results on untouched items of 21 November 2026 (seen and untouched items apart), the first results of November 2026 with their
-sources, the earlier development state, the development results to 31 October 2026, the
-testing rules and how to reproduce the evaluation. Every figure on this page is a
-development or validation figure, except the untouched-item figures of 21 November 2026. The final test set has not been run. The short
+Every result Shimmer has, newest first: the final negotiation measurement of the beta
+(3 December 2026), the first results on untouched items of 21 November 2026 (seen and
+untouched items apart), the first results of November 2026 with their sources, the
+earlier development state, the development results to 31 October 2026, the testing
+rules and how to reproduce the evaluation. Every figure on this page is a development
+or validation figure (the 3 December 2026 figures are the one validation reading, on
+items not used before), except the untouched-item figures of 21 November 2026. The final
+test set has not been run. The short
 [README](../README.md) gives a summary; the earlier README sections on results were moved
 here on 19 November 2026 (D-816).
 
-## Scores at a glance (22 November 2026)
+## Final negotiation measurement of the beta (3 December 2026)
 
-Every measured set, one row each. "Untouched" items were not used to build or tune the system; "seen" items were. The same table stands near the top of the README and on the progress page.
+Version: quote-checked Shimmer (before the fix), commit 87541262 (D-1245). Quote-checked
+Shimmer was selected on public test sets whose results had already been seen (D-1150);
+this is its first use on negotiation. Source: the attempt 4 result line of 3 December
+2026, 03:26 +0300, in the project's decisions record.
 
-Advice matches the next round means whether the stance the system advised for an article (accept, change, reject) matches what actually happened to that article in the next round.
+The set (v2val_1) holds 40 synthetic negotiation items not used before, none left
+unfinished at the read time. The items were written by a Claude model
+(claude-sonnet-4-6) from seeded cards, checked in Python, and labelled blind by two
+Claude models (claude-opus-4-8 and claude-haiku-4-5) that never see the generator's
+prompt, metadata or model id. The cloud reference is a Claude model too, so its
+agreement with the labels may be inflated by shared habits.
 
-| Measure | Set | Items | Answered | Score |
+Four arms: the bare model (Qwen2.5-7B-Instruct, asked directly), quote-checked Shimmer
+(QS), quote-checked Shimmer with retrieval (QSR: a short record of the relevant
+passages, built in Python for each proposal), and a cloud model as a reference, reading
+the bare model's prompts word for word.
+
+| Measure (40 items) | Bare model | Quote-checked Shimmer | Quote-checked Shimmer with retrieval | Cloud model (reference) |
 |---|---|---|---|---|
-| Contradictions (ContraDoc), system | untouched | 8 documents | 8 | accuracy 0.875 (range 0.625 to 1.0, chance test p 0.249) |
-| Table claims (SciTab), system | untouched | 15 claims | 13 | accuracy 11 of 13 answered = 0.846 (range 0.769 to 1.0, 4 tables, chance test p 0.026); 2 of 15 unanswered (13.3 percent); unanswered counted wrong: 11 of 15 = 0.733; coverage rule loosened by the project owner's decision for this set, after the result was seen |
-| Negotiation, conflict, system | untouched | 31 synthetic items, 197 proposals | 192 | 0.955 (range 0.924 to 0.980, p 0.0001) |
-| Negotiation, code checks, system | untouched | 31 synthetic items, 197 proposals | 192 | 1.0, with 2.5 percent of pieces dropped |
-| Negotiation, open point, system | untouched | 31 synthetic items, 197 proposals | 192 | 0.393 (range 0.342 to 0.452, p 0.753) |
-| Negotiation, advice matches the next round, system | untouched | 31 synthetic items, 197 proposals | 192 | 0.299 (range 0.219 to 0.389, p 0.938) |
-| Negotiation, approach, system | untouched | 31 synthetic items | too few | no score: too few answers for the coverage rule |
-| Negotiation, open point, cloud model | untouched | 20 synthetic items, 132 proposals | 132 | 0.381 (range 0.334 to 0.449); system on the same items 0.407 (range 0.348 to 0.480) |
-| Negotiation, advice matches the next round, cloud model | untouched | 20 synthetic items, 132 proposals | 132 | 0.295 (range 0.221 to 0.364); system on the same items 0.330 (range 0.244 to 0.435) |
-| Negotiation, open point and advice matches the next round, bare model | untouched | 31 synthetic items, 197 proposals | 77 | no score: more than 5 percent of answers missing (120 of 197) |
-| Table claims (SciTab), system | seen | 78 claims, 13 tables | not given here | three-class macro-F1 0.598 (range 0.444 to 0.656, chance p 0.0001) |
-| Contradictions (ContraDoc), system | seen | 15 documents | not given here | accuracy 0.533 |
-| Negotiation, conflict, earlier system | seen | 18 items, 179 proposals | not given here | three-class macro-F1 0.629 |
-| Negotiation, open point and advice matches the next round, earlier system | seen | 18 items, 179 proposals | not given here | 0.435 and 0.330 |
+| Conflict (M1) | 0.480 | 0.643 | 0.667 | 0.923 |
+| Advice matches the next round (M4) | 0.404 | 0.462 | 0.481 | 0.532 |
+| Open point (M10) | 0.332 | 0.322 | 0.314 | 0.518 |
 
-The coverage rule (at most 5 percent of answers missing) still holds for every other measurement, ContraDoc included. The project owner loosened it for this one SciTab set on 22 November 2026, after the result had been seen.
+Differences against the bare model, with the 95 percent range from a paired cluster
+bootstrap (items as clusters):
 
-## Three-way comparison: Shimmer, the bare model and the cloud model
+| Measure | QS minus bare model | QSR minus bare model |
+|---|---|---|
+| Conflict (M1) | +0.163 (0.101 to 0.224) | +0.186 (0.125 to 0.265) |
+| Advice matches the next round (M4) | +0.058 (0.007 to 0.124) | +0.077 (0.019 to 0.125) |
+| Open point (M10) | -0.010 (-0.036 to 0.002) | -0.019 (-0.054 to 0.001) |
 
-The bare model is Qwen2.5-7B-Instruct, the same open model Shimmer builds on, asked directly with no Shimmer steps around it.
-The cloud model is claude-opus-4-8, a large model run by an outside provider. Written by hand from
-docs/RESULTS.md and the decision records (no tool produces this table); the same figures appear in the README,
-docs/RESULTS.md and the progress page.
+QS and QSR minus the cloud reference are negative on M1 and M10.
 
-| Measure and items | Shimmer | Bare model | Cloud model | What this row is |
-|---|---|---|---|---|
-| Negotiation, open point detection: untouched, the same 20 synthetic items (132 proposals) | 0.407 (0.348 to 0.480) | no score: 81 of 132 proposals have no answer piece | 0.381 (0.334 to 0.449) | Untouched items, current code, the same 20 items for all three. The intervals overlap, so the two are about equal; neither is ahead of the other. |
-| Negotiation, advice matches the next round: same 20 items | 0.330 (0.244 to 0.435) | no score: same reason | 0.295 (0.221 to 0.364) | Same items and code as the row above. The intervals overlap: about equal. |
-| Contradictions (ContraDoc): untouched, 8 documents | 0.875 (0.625 to 1.0) | not measured | not measured | No bare or cloud run exists on these untouched items, so there is nothing to put beside the Shimmer figure. |
-| Table claims (SciTab): untouched, 15 claims | 0.846 on 13 answered (coverage rule loosened by the project owner after the result was seen) | not measured | not measured | No bare or cloud run exists on these untouched items. |
-| Contradictions (ContraDoc): seen, 40-document steering subset, older code | 55.0 percent; does not count: 26 of 40 undecided | 52.5 percent | 90.0 percent | Seen items, code from before the 18 to 19 November fixes; the same 40 documents for all three, but the Shimmer run is void, so this is no comparison. |
-| Table claims (SciTab): seen, 78-claim steering subset, older code | 0.190; does not count: every claim undecided | 55.8 | 81.7 | Seen items, the same older code and the same 78 claims; the Shimmer run is void. Figures as recorded in docs/RESULTS.md. |
-| Negotiation, conflict detection: seen, development pilot | 0.629 (18 items) | 0.217 (18 items) | 0.648 (14 of the 18 items) | Seen items. The bare figure comes from older saved answers without the Python step, and the cloud figure from a 14-item subset, so the three are not on equal footing. |
+**Share taken from the bare model.** Part of QS's and QSR's answers is the bare model's,
+by the quote rule. QS took the bare model's answer for 0.157 of 254 rows on M1, 0.135
+of 156 on M4 and 0.134 of 253 on M10; QSR for 0.224 on M1, 0.096 on M4 and 0.118 on
+M10 (figures from the scoring hand-back, recorded in the decisions record on
+3 December 2026, 03:42 +0300).
 
-- The cloud target moved from at most 5 to at most 10 points below the cloud model on 20 November 2026 (D-842),
-  before anyone looked at an untouched item and after every earlier check on seen items had missed 5. The project
-  owner's reason: 5 points would be an unfair comparison against a large cloud model.
-- "No score" for the bare model means its answers were too incomplete to score under the coverage rule. It does
-  not mean that Shimmer did better.
-- Rows are not comparable with each other: they differ in items, code version and measure. Compare within a row only.
-- The bare and cloud figures are references only.
-- The 0.987 on 24 seen pilot items is left out of this table: those are development items, and the fix was made
-  with them. See "Seen against untouched" below.
+**Chance test.** Label permutation test (10,000 shuffles), p beside each figure: bare
+model M1 0.0001, M4 0.0001, M10 0.519; QS M1 0.0001, M4 0.0001, M10 0.295; QSR M1
+0.0001, M4 0.0001, M10 1.0; cloud M1 0.0001, M4 0.0001, M10 0.004.
 
-## Seen against untouched (22 November 2026)
+**Conflict caveat (D-1248).** The scorer runs a Python not_stated step on the QS and QSR
+answers before composition; the bare model and the cloud are scored raw. The M1 gap
+between the arms is therefore not yet a reading of advice quality. A symmetric side
+measure (the same not_stated step on all four arms), written down before these results
+were read, is still to be read. The pre-registered primary score is unchanged.
 
-"Seen" items were used to build or tune the system; "untouched" items were not. A figure on seen items is
-often higher, because fixes were made with those items in view. So no seen figure counts toward a target.
-Each negotiation line below gives the seen figure, the bare and cloud figures where they exist (with the set
-and version they ran on), the untouched figure, and the 0.60 mark. Figures are from the decision records and
-this file.
+**Bar reading.** QS: indicator only on M1, M4 and M10 (one of the two pre-registered
+conditions holds on each). QSR: indicator only, as the second arm. Budgeted reading:
+no item escalated.
 
-| Line | Seen, system | Seen, bare model | Seen, cloud model | Untouched, system | Mark |
-|---|---|---|---|---|---|
-| Conflict | 0.987 (0.964 to 0.998) on the 24 development pilot items, round 2 with the fix, from saved answers; 0.629 on the older 18 seen items (179 proposals), earlier system | 0.217 on the 18 items, from older saved answers without the Python step | 0.648 on 14 of the 18 items | 0.955 on 31 items | 0.60, target kept |
-| Open point | 0.473 (0.403 to 0.561) on the 24 items with the adopted setting (round 2 with the fix); 0.538 (0.468 to 0.607) with round 3, which was not adopted | no figure: the scorer refused it, too many answers missing | 0.507 (0.425 to 0.612) on its 14-item subset of the 24, from the answers of the 15 November pilot | 0.393 on 31 items; 0.407 on the cloud's 20 | 0.60, original bar (D-709), retired 26 November 2026 |
-| Advice matches the next round | 0.429 (0.344 to 0.533) on the 24 items, adopted setting; 0.276 on the same answers read with a different scoring switch (open_stance_m4) | no figure: the scorer refused it | 0.396 (0.292 to 0.537) on its 14-item subset of the 24 | 0.299 on 31 items; 0.330 on the cloud's 20 | 0.60, original bar (D-709), retired 26 November 2026 |
+**Gate line.** Smoke run mechanical go; coverage within the 5 percent line in every arm
+(cloud 0.043); oddity alarm silent; no answer at its length allowance in any arm. The
+project's code check at commit 87541262 failed: 15 failing checks, the 11 known
+failures and 4 more (checks 292, 339, 395 and 530). The smoke rehearsal on 4 other
+items was refused by its tool, so no smoke figure exists.
 
-- Why the seen figures do not count: the 24 pilot items are development items, and the fix was made and
-  chosen with them. The older 18 items were seen in the same way. The untouched items were scored once, with
-  the marks written first.
-- Fixed answers on the older 18 seen items (179 proposals): giving the same answer to every proposal scores
-  0.444 on open point (always "accept" or always "reject"), and on advice matches the next round 0.480 for always "reject" and 0.318
-  for always "accept". They show how far a fixed answer gets on that set; they were not computed on the 24 or
-  the 31 items.
-- On seen items too, the cloud model is below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) on open point and advice matches the next round.
+**Alpha line.** The pre-registration asks for the alpha's figures on seen items, strict
+reading (D-891), beside every QS and QSR figure: M1 0.987, M4 0.429, M10 0.473 (plain
+Shimmer, alpha, seen items). They are shown as the pre-registration requires. They come
+from another version and other items, so no difference is computed and no verdict is
+drawn from them (D-1243, D-1281); the verdict above stays the bar reading.
 
 ## First results on untouched items (21 November 2026)
 
-These are first results. The final test set has not run yet, and the alpha fell short of its targets (at least 10 points above the bare model, at most 10 points below the cloud model, and a mark for each of the five negotiation lines, three of them 0.60). Each untouched figure below was scored once, on items the project had not used to build or tune it, with thresholds written before the look, on the frozen code v1.0-alpha (commit f1d58f93 in the private history, public snapshot ce8854a on main). "Alpha" here means the current state of the code, not a finished release.
+These are first results. The final test set has not run yet, and the alpha fell short of its targets (at least 10 points above the bare model, at most 10 points below the cloud model, and a mark for each of the five negotiation lines, three of them 0.60). Each untouched figure below was scored once, on items the project had not used to build or tune it, with thresholds written before the look, on the frozen code v1.0-alpha (commit f1d58f93); the one exception is SciTab, read a second time on the same outputs after a reader fault was fixed. "Alpha" here means the current state of the code, not a finished release.
 
-What is switched off in the alpha, why, and what happens instead: [README](../README.md#switched-off-in-the-alpha) and [LIMITATIONS.md](LIMITATIONS.md#switched-off-in-the-alpha).
-
-The bare model is Qwen2.5-7B-Instruct, the open model Shimmer builds on, used on its own with nothing around it. The cloud model is claude-opus-4-8, a large model run by an outside provider. No cloud run exists on the untouched ContraDoc and SciTab items. The cloud target was 5 points until 20 November. Before the look at any untouched item, the project owner changed it to 10, after every earlier check on seen items had missed 5. His reason: 5 points would be an unfair comparison against a large cloud model. No result changed because of this; every earlier check still fell short of 10.
+The bare model in the negotiation comparison is Qwen2.5-7B-Instruct, the open model Shimmer builds on, used on its own with nothing around it; on document review the bare model is Phi-4 (D-1111). The cloud model is claude-opus-4-8, a large model run by an outside provider. No cloud run exists on the untouched ContraDoc and SciTab items. The cloud target was 5 points until 20 November. Before the look at any untouched item, the project owner changed it to 10, after every earlier check on seen items had missed 5. His reason: 5 points would be an unfair comparison against a large cloud model. No result changed because of this; every earlier check still fell short of 10.
 
 How to read the figures. An interval is the range the true score probably lies in. It comes from a bootstrap: the items are drawn again many times and the score is recomputed each time. The chance test p tells how often luck alone would give a score this good or better; a high p means luck alone often scores this well. Macro-F1 is an average of the score of each answer class, so every class counts equally. The coverage rule refuses a main score when more than 5 percent of answers are missing, held back or filled in by the scoring code.
+
+Version of every untouched-item figure in this section: plain Shimmer, alpha (commit f1d58f93). The cloud and bare model figures are references, not Shimmer.
 
 ### Untouched items
 
 | Task | Set | Measure | Result | Interval (95 percent) | Chance test | Note |
 |---|---|---|---|---|---|---|
 | Contradictions (ContraDoc) | 8 documents, 6 groups | accuracy (7 of 8 documents right) | 0.875 | 0.625 to 1.0 | permutation p 0.249 | not distinguishable from chance; 2 documents hold a contradiction, 1 was found, no false alarm; answering "no contradiction" every time scores 0.75 on this set |
-| Table claims (SciTab) | 3 papers, 4 tables, 15 claims, 13 answered | accuracy (11 of 13 answered claims right) | 0.846 | 0.769 to 1.0 (4 tables) | chance p 0.026 | 2 of 15 unanswered (13.3 percent); unanswered counted wrong: 11 of 15 = 0.733; coverage rule loosened by the project owner's decision for this set, after the result was seen (22 November 2026); small set; read on the same answers after a fault in the code that reads them was fixed |
-| Negotiation advice, conflict | 31 synthetic items, 197 proposals | conflict detection | 0.955 | 0.924 to 0.980 | p 0.0001 | target 0.60, kept |
+| Table claims (SciTab) | 3 papers, 4 tables, 15 claims | main score under the 5 percent coverage rule | none | none | none | coverage rule not reached: 13 of 15 claims answered; at most 5 percent of answers may be missing, held back or filled in by the scoring code |
+| Table claims (SciTab), coverage rule loosened | the 13 answered claims | accuracy | 0.846 (11 of 13) | 0.769 to 1.0 | chance p 0.026 | small set; read a second time on the same answers after a fault in the code that reads them was fixed (D-929, D-930); the project owner then loosened the coverage rule for this set, after the result was seen (D-934); 2 of 15 unanswered (13.3 percent); 0.733 (11 of 15) if they count as wrong |
+| Negotiation advice, conflict | 31 synthetic items, 197 proposals | conflict detection | 0.955 | 0.924 to 0.980 | p 0.0001 | above the 0.60 mark |
 | Negotiation advice, code checks | 31 synthetic items, 197 proposals | share of advice pieces that satisfy the code's own checks | 1.0, with 2.5 percent of pieces dropped (the mark allows at most 10 percent) | not given | not given | at its mark of 1.0 |
-| Negotiation advice, open point | 31 synthetic items, 197 proposals | open point detection | 0.393 | 0.342 to 0.452 | p 0.753 | below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) |
-| Negotiation advice, advice matches the next round | 31 synthetic items, 197 proposals | advice matches the next round | 0.299 | 0.219 to 0.389 | p 0.938 | below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) |
+| Negotiation advice, open point | 31 synthetic items, 197 proposals | open point detection | 0.393 | 0.342 to 0.452 | p 0.753 | below the 0.60 mark |
+| Negotiation advice, stance | 31 synthetic items, 197 proposals | stance matches fate | 0.299 | 0.219 to 0.389 | p 0.938 | below the 0.60 mark |
 | Negotiation advice, approach | 31 synthetic items, 197 proposals | whom the advice says to approach | none | none | none | refused by the coverage rule: too few answers |
 
-The 31 negotiation items are synthetic: a program wrote them. They are not taken from real negotiations. A proposal is one bracketed option in an article of a draft text. Its fate is what happened to it in the next round: still open, kept, changed, or removed. Conflict detection asks whether a proposal clashes with the position of the party being advised. Open point detection asks whether a proposal is still open to change or already settled. Advice matches the next round asks whether the advice (accept, counter, reject) matches what the parties did next (kept, changed, removed).
+The 31 negotiation items are synthetic: a program wrote them. They are not taken from real negotiations. A proposal is one bracketed option in an article of a draft text. Its fate is what happened to it in the next round: still open, kept, changed, or removed. Conflict detection asks whether a proposal clashes with the position of the party being advised. Open point detection asks whether a proposal is still open to change or already settled. Stance matches fate asks whether the advice (accept, counter, reject) matches what the parties did next (kept, changed, removed).
 
 ### Seen items
 
@@ -115,43 +113,28 @@ These are figures on items the project had already looked at while building the 
 | Table claims (SciTab) | 78 seen claims, 13 tables | three-class macro-F1 | 0.598 (interval 0.444 to 0.656, chance p 0.0001) |
 | Contradictions (ContraDoc) | 15 seen documents | accuracy, same scoring rule as the untouched set | 0.533 |
 | Negotiation advice | 18 headline items (179 proposals) of a 24-item development pilot, an earlier version of the system | three-class macro-F1 on conflicts | 0.629 |
-| Negotiation advice | the same 18 items | open point detection / advice matches the next round | 0.435 / 0.330, both below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) |
+| Negotiation advice | the same 18 items | open point detection / stance matches fate | 0.435 / 0.330, both below the 0.60 mark |
 
 The seen SciTab figure is a three-class macro-F1; the untouched figure is an accuracy on the answered claims, so the two are not directly comparable. The older ContraDoc and negotiation figures in the section below use other scores or other versions of the system.
 
-### Comparison with the bare and the cloud model (negotiation, open point and advice matches the next round)
+### Comparison with the bare and the cloud model (negotiation, open point and stance)
 
 | Measure | Bare model | Cloud model (20 items) | System (31 synthetic items, 197 proposals) | System (same 20 items) |
 |---|---|---|---|---|
 | Open point detection | no figure (120 of 197 proposals unanswered; 81 of 132 on the 20 items) | 0.381 (0.334 to 0.449), 132 proposals | 0.393 (0.342 to 0.452) | 0.407 (0.348 to 0.480) |
-| Advice matches the next round | no figure (same reason) | 0.295 (0.221 to 0.364) | 0.299 (0.219 to 0.389) | 0.330 (0.244 to 0.435) |
+| Stance matches fate | no figure (same reason) | 0.295 (0.221 to 0.364) | 0.299 (0.219 to 0.389) | 0.330 (0.244 to 0.435) |
 
 The cloud model answered all 31 items. By a rule fixed in advance to limit cost, its answers are scored on a set of 20 items. We also scored the system on those same 20 items, from its saved answers. Same written rules and scorer, untouched items, one look: a comparison, not a reading against a target. On the same items the system is slightly higher, but the ranges overlap, so the two are about equal. The bare model had no answer for 81 of the 132 proposals on the 20 items, and for 120 of the 197 over the whole set. More than 5 percent were missing, so it gets no figure. The missing answers were checked as a real absence, not a reading fault.
 
-On two hard measures, open point and advice matches the next round, on 20 synthetic items, the system and the cloud model we tested are about equal. Even the cloud model we tested is far below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) on them, so the measures are hard. The system's figures for open point and advice matches the next round cannot be told from chance, so being level tells us little yet. On synthetic items, what the parties did next was chosen by a program.
+On two hard measures, open point and stance, on 20 synthetic items, the system and the cloud model we tested are about equal. Even the cloud model we tested is far below 0.60 on them, so the measures are hard. The system's open point and stance figures cannot be told from chance, so being level tells us little yet. On synthetic items, what the parties did next was chosen by a program.
 
 On conflict, Shimmer found clashes well on synthetic items (0.955); we have no baseline for this line yet.
 
-Shimmer answered nearly all proposals (192 of 197), while the bare model left 120 of 197 empty; that is coverage, not accuracy. The frozen alpha code ran its own 502 checks: 485 of 502 checks were green, 6 were skipped, and 11 known failures are carried as known.
+Shimmer answered nearly all proposals (192 of 197), while the bare model left 120 of 197 empty; that is coverage, not accuracy. The frozen alpha code ran its own 502 checks: 485 of 502 checks passed, 6 were skipped, and 11 known failures are carried as known.
 
-The 0.60 mark was set for our own benchmark, with no outside source for a normal level, so, taken together with the chance test results, it needs to be reconsidered. On 26 November 2026 the project owner retired it for open point detection and advice matches the next round; it stays on record as the original bar, not reached, and new targets will be written before any new run. The beta will make the benchmark itself more reasonable and will also review the chance test.
+The 0.60 mark was set for our own benchmark, with no outside source for a normal level, so, taken together with the chance test results, it needs to be reconsidered. The beta will make the benchmark itself more reasonable and will also review the chance test.
 
-Note on seen items, from the answers of the 15 November pilot. On 24 seen items, the cloud model (on its own 14-item subset) scored 0.507 on open point detection (interval 0.425 to 0.612, p 0.51) and 0.396 on advice matches the next round (interval 0.292 to 0.537, p 0.0001). Both are below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) too. The bare model and the system as it was then got no figure: more than half of their proposals had no answer piece.
-
-Old and new reading of open-point detection (M10) and advice matches the next round (M4):
-
-| | Reading |
-|---|---|
-| Original (D-709) | target 0.60, not reached |
-| New (D-995, 26 November 2026) | at chance; about equal to the cloud model on the 20 shared items; a forecast measure, indicator only; not assessable for the reading task, since the items lack earlier rounds |
-
-Old and new reading, with the figures:
-
-| Measure | Score on 31 untouched items | Original bar (D-709) | New reading |
-|---|---|---|---|
-| Conflict detection (M1) | 0.955 | 0.60 | kept as target |
-| Open point detection (M10) | 0.393 | 0.60, not reached | retired on 26 November 2026, now an indicator |
-| Advice matches the next round (M4) | 0.299 | 0.60, not reached | retired on 26 November 2026, now an indicator |
+Note on seen items, from the answers of the 15 November pilot. On 24 seen items, the cloud model (on its own 14-item subset) scored 0.507 on open point detection (interval 0.425 to 0.612, p 0.51) and 0.396 on stance matches fate (interval 0.292 to 0.537, p 0.0001). Both are below 0.60 too. The bare model and the system as it was then got no figure: more than half of their proposals had no answer piece.
 
 ## First results (November 2026)
 
@@ -165,38 +148,49 @@ These are first results. They come from development and validation material, muc
 
 **Claims about scientific tables (SciTab, public benchmark).** On 47 development claims from 15 tables (19 November), Shimmer reached a macro-F1 of 0.776 on the two classes this set holds (supports, refutes) and 0.517 on the declared three-class setting (95 percent interval 0.471 to 0.566); the set has no "not enough information" claims, so the three-class figure cannot exceed 0.667 here. This reading takes the model's most likely answer; the official path, which waits for a threshold not yet chosen, still reads 0.225, the score of answering "supports" every time. On a 78-claim steering subset, older code left every claim undecided (0.190), while the bare model scored 55.8 and the cloud model 81.7 on the same claims. This run, on the same quick subset 0127b080, does not count under the project's rules either (void on integrity, every claim undecided), and it is below both bars.
 
-**Negotiation advice (our own benchmark).** On 18 headline items (179 proposals) of a 24-item development pilot, scored on 18 November, the new system raised the main conflict measure (three-class macro-F1) from 0.419 to 0.629, a paired gain of 0.210 (interval 0.103 to 0.322). Dropped answers fell from 11.2 percent to 0. Open-point detection rose to 0.435 and stance-against-outcome to 0.330, both short of our 0.60 bar. On the same items, the bare model's earlier answers scored 0.217 on the main measure; the cloud model scored 0.648 on 14 of them. Both are references only; every measured Shimmer run so far used local open-weight models.
+**Negotiation advice (our own benchmark).** On 18 headline items (179 proposals) of a 24-item development pilot, scored on 18 November, the new system raised the main conflict measure (three-class macro-F1) from 0.419 to 0.629, a paired gain of 0.210 (interval 0.103 to 0.322). Dropped answers fell from 11.2 percent to 0. Open-point detection rose to 0.435 and advice matches the next round (M4: whether the stance the system advised for an article, accept, change or reject, matches what actually happened to that article in the next round) to 0.330, both short of the original 0.60 bar (D-709), which was retired for these two forecast measures on 26 November 2026 (D-995); they are indicators only. On the same items, the bare model's earlier answers scored 0.217 on the main measure; the cloud model scored 0.648 on 14 of them. Both are references only; every measured Shimmer run so far used local open-weight models.
+
+Old and new reading of open-point detection (M10) and advice matches the next round (M4):
+
+| | Reading |
+|---|---|
+| Original (D-709) | target 0.60, not reached |
+| New (D-995, 26 November 2026) | at chance; about equal to the cloud model on the 20 shared items; a forecast measure, indicator only; not assessable for the reading task, since the items lack earlier rounds |
+
+The objected-to places measure (M1) keeps its target.
 
 The weak point is plain: Shimmer found none of the 12 real conflicts. Conflict-class F1 is 0, in three different methods. We traced the cause from the system's own outputs: the step that asks whether a party's position opposes a proposal never chose "oppose" in 1,453 decisions, because most positions were written before the proposal existed, so the question did not fit. A new question now asks whether the proposal, if adopted, would go against what the position asks for. It is built and tested on fixtures, and will be measured on fresh sets of 24 and 40 items made for it. It has not been measured yet.
 
-**What comes next.** The final test set is read once, after the system reaches its written bars on validation items. Until then, every figure here is a development figure.
+**What comes next.** The final test set is read once, after the system meets its written bars on validation items. Until then, every figure here is a development figure.
 
 ### Sources of the first results
 
 "(record)" marks a figure whose source is one of the project's private records, kept off the public repository; a source that is public is named with its file and line.
 
-| Number | Source | Set | Items | Date |
-|---|---|---|---|---|
-| ContraDoc contradiction F1 0.615, P 0.667, R 0.571 | (record) | development, G1 half A, second 15 documents (D1/D2) | 15 documents | run 18 Nov, scored 19 Nov 00:31 |
-| ContraDoc accuracy 0.667; 9 of 15 by silence; model-only 0.267 | (record) | same | 15 | 19 Nov |
-| ContraDoc 4 of 10 contradictions, no false alarm (accuracy 60.0) | docs/loop/DECISIONS.md:7843 | development, first 15 documents | 15 | 18 Nov (D-737) |
-| ContraDoc steering subset 55.0 [40.0, 70.0], 26 of 40 undecided; void on integrity, does not count, below both bars | (record) | quick subset 0127b080, code before the night fixes | 40 documents | run 18 Nov, scored 19 Nov 01:09 |
-| ContraDoc bare 52.5 [37.5, 67.5], cloud 90.0 [80.0, 97.5] | (record) | quick subset 0127b080 | 40 | 13 Nov |
-| SciTab 2-class macro-F1 0.776 | (record) | development, G1 half A (D1/D2) | 47 claims, 15 tables | 19 Nov 03:37 |
-| SciTab 3-class macro-F1 0.517 [0.471, 0.566] | (record) | same | 47 claims | 19 Nov |
-| SciTab 3-class ceiling 0.667 (no not-enough-info gold) | (record) | same | 47 | 19 Nov |
-| SciTab official path 0.225 (3-class) = all-supports baseline | (record) | same | 47 | 19 Nov |
-| SciTab steering subset 0.190 [0.142, 0.227], 78 of 78 undecided; void on integrity, does not count, below both bars | (record) | quick subset 0127b080, code before the night fixes | 78 claims, 13 tables | run 18 Nov, scored 19 Nov 01:09 |
-| SciTab bare 55.8 [40.7, 62.7], cloud 81.7 [55.0, 92.9] | (record) | quick subset 0127b080 | 78 | 13 Nov |
-| Negotiation M1 0.419 to 0.629 [0.578, 0.665], gain +0.210 [+0.103, +0.322] | (record) | old pilot 6a8af3c7 (development) | 18 headline items, 179 proposals (docs/loop/stages/NEG_ROUND1.md:3-4, 9) | scored 18 Nov 20:02 |
-| Negotiation dropped answers 11.2 percent to 0 | (record) | same | 18 | 18 Nov |
-| Negotiation M10 0.435, M4 0.330 (original bar 0.60, not reached; retired 26 November 2026) | (record); docs/loop/stages/NEG_BAR.md:9-10 | same | 18 | 18 Nov |
-| Negotiation conflict-class F1 0, 12 conflicts | (record) | same | 18 | 18 Nov |
-| Conflict F1 0 in plain, stepwise and improved methods | (record) | same pilot | 18 | 19 Nov 15:17 |
-| "Oppose" never chosen in 1,453 decisions (147 + 1,306) | docs/loop/stages/NEG_CONFLICT_FIX_REPORT.md:28-29, 44 | stepwise runs' saved replies | 24 items | 19 Nov |
-| Bare model M1 0.217 | (record) | same pilot, bare model's saved answers, no Python step | 18 | answers 15 Nov, rescored 16 Nov |
-| Cloud model M1 0.648 | (record) | subset of the pilot | 14 | 15 Nov, rescored 16 Nov |
-| C4 fix sets: 24-item pilot, 40-item validation, not measured | docs/loop/stages/NEG_CONFLICT_FIX_REPORT.md:126 | fresh sets built for the fix | 24 and 40 | not run |
+| Number | Source | Set | Items | Date | Shimmer version |
+|---|---|---|---|---|---|
+| ContraDoc contradiction F1 0.615, P 0.667, R 0.571 | (record) | development, G1 half A, second 15 documents (D1/D2) | 15 documents | run 18 Nov, scored 19 Nov 00:31 | plain Shimmer, code of 18 November (commit not named in the public record; before the e9cccd28 freeze) |
+| ContraDoc accuracy 0.667; 9 of 15 by silence; model-only 0.267 | (record) | same | 15 | 19 Nov | plain Shimmer, code of 18 November (commit not named in the public record; before the e9cccd28 freeze) |
+| ContraDoc 4 of 10 contradictions, no false alarm (accuracy 60.0) | docs/loop/DECISIONS.md:7843 | development, first 15 documents | 15 | 18 Nov (D-737) | plain Shimmer, code of 18 November (commit not named in the public record; before the e9cccd28 freeze) |
+| ContraDoc steering subset 55.0 [40.0, 70.0], 26 of 40 undecided; void on integrity, does not count, below both bars | (record) | quick subset 0127b080, code before the night fixes | 40 documents | run 18 Nov, scored 19 Nov 01:09 | plain Shimmer (`426ef44c`, before the e9cccd28 freeze) |
+| ContraDoc bare 52.5 [37.5, 67.5], cloud 90.0 [80.0, 97.5] | (record) | quick subset 0127b080 | 40 | 13 Nov | reference, not Shimmer: bare local model (B1) and a cloud model (cloud model not named in the public record) |
+| SciTab 2-class macro-F1 0.776 | (record) | development, G1 half A (D1/D2) | 47 claims, 15 tables | 19 Nov 03:37 | plain Shimmer (cell step N1 `31b7d319`, before the e9cccd28 freeze) |
+| SciTab 3-class macro-F1 0.517 [0.471, 0.566] | (record) | same | 47 claims | 19 Nov | plain Shimmer (cell step N1 `31b7d319`, before the e9cccd28 freeze) |
+| SciTab 3-class ceiling 0.667 (no not-enough-info gold) | (record) | same | 47 | 19 Nov | plain Shimmer (cell step N1 `31b7d319`, before the e9cccd28 freeze) |
+| SciTab official path 0.225 (3-class) = all-supports baseline | (record) | same | 47 | 19 Nov | plain Shimmer (cell step N1 `31b7d319`, before the e9cccd28 freeze) |
+| SciTab steering subset 0.190 [0.142, 0.227], 78 of 78 undecided; void on integrity, does not count, below both bars | (record) | quick subset 0127b080, code before the night fixes | 78 claims, 13 tables | run 18 Nov, scored 19 Nov 01:09 | plain Shimmer (`426ef44c`, before the e9cccd28 freeze) |
+| SciTab bare 55.8 [40.7, 62.7], cloud 81.7 [55.0, 92.9] | (record) | quick subset 0127b080 | 78 | 13 Nov | reference, not Shimmer: bare local model (B1) and a cloud model (cloud model not named in the public record) |
+| Negotiation M1 0.419 to 0.629 [0.578, 0.665], gain +0.210 [+0.103, +0.322] | (record) | old pilot 6a8af3c7 (development) | 18 headline items, 179 proposals (docs/loop/stages/NEG_ROUND1.md:3-4, 9) | scored 18 Nov 20:02 | plain Shimmer, saved answers re-scored with the Python step on 18 November (commit not named in the public record) |
+| Negotiation dropped answers 11.2 percent to 0 | (record) | same | 18 | 18 Nov | plain Shimmer, saved answers re-scored with the Python step on 18 November (commit not named in the public record) |
+| Negotiation M10 0.435, M4 0.330 (original bar 0.60 (D-709), not reached; retired 26 Nov 2026 as a forecast measure (D-995), indicator only) | (record); docs/loop/stages/NEG_BAR.md:9-10 | same | 18 | 18 Nov | plain Shimmer, saved answers re-scored with the Python step on 18 November (commit not named in the public record) |
+| Negotiation conflict-class F1 0, 12 conflicts | (record) | same | 18 | 18 Nov | plain Shimmer, saved answers re-scored with the Python step on 18 November (commit not named in the public record) |
+| Conflict F1 0 in plain, stepwise and improved methods | (record) | same pilot | 18 | 19 Nov 15:17 | plain Shimmer, plain, stepwise and improved methods, 19 November (commit not named in the public record) |
+| "Oppose" never chosen in 1,453 decisions (147 + 1,306) | docs/loop/stages/NEG_CONFLICT_FIX_REPORT.md:28-29, 44 | stepwise runs' saved replies | 24 items | 19 Nov | plain Shimmer, stepwise runs (commit not named in the public record) |
+| Bare model M1 0.217 | (record) | same pilot, bare model's saved answers, no Python step | 18 | answers 15 Nov, rescored 16 Nov | reference, not Shimmer: bare local model (B1), saved answers without the Python step |
+| Cloud model M1 0.648 | (record) | subset of the pilot | 14 | 15 Nov, rescored 16 Nov | reference, not Shimmer: cloud model (model not named in the public record) |
+| C4 fix sets: 24-item pilot, 40-item validation, not measured | docs/loop/stages/NEG_CONFLICT_FIX_REPORT.md:126 | fresh sets built for the fix | 24 and 40 | not run | not measured |
+
+Figures from different Shimmer versions are not compared.
 
 Comparison conditions to keep beside every reference figure: the steering-subset references are on the same items as Shimmer but from a different run and date; the negotiation bare-model figure is from older saved answers without the Python step; the cloud negotiation figure covers 14 of the 18 items. Every measured Shimmer run so far used local open-weight models; the bare-model and cloud model figures are references only.
 
@@ -225,7 +219,7 @@ On 4 November 2026 the operator cancelled CUAD and ContractNLI for all further d
 
 This is the README's former "Where Shimmer is now" section as it stood on 18 November 2026, kept for the record; the first results above replace it.
 
-**Version 1.0 is not released yet.** It is tied to new targets, written before any new run; the old 0.60 stays on record as the original bar (D-709), not reached, and old scores are shown beside their new reading (table under the first results). In the 18 November record (standing order 102): on the 31 untouched synthetic items its conflict line is 0.955, but open point detection (0.393) and advice matches the next round (0.299) are below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator). No final test, release or ablation starts before the new targets are written.
+**Version 1.0 is not released yet.** It waits for the new targets, which are not yet written (see D-992 and D-995, 26 November 2026); the full release is tied to them, not to the old 0.60 bar (D-709, not reached, retired for M10 and M4 only; M1 keeps its target). On the development set the main measure stands at 0.419. No final test, release or ablation starts before the new targets are written and reached.
 
 **Since 15 November.** The full gate ran green on Lambda on the code pushed on 17 November. A development run on two ContraDoc documents showed that the faster inference engine (vLLM) hands the GPU back before every other model loads: every entry reached its end with no failed call, at one server restart of about two minutes per document. Four launch hazards met during the night runs are fixed, each with its own gate check.
 
@@ -272,25 +266,27 @@ Built on 31 October 2026 from runs already done (L4a to L12b), revised on 2 Nove
 
 ## Summary (development, exposed)
 
-| Benchmark | Sample | Arm | Precision | Recall | F1 | Correct refusal | Min per document | USD per correct finding |
-|---|---|---|---|---|---|---|---|---|
-| ContractNLI | 2 agreements, 34 items | B3 benchmark mode | 0 of 5 (0.000) | 0 of 2 | 0.000 | 0 of 11 | 63.5 | none |
-| | | B3 as shipped (S-8) | n/a (0 flagged) | 0 of 2 | n/a | 0 of 11 | 63.5 | none |
-| | | B1 tuned | 0 of 3 (0.000) | 0 of 2 | 0.000 | 5 of 11 | 5.4 | none |
-| SciTab | 3 tables, 14 claims | B3 benchmark mode | 4 of 7 (0.571) | 4 of 7 (0.571) | 0.571 | no gold item | 4.4 | 0.070 |
-| | | B3 as shipped (S-8) | n/a (0 flagged) | 0 of 7 | n/a | no gold item | 4.4 | none |
-| | | B1 tuned | 3 of 3 (1.000) | 3 of 7 (0.429) | 0.600 | no gold item | 1.8 | 0.039 |
-| ContraDoc | 3 documents, 3 items | B3 benchmark mode | n/a (0 flagged) | 0 of 1 | n/a | no class | 5.7 | none |
-| | | B3 as shipped (S-8) | n/a (0 flagged) | 0 of 1 | n/a | no class | 5.7 | none |
-| | | B1 tuned | 1 of 1 (1.000) | 1 of 1 (1.000) | 1.000 | no class | 0.9 | 0.060 |
-| CUAD | 1 contract, 41 categories | B3 benchmark mode | n/a (0 flagged) | 0 of 34 | n/a | no class | 109.2 | none |
-| | | B3 as shipped (S-8) | n/a (0 flagged) | 0 of 34 | n/a | no class | 109.2 | none |
-| | | B1 tuned | 24 of 27 (0.889) | 24 of 34 (0.706) | 0.787 | no class | 9.7 | 0.0087 |
-| FinDVer | 1 filing, 1 item | all arms | not measured | not measured | not measured | no class | B3 97.7, B1 13.4 | none |
-| CUAD-claim | | | not run | | | | | |
-| Synthetic suite | 20 bundles, 96 items, 48 planted rule items | B3 benchmark mode | 42 of 48 (0.875) | 42 of 48 (0.875) | 0.875 | not measured | 10.6 | 0.109 |
-| | | B3 as shipped (S-8) | 40 of 40 (1.000) | 40 of 48 (0.833) | 0.909 | not measured | 10.6 | 0.114 |
-| | | B1 tuned | 35 of 66 (0.530) | 35 of 48 (0.729) | 0.614 | not measured | 2.5 | 0.031 |
+| Benchmark | Sample | Arm | Precision | Recall | F1 | Correct refusal | Min per document | USD per correct finding | Shimmer version |
+|---|---|---|---|---|---|---|---|---|---|
+| ContractNLI | 2 agreements, 34 items | B3 benchmark mode | 0 of 5 (0.000) | 0 of 2 | 0.000 | 0 of 11 | 63.5 | none | plain Shimmer (`2b585af`) |
+| | | B3 as shipped (S-8) | n/a (0 flagged) | 0 of 2 | n/a | 0 of 11 | 63.5 | none | plain Shimmer (`2b585af`) |
+| | | B1 tuned | 0 of 3 (0.000) | 0 of 2 | 0.000 | 5 of 11 | 5.4 | none | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+| SciTab | 3 tables, 14 claims | B3 benchmark mode | 4 of 7 (0.571) | 4 of 7 (0.571) | 0.571 | no gold item | 4.4 | 0.070 | plain Shimmer (`d50b299`, `2b585af`) |
+| | | B3 as shipped (S-8) | n/a (0 flagged) | 0 of 7 | n/a | no gold item | 4.4 | none | plain Shimmer (`d50b299`, `2b585af`) |
+| | | B1 tuned | 3 of 3 (1.000) | 3 of 7 (0.429) | 0.600 | no gold item | 1.8 | 0.039 | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+| ContraDoc | 3 documents, 3 items | B3 benchmark mode | n/a (0 flagged) | 0 of 1 | n/a | no class | 5.7 | none | plain Shimmer (`2b585af`, `d6ce19a`) |
+| | | B3 as shipped (S-8) | n/a (0 flagged) | 0 of 1 | n/a | no class | 5.7 | none | plain Shimmer (`2b585af`, `d6ce19a`) |
+| | | B1 tuned | 1 of 1 (1.000) | 1 of 1 (1.000) | 1.000 | no class | 0.9 | 0.060 | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+| CUAD | 1 contract, 41 categories | B3 benchmark mode | n/a (0 flagged) | 0 of 34 | n/a | no class | 109.2 | none | plain Shimmer (`d6ce19a`) |
+| | | B3 as shipped (S-8) | n/a (0 flagged) | 0 of 34 | n/a | no class | 109.2 | none | plain Shimmer (`d6ce19a`) |
+| | | B1 tuned | 24 of 27 (0.889) | 24 of 34 (0.706) | 0.787 | no class | 9.7 | 0.0087 | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+| FinDVer | 1 filing, 1 item | all arms | not measured | not measured | not measured | no class | B3 97.7, B1 13.4 | none | B3: plain Shimmer (`344522f`); B1: reference, not Shimmer (bare 7B model) |
+| CUAD-claim | | | not run | | | | | | not run |
+| Synthetic suite | 20 bundles, 96 items, 48 planted rule items | B3 benchmark mode | 42 of 48 (0.875) | 42 of 48 (0.875) | 0.875 | not measured | 10.6 | 0.109 | plain Shimmer (`d6ce19a`, `2b585af`, `55f1dd1`) |
+| | | B3 as shipped (S-8) | 40 of 40 (1.000) | 40 of 48 (0.833) | 0.909 | not measured | 10.6 | 0.114 | plain Shimmer (`d6ce19a`, `2b585af`, `55f1dd1`) |
+| | | B1 tuned | 35 of 66 (0.530) | 35 of 48 (0.729) | 0.614 | not measured | 2.5 | 0.031 | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+
+Figures from different Shimmer versions are not compared.
 
 B3 rows that include a run which still failed execution integrity after its second re-run (L12b): CUAD (its one contract) and the synthetic suite (2 of 20 bundles); each is marked failed with its cause. Five suite bundles that count as passed here passed only because Python wrote EDITOR_CLERK's missing `kind` field, a change removed at the S5 close; they are named in the L12b section, with their re-run L12c. Rows that use an L12b run are on newer code than L12 (sealed at `d6ce19a`: VERIFIER's output allowance 4,096 and the envelope constraint for VERIFIER, PRACTICE_AUDITOR and ARCHIVIST). The suite row covers families 1, 2, 3, 5 and 6; the multi-round family 4 is reported in its section. Each section below gives the counts behind every figure, the runs, the documents left out or failed, and what the figures do not show.
 
@@ -300,13 +296,15 @@ B3 rows that include a run which still failed execution integrity after its seco
 
 Two development agreements, `0d98d9131a5b` (band A) and `01c9504b9c28` (band B), merged parts, 17 hypotheses each: 34 items, gold 2 contradiction, 21 entailment, 11 not mentioned.
 
-| Arm | Run | Integrity | Accuracy (ABSTAIN wrong) | Flagged | Correct flags | Gold flags | Not mentioned, correct of gold | Min per document | Set USD |
-|---|---|---|---|---|---|---|---|---|---|
-| B3 benchmark mode | L12 re-run, both agreements | both passed | 18 of 34 (0.529) | 5 | 0 | 2 | 0 of 11 | 63.5 | 2.73 |
-| B3 as shipped (S-8) | L12 re-run | both passed | 21 of 34 (0.618) | 0 | 0 | 2 | 0 of 11 | 63.5 | 2.73 |
-| B1 tuned | L11 | both passed | 18 of 34 (0.529) | 3 | 0 | 2 | 5 of 11 (13 labelled) | 5.4 | 0.23 |
-| B3 benchmark mode, first run | L11 | both failed (semantically incomplete) | 8 of 34 (0.235; benchmark mode, while the S5 report's 9 of 34 is the earlier as-shipped reading) | 19 | 1 | 2 | 0 of 11 | 53.0 | 2.28 |
-| B3 as shipped (S-8), first run | L11 | both failed | 21 of 34 (0.618) | 0 | 0 | 2 | 0 of 11 | 53.0 | 2.28 |
+| Arm | Run | Integrity | Accuracy (ABSTAIN wrong) | Flagged | Correct flags | Gold flags | Not mentioned, correct of gold | Min per document | Set USD | Shimmer version |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B3 benchmark mode | L12 re-run, both agreements | both passed | 18 of 34 (0.529) | 5 | 0 | 2 | 0 of 11 | 63.5 | 2.73 | plain Shimmer (`2b585af`) |
+| B3 as shipped (S-8) | L12 re-run | both passed | 21 of 34 (0.618) | 0 | 0 | 2 | 0 of 11 | 63.5 | 2.73 | plain Shimmer (`2b585af`) |
+| B1 tuned | L11 | both passed | 18 of 34 (0.529) | 3 | 0 | 2 | 5 of 11 (13 labelled) | 5.4 | 0.23 | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+| B3 benchmark mode, first run | L11 | both failed (semantically incomplete) | 8 of 34 (0.235; benchmark mode, while the S5 report's 9 of 34 is the earlier as-shipped reading) | 19 | 1 | 2 | 0 of 11 | 53.0 | 2.28 | plain Shimmer (`d50b299`) |
+| B3 as shipped (S-8), first run | L11 | both failed | 21 of 34 (0.618) | 0 | 0 | 2 | 0 of 11 | 53.0 | 2.28 | plain Shimmer (`d50b299`) |
+
+Figures from different Shimmer versions are not compared.
 
 On the L12 re-run benchmark mode and as-shipped primary give the same labels (25 advice records read, none attributed through the rule map).
 
@@ -318,12 +316,14 @@ Earlier code, three other agreements (`04f58368963d`, `5db65ebc6ba5`, `e42dff968
 
 Three development tables, `09b24267b75a`, `0e7ff50baa5f`, `26937b278860`: 14 claims, gold 7 supports, 7 refutes, 0 not enough info.
 
-| Arm | Run | Integrity | Macro-F1 | Flagged | Correct flags | Gold flags | Answered | Min per document | Set USD |
-|---|---|---|---|---|---|---|---|---|---|
-| B3 benchmark mode | L11 for `09b24267b75a` and `26937b278860`, L12 re-run for `0e7ff50baa5f` | all three passed | 0.381 | 7 | 4 | 7 | 14 | 4.4 | 0.28 |
-| B3 as shipped (S-8) | same | all three passed | 0.222 | 0 | 0 | 7 | 14 | 4.4 | 0.28 |
-| B1 tuned | L11 | all three passed | 0.475 | 3 | 3 | 7 | 13 (1 reply not parsed) | 1.8 | 0.12 |
-| B3 benchmark mode, first run | L11 | `0e7ff50baa5f` failed (semantically incomplete) | 0.375 | 9 | 5 | 7 | 14 | 4.3 | 0.27 |
+| Arm | Run | Integrity | Macro-F1 | Flagged | Correct flags | Gold flags | Answered | Min per document | Set USD | Shimmer version |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B3 benchmark mode | L11 for `09b24267b75a` and `26937b278860`, L12 re-run for `0e7ff50baa5f` | all three passed | 0.381 | 7 | 4 | 7 | 14 | 4.4 | 0.28 | plain Shimmer (`d50b299`, `2b585af`) |
+| B3 as shipped (S-8) | same | all three passed | 0.222 | 0 | 0 | 7 | 14 | 4.4 | 0.28 | plain Shimmer (`d50b299`, `2b585af`) |
+| B1 tuned | L11 | all three passed | 0.475 | 3 | 3 | 7 | 13 (1 reply not parsed) | 1.8 | 0.12 | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+| B3 benchmark mode, first run | L11 | `0e7ff50baa5f` failed (semantically incomplete) | 0.375 | 9 | 5 | 7 | 14 | 4.3 | 0.27 | plain Shimmer (`d50b299`) |
+
+Figures from different Shimmer versions are not compared.
 
 Benchmark mode and as-shipped primary agree on the re-run set (9 advice records, none attributed through the map); on the first run they agreed too.
 
@@ -335,14 +335,16 @@ Earlier code, two other tables (`406b855fc91c`, `f0ed2e1a4be4`; 9 claims, 4 refu
 
 Three development documents, `01015e47de8a`, `027002a77443` (band A), `06cd776dcc1a` (band B): one item each, gold 1 contradictory.
 
-| Arm | Run | Integrity | Accuracy (ABSTAIN wrong) | Flagged | Correct flags | Gold flags | Min per document | Set USD |
-|---|---|---|---|---|---|---|---|---|
-| B3 benchmark mode | L12 re-run for `01015e47de8a`, `027002a77443`; L12b (code `d6ce19a`) for `06cd776dcc1a` | all three passed | 2 of 3 | 0 | 0 | 1 | 5.7 | 0.37 |
-| B3 as shipped (S-8) | same | all three passed | 2 of 3 | 0 | 0 | 1 | 5.7 | 0.37 |
-| B3 benchmark mode, L12 | L12 re-run, all three | `06cd776dcc1a` failed (semantically incomplete) | 2 of 3 | 0 | 0 | 1 | 6.8 | 0.44 |
-| B1 tuned | L11 | all passed | 2 of 3 (1 ABSTAIN) | 1 | 1 | 1 | 0.9 | 0.06 |
-| B3 benchmark mode, first run | L11 | all three failed | 3 of 3 | 1 | 1 | 1 | 5.4 | 0.35 |
-| B3 as shipped (S-8), first run | L11 | all three failed | 2 of 3 | 0 | 0 | 1 | 5.4 | 0.35 |
+| Arm | Run | Integrity | Accuracy (ABSTAIN wrong) | Flagged | Correct flags | Gold flags | Min per document | Set USD | Shimmer version |
+|---|---|---|---|---|---|---|---|---|---|
+| B3 benchmark mode | L12 re-run for `01015e47de8a`, `027002a77443`; L12b (code `d6ce19a`) for `06cd776dcc1a` | all three passed | 2 of 3 | 0 | 0 | 1 | 5.7 | 0.37 | plain Shimmer (`2b585af`, `d6ce19a`) |
+| B3 as shipped (S-8) | same | all three passed | 2 of 3 | 0 | 0 | 1 | 5.7 | 0.37 | plain Shimmer (`2b585af`, `d6ce19a`) |
+| B3 benchmark mode, L12 | L12 re-run, all three | `06cd776dcc1a` failed (semantically incomplete) | 2 of 3 | 0 | 0 | 1 | 6.8 | 0.44 | plain Shimmer (`2b585af`) |
+| B1 tuned | L11 | all passed | 2 of 3 (1 ABSTAIN) | 1 | 1 | 1 | 0.9 | 0.06 | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+| B3 benchmark mode, first run | L11 | all three failed | 3 of 3 | 1 | 1 | 1 | 5.4 | 0.35 | plain Shimmer (`d50b299`) |
+| B3 as shipped (S-8), first run | L11 | all three failed | 2 of 3 | 0 | 0 | 1 | 5.4 | 0.35 | plain Shimmer (`d50b299`) |
+
+Figures from different Shimmer versions are not compared.
 
 The first run's one correct flag in benchmark mode came from a model's advice record attributed through the run's rule map, in a run that failed integrity; neither re-run made such a record. Evidence containment (the marked evidence sentence, exact containment, not the official Evidence Hit Rate): 1 of 1 in benchmark mode on the first run and on the earlier-code run below (the advice record that flagged it), 0 of 1 in every other row.
 
@@ -354,13 +356,15 @@ Earlier code, two other documents (`077164cc8a97`, `c7f1d5f10f35`; gold 1 contra
 
 One development contract, `527255a5c970` (band B, 2,664 words), 41 categories: gold 34 absent, 7 present. CUAD's official ranked metrics cannot be produced; macro-F1 over present and absent is not comparable with published numbers.
 
-| Arm | Run | Integrity | Macro-F1 | Flagged absent | Correct | Gold absent | Answered | Min per document | Set USD |
-|---|---|---|---|---|---|---|---|---|---|
-| B3 benchmark mode | L12b (code `d6ce19a`) | failed (semantically incomplete, required contract failure: VERIFIER's list ran to 4,096 tokens, open item 48) | 0.146 | 0 | 0 | 34 | 41 | 109.2 | 2.35 |
-| B3 as shipped (S-8) | L12b | failed | 0.146 | 0 | 0 | 34 | 41 | 109.2 | 2.35 |
-| B3, L12 | L12 re-run | failed (semantically incomplete) | 0.146 | 0 | 0 | 34 | 41 | 114.3 | 2.46 |
-| B1 tuned | L10 | passed | 0.593 | 27 | 24 | 34 | 40 (41 parsed, 1 undecided) | 9.7 | 0.21 |
-| B3, first run | L10 | failed (semantically incomplete) | 0.146 | 0 | 0 | 34 | 41 | 98.9 | 2.13 |
+| Arm | Run | Integrity | Macro-F1 | Flagged absent | Correct | Gold absent | Answered | Min per document | Set USD | Shimmer version |
+|---|---|---|---|---|---|---|---|---|---|---|
+| B3 benchmark mode | L12b (code `d6ce19a`) | failed (semantically incomplete, required contract failure: VERIFIER's list ran to 4,096 tokens, open item 48) | 0.146 | 0 | 0 | 34 | 41 | 109.2 | 2.35 | plain Shimmer (`d6ce19a`) |
+| B3 as shipped (S-8) | L12b | failed | 0.146 | 0 | 0 | 34 | 41 | 109.2 | 2.35 | plain Shimmer (`d6ce19a`) |
+| B3, L12 | L12 re-run | failed (semantically incomplete) | 0.146 | 0 | 0 | 34 | 41 | 114.3 | 2.46 | plain Shimmer (`2b585af`) |
+| B1 tuned | L10 | passed | 0.593 | 27 | 24 | 34 | 40 (41 parsed, 1 undecided) | 9.7 | 0.21 | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+| B3, first run | L10 | failed (semantically incomplete) | 0.146 | 0 | 0 | 34 | 41 | 98.9 | 2.13 | plain Shimmer (`55f1dd1`) |
+
+Figures from different Shimmer versions are not compared.
 
 **What these figures do not show.** One contract. B3 failed integrity on all three runs (L10, L12, L12b) and is used as failed. B3 recorded no absence on this contract in any run (in L10 all 410 answers on uncomputable plans were refused, D-105). In a 41-rule bundle Python's own blank-field records are set aside in the primary analysis, so CUAD's absent class is reached only through a model-written absence record and S-8 cannot flag on it. CUAD's rule means "in at least one passage", but the labeller turns one unit's absence into the document's absence, so a perfect per-unit judge replayed in Python labels all 41 items absent (7 false positives): B3's 0 of 34 against B1's 24 of 34 does not measure detection, whatever the model does, and changing the labeller is a preregistration matter, not for v1 (the parallel track's measurement on the saved runs, 1 November).
 
@@ -376,14 +380,16 @@ One development filing, `e61777d6327c` (band D), one item, run in L4b on earlier
 
 The suite's generators, seeds and answer keys are in this repository, so it is exposed by construction (benchmark/dev_suite/README.md). Families 1, 2, 3, 5 and 6: ten tests and their ten clean twins, 20 bundles, 96 items (48 on tests, 48 on twins), 48 gold flag items, 134 planted flaws. Scored by the synthetic adapter; the planted-flaw counts agree with `tools/score_corpus.py` on every B3 run.
 
-| Arm | Runs | Integrity | Precision | Recall | F1 | Planted flaws located, reason confirmed | Twin items flagged | Records on unplanted units | Min per bundle | Set USD | USD per correct finding |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| B3 benchmark mode | L12b (code `d6ce19a`) for the 11 L12 left failed, L12 re-run for 8, L8 for `f3_s3102_bsqv` | 18 of 20 passed (5 of them only through the removed stamp, below); 2 failed (below) | 42 of 48 (0.875) | 42 of 48 (0.875) | 0.875 | 114 of 134 (0.851) | 6 | 45 | 10.6 | 4.57 | 0.109 (0.040 per confirmed flaw) |
-| B3 as shipped (S-8) | same | same | 40 of 40 (1.000) | 40 of 48 (0.833) | 0.909 | 114 of 134 (0.851) | 0 | 0 | 10.6 | 4.57 | 0.114 |
-| B1 tuned | L8 | 20 of 20 passed | 35 of 66 (0.530) | 35 of 48 (0.729) | 0.614 | 5 of 134 located by a quote; reason not computed | 31 | 11 | 2.5 | 1.09 | 0.031 |
-| B3 benchmark mode, L12 | L12 re-run for 19, L8 for `f3_s3102_bsqv` | 9 of 20 passed (2 of them only through the removed stamp); 11 failed (semantically incomplete) | 42 of 47 (0.894) | 42 of 48 (0.875) | 0.884 | 114 of 134 (0.851) | 5 | 51 | 10.9 | 4.67 | 0.111 |
-| B3 as shipped (S-8), L12 | same | same | 40 of 40 (1.000) | 40 of 48 (0.833) | 0.909 | 114 of 134 (0.851) | 0 | 0 | 10.9 | 4.67 | 0.117 |
-| B3 benchmark mode, first run | L8 | 1 of 20 passed; 10 bundles left out (VERIFIER out of GPU memory, a setup failure) | 17 of 19 (0.895) | 17 of 30 (0.567) | 0.694 | 45 of 79 | 2 | 5 | 7.3 | 3.15 | 0.186 |
+| Arm | Runs | Integrity | Precision | Recall | F1 | Planted flaws located, reason confirmed | Twin items flagged | Records on unplanted units | Min per bundle | Set USD | USD per correct finding | Shimmer version |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| B3 benchmark mode | L12b (code `d6ce19a`) for the 11 L12 left failed, L12 re-run for 8, L8 for `f3_s3102_bsqv` | 18 of 20 passed (5 of them only through the removed stamp, below); 2 failed (below) | 42 of 48 (0.875) | 42 of 48 (0.875) | 0.875 | 114 of 134 (0.851) | 6 | 45 | 10.6 | 4.57 | 0.109 (0.040 per confirmed flaw) | plain Shimmer (`d6ce19a`, `2b585af`, `55f1dd1`) |
+| B3 as shipped (S-8) | same | same | 40 of 40 (1.000) | 40 of 48 (0.833) | 0.909 | 114 of 134 (0.851) | 0 | 0 | 10.6 | 4.57 | 0.114 | plain Shimmer (`d6ce19a`, `2b585af`, `55f1dd1`) |
+| B1 tuned | L8 | 20 of 20 passed | 35 of 66 (0.530) | 35 of 48 (0.729) | 0.614 | 5 of 134 located by a quote; reason not computed | 31 | 11 | 2.5 | 1.09 | 0.031 | reference, not Shimmer: bare model B1 (the producer's 7B model with its tuned adapter) |
+| B3 benchmark mode, L12 | L12 re-run for 19, L8 for `f3_s3102_bsqv` | 9 of 20 passed (2 of them only through the removed stamp); 11 failed (semantically incomplete) | 42 of 47 (0.894) | 42 of 48 (0.875) | 0.884 | 114 of 134 (0.851) | 5 | 51 | 10.9 | 4.67 | 0.111 | plain Shimmer (`2b585af`, `55f1dd1`) |
+| B3 as shipped (S-8), L12 | same | same | 40 of 40 (1.000) | 40 of 48 (0.833) | 0.909 | 114 of 134 (0.851) | 0 | 0 | 10.9 | 4.67 | 0.117 | plain Shimmer (`2b585af`, `55f1dd1`) |
+| B3 benchmark mode, first run | L8 | 1 of 20 passed; 10 bundles left out (VERIFIER out of GPU memory, a setup failure) | 17 of 19 (0.895) | 17 of 30 (0.567) | 0.694 | 45 of 79 | 2 | 5 | 7.3 | 3.15 | 0.186 | plain Shimmer (`55f1dd1`) |
+
+Figures from different Shimmer versions are not compared.
 
 Every planted flaw B3 located was located by a Python-written record (114 by Python, 0 by a model), so its location recall is the same in both modes. The repository scorer counts 0 false-positive amendments and 0 distractor hits on every B3 run, tests and twins. As-shipped primary (today's reading, before S-8) is precision 42 of 46 and recall 42 of 48 on this set (42 of 45 on the L12 set). The L12b runs changed no planted flaw found: the located and reason-confirmed counts are those of L12; benchmark mode gained one flagged twin item.
 
@@ -391,10 +397,12 @@ The 11 bundles that failed integrity on L12 were re-run in L12b; 9 passed and 2 
 
 **Family 4, multi-round (B3 only).** Four tests and their four twins, 8 bundles, run as declared multi-round cases (L12 re-run of L7's entries; all 8 passed integrity; 0.56 workload minutes a bundle). Scored by `tools/score_corpus.py` on each round's findings (the synthetic adapter does not score this key form). Every round finding is Python's, so both modes give the same figures. No B1 arm exists for these cases.
 
-| Role | Bundles | Planted entries located | Reason confirmed | False positives (irregular round findings on no planted entry) | Distractor hits |
-|---|---|---|---|---|---|
-| Tests | `f4_s4101_gdks`, `f4_s4102_nqsw`, `f4_s4103_vqjj`, `f4_s4104_rstq` | 79 of 82 | 76 of 82 (0.927) | 0 | 0 |
-| Twins | `f4_s4101_bjfg`, `f4_s4102_xwpv`, `f4_s4103_kmvf`, `f4_s4104_xtxd` | 39 of 42 | 36 of 42 (0.857) | 0 | 0 |
+| Role | Bundles | Planted entries located | Reason confirmed | False positives (irregular round findings on no planted entry) | Distractor hits | Shimmer version |
+|---|---|---|---|---|---|---|
+| Tests | `f4_s4101_gdks`, `f4_s4102_nqsw`, `f4_s4103_vqjj`, `f4_s4104_rstq` | 79 of 82 | 76 of 82 (0.927) | 0 | 0 | plain Shimmer (`2b585af`) |
+| Twins | `f4_s4101_bjfg`, `f4_s4102_xwpv`, `f4_s4103_kmvf`, `f4_s4104_xtxd` | 39 of 42 | 36 of 42 (0.857) | 0 | 0 | plain Shimmer (`2b585af`) |
+
+Figures from different Shimmer versions are not compared.
 
 **A family 4 twin is not a clean twin in a multi-round run** (open item 26). It repairs only the last round; its earlier rounds are the test's, so their breaches stay in it and its own multi-round key lists them as planted entries (the 42 above). Its 0 false positives therefore say nothing a clean twin's would: no figure here measures false alarms on a document clean in every round, and the repository scorer runs no twin check on a multi-round run.
 
@@ -408,14 +416,16 @@ L12b re-ran the 13 entries that still failed integrity after L12, in two session
 
 **Five of those passes depended on a removed change.** Python wrote EDITOR_CLERK's `kind` field where the model had written none, and a refused EDITOR_CLERK reply fails integrity, so five entries passed only through it: L12 `f3_s3101_htmn` and `f6_s6101_pfqp`, L12b `f1_s1102_mstx`, `f5_s5102_hcvm` and `f5_s5101_bmpd`, all suite bundles. The change was removed at the S5 close (D-143). L12c (code `5c3c129`, EDITOR_CLERK under its own decoding constraint) re-ran the five: four passed and `f1_s1102_mstx` failed (VERIFIER's list ran to 4,096 tokens, open item 48). So 33 of the 37 pass on their own and 4 still fail (D-146). The figures on this page use the L12 and L12b runs of the five; their L12c runs were not scored.
 
-| Entry | L12 | L12b |
-|---|---|---|
-| ContraDoc `06cd776dcc1a` | failed: semantically incomplete, required contract failure | passed |
-| CUAD `527255a5c970` | failed: same | failed: VERIFIER's list ran to 4,096 tokens (open item 48) |
-| Suite `f1_s1101_vxnf`, `f2_s2101_sxwc`, `f2_s2102_pbnd`, `f5_s5101_hndk`, `f5_s5102_fpcw`, `f6_s6101_sgkh` | failed: same | passed |
-| Suite `f1_s1102_mstx`, `f5_s5101_bmpd`, `f5_s5102_hcvm` | failed: same | passed only through the removed stamp; in L12c `f5_s5101_bmpd` and `f5_s5102_hcvm` passed and `f1_s1102_mstx` failed (open item 48) |
-| Suite `f1_s1101_cvjx` | failed: same | failed: two PRACTICE_AUDITOR replies ran to 768 tokens under the envelope constraint (open item 47) |
-| Suite `f3_s3102_vwmj` | failed: same | failed: VERIFIER's list ran to 4,096 tokens (open item 48) |
+| Entry | L12 | L12b | Shimmer version |
+|---|---|---|---|
+| ContraDoc `06cd776dcc1a` | failed: semantically incomplete, required contract failure | passed | plain Shimmer: L12 `2b585af`, L12b `d6ce19a` |
+| CUAD `527255a5c970` | failed: same | failed: VERIFIER's list ran to 4,096 tokens (open item 48) | plain Shimmer: L12 `2b585af`, L12b `d6ce19a` |
+| Suite `f1_s1101_vxnf`, `f2_s2101_sxwc`, `f2_s2102_pbnd`, `f5_s5101_hndk`, `f5_s5102_fpcw`, `f6_s6101_sgkh` | failed: same | passed | plain Shimmer: L12 `2b585af`, L12b `d6ce19a` |
+| Suite `f1_s1102_mstx`, `f5_s5101_bmpd`, `f5_s5102_hcvm` | failed: same | passed only through the removed stamp; in L12c `f5_s5101_bmpd` and `f5_s5102_hcvm` passed and `f1_s1102_mstx` failed (open item 48) | plain Shimmer: L12 `2b585af`, L12b `d6ce19a`, L12c `5c3c129` |
+| Suite `f1_s1101_cvjx` | failed: same | failed: two PRACTICE_AUDITOR replies ran to 768 tokens under the envelope constraint (open item 47) | plain Shimmer: L12 `2b585af`, L12b `d6ce19a` |
+| Suite `f3_s3102_vwmj` | failed: same | failed: VERIFIER's list ran to 4,096 tokens (open item 48) | plain Shimmer: L12 `2b585af`, L12b `d6ce19a` |
+
+Figures from different Shimmer versions are not compared.
 
 The three that still failed after L12b, and `f1_s1102_mstx` after L12c, are recorded with their causes and are not fixed before v1 (D-S18 item 2a, D-146); each needs a decision measured on development runs.
 
@@ -451,7 +461,7 @@ The three that still failed after L12b, and `f1_s1102_mstx` after L12c, are reco
 - **The "before" under detection scoring (D-S26 item 2, D-196).** The saved L10 (CUAD) and L11 (ContractNLI, ContraDoc, SciTab) development sets re-scored with `detection_dev`, no launch, development and exposed. B3 kept a claim on none of CUAD's 41 items, on 17 of ContractNLI's 34 (16 say contradiction, 1 of them right), on none of ContraDoc's 3 and on 9 of SciTab's 14 (all refutes, 5 right); every other B3 item is silence and scores ABSTAIN. Headlines, as shipped then detection: CUAD macro-F1 0.146 then 0.0; ContractNLI accuracy 0.265 then 0.029; ContraDoc judgement accuracy 0.667 then 0.0; SciTab macro-F1 0.375 then 0.208. B1 tuned is unchanged under this mode (its labels are its own answers): 0.593, 0.529, 0.667, 0.475. So on these four benchmarks almost every correct B3 label so far came from silence; detection by B3 is 1 of 34 on ContractNLI and 5 of 14 on SciTab, and none on CUAD and ContraDoc. Each improvement after v1 is scored on this same material against these figures (D-S26 item 3). L12 to L12c re-ran 7, 2 and 0 of these documents for integrity (B3 only); they are not a second baseline.
 - **Models.** The producer is the tuned 7B checkpoint 168 under sdpa attention, prefilled in one shot (D-063), constrained to its contract on L12 and L12b (D-116), with the auditors' envelopes constrained on L12b (D-132); the auditors run on their own local checkpoints. B1 tuned and base load the same 7B model with and without the producer's adapter.
 - **Decoding.** Every local model call decodes under the frozen evaluation policy its checkpoint was evaluated with (`config/decoding_policy.json`: greedy, one beam, no sampling), under strict determinism; B1 reads the same policy.
-- **Agents withheld or settings changed.** FACT_CHECKER was withheld from every B3 run (`withheld_audit_agents` in the shipped `config/review_scope.json`: on an earlier test every item it returned was wrong; it is switched off, not deleted, because deleting an agent needs the operator's approval under the constitution and cannot be undone without code, while keeping it leaves the LAW-III checks unchanged). INST_FINDER was on in these 31 October runs: the sealed manifest set `SHIMMER_INST_FINDER=on`. Since 13 November 2026 it is off by default (INFRA-052).
+- **Agents withheld or settings changed.** FACT_CHECKER was withheld from every B3 run (`withheld_audit_agents` in the shipped `config/review_scope.json`: on an earlier test every item it returned was wrong; it is switched off, not deleted, because deleting an agent needs the operator's approval under the constitution and cannot be undone without code, while keeping it leaves the LAW-III checks unchanged). INST_FINDER was on: the sealed manifest set `SHIMMER_INST_FINDER=on` for every run (switching it off needs an amendment that is not ratified).
 - **Who wrote what.** The public benchmarks' documents and gold labels are their authors' (docs/benchmarks/SELECTION.md). The synthetic suite's generators and keys, the adapters that map a run to a benchmark label and compute its metric, and the repository scorer were written by this project, by the same model family that builds Shimmer.
 - **Catches that depended on a directive** (a `[scope:]` or `[requires:]` declaration) were not recorded per catch for these runs.
 - **Cost.** Instance cost only; no model API cost was incurred (every model ran on the instance). The per-finding figures leave out the session overhead and the storage share (4.00 USD a month for the asset filesystem).

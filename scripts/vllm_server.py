@@ -11,6 +11,10 @@ standard output; fd 1 and sys.stdout then point at standard error, so a library'
 (vLLM logs to stdout) never lands on the channel. The runner's network denial is applied
 before vLLM is imported. A start failure is a hello with an error and exit 3; one failing
 request is a reply with an error and the server keeps serving.
+
+Part B (D-630): a job naming an adapter generates every request under that one LoRA (lora_of; the
+producer's checkpoint-168 adapter), and a job with a batch above one serves waves (serve_waves): the
+requests waiting together go to one engine call. A batch of one serves exactly as part A.
 """
 from __future__ import annotations
 
@@ -64,6 +68,15 @@ def start(job):
                  "aux_env": vllm_child.aux_env_size()}
 
 
+def lora_of(job):
+    """D-630 part B: the producer's adapter as one LoRA request (the job's adapter folder, the one
+    vllm_child.engine enabled LoRA for), or None for a model with no adapter (part A)."""
+    if not job.get("adapter"):
+        return None
+    from vllm.lora.request import LoRARequest
+    return LoRARequest("adapter", 1, job["adapter"])
+
+
 def generate(llm, job, req):
     """One request, one vLLM request, built as vllm_child builds it. Returns the reply."""
     import vllm_child
@@ -76,7 +89,7 @@ def generate(llm, job, req):
              "key": key, "token_ids": req["token_ids"]}
         started = time.perf_counter()
         out = llm.generate([TokensPrompt(prompt_token_ids=req["token_ids"])], [vllm_child.params(job, p)],
-                           lora_request=None, use_tqdm=False)[0]
+                           lora_request=lora_of(job), use_tqdm=False)[0]
         seconds = round(time.perf_counter() - started, 3)
         first = out.outputs[0]
         counts = vllm_constraint.COUNTS.get(key)
@@ -87,7 +100,95 @@ def generate(llm, job, req):
         vllm_constraint.COUNTS.pop(key, None)
 
 
+def generate_wave(llm, job, reqs):
+    """D-630 part B: the requests the server holds, as ONE engine call (vLLM batches them up to the job's
+    batch, max_num_seqs), each built exactly as generate builds it alone; under batch invariance
+    (VLLM_BATCH_INVARIANT, sealed) each reply's ids do not depend on its neighbours. Returns one reply per
+    request, in request order, each carrying its wave {size, index}."""
+    import vllm_child
+    import vllm_constraint
+    from vllm.inputs import TokensPrompt
+    keys = ["link:" + str(r["id"]) for r in reqs]
+    try:
+        params = [vllm_child.params(job, {"max_new_tokens": r["max_new_tokens"], "eos": r["eos"],
+                                          "constraint": r["constraint"], "key": k, "token_ids": r["token_ids"]})
+                  for r, k in zip(reqs, keys)]
+        started = time.perf_counter()
+        outs = llm.generate([TokensPrompt(prompt_token_ids=r["token_ids"]) for r in reqs], params,
+                            lora_request=lora_of(job), use_tqdm=False)
+        seconds = round(time.perf_counter() - started, 3)
+        replies = []
+        for index, (r, k, out) in enumerate(zip(reqs, keys, outs)):
+            first = out.outputs[0]
+            counts = vllm_constraint.COUNTS.get(k)
+            replies.append({"op": "reply", "id": r["id"], "token_ids": list(first.token_ids),
+                            "finish_reason": first.finish_reason, "seconds": seconds,
+                            "constraint": dict(counts) if r["constraint"] is not None and counts is not None else None,
+                            vllm_link.WAVE_FIELD: {"size": len(reqs), "index": index}})
+        return replies
+    finally:
+        for k in keys:
+            vllm_constraint.COUNTS.pop(k, None)
+
+
+def serve_waves(proto, llm, job, stdin):
+    """D-630 part B (a sealed batch above one): requests are read on their own thread as they come; each
+    engine call takes the first waiting request and every other one already waiting, up to the batch, so
+    the calls that arrive while the engine is busy go together into the next engine call. A shutdown ends
+    the server once the requests before it are answered; a bad request is answered alone with its error;
+    an engine call that fails answers each of its requests with that error and the server keeps serving."""
+    import queue
+    import threading
+    waiting = queue.Queue()
+
+    def read():
+        for line in stdin:
+            if line.strip():
+                waiting.put(line)
+        waiting.put(None)
+    threading.Thread(target=read, daemon=True).start()
+    bound = max(1, int(job["batch"]))
+    closing = False
+    while not closing:
+        lines = [waiting.get()]
+        while len(lines) < bound:
+            try:
+                lines.append(waiting.get_nowait())
+            except queue.Empty:
+                break
+        wave = []
+        for line in lines:
+            if line is None:
+                closing = True
+                break
+            try:
+                req = json.loads(line)
+            except ValueError:
+                say(proto, {"op": "reply", "id": None, "error": "the request is not JSON"})
+                continue
+            if isinstance(req, dict) and req.get("op") == "shutdown":
+                closing = True
+                break
+            rid = req.get("id") if isinstance(req, dict) else None
+            problem = vllm_link.request_error(req) if isinstance(req, dict) else "the request is not an object"
+            if problem:
+                say(proto, {"op": "reply", "id": rid, "error": problem})
+                continue
+            wave.append(req)
+        if wave:
+            try:
+                replies = generate_wave(llm, job, wave)
+            except Exception as exc:  # one engine call failing never stops the server
+                error = ("%s: %s" % (type(exc).__name__, exc))[:400]
+                replies = [{"op": "reply", "id": r["id"], "error": error} for r in wave]
+            for reply in replies:
+                say(proto, reply)
+    return 0
+
+
 def serve(proto, llm, job, stdin):
+    if int(job.get("batch", 1)) > 1:
+        return serve_waves(proto, llm, job, stdin)
     for line in stdin:
         if not line.strip():
             continue

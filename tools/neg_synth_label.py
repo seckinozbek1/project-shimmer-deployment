@@ -53,21 +53,41 @@ import answer_form as af  # noqa: E402
 import neg_synth_label_pass as lp  # noqa: E402  (benchmark/baselines, on the path through neg_synth)
 
 TEMPLATE_SCHEMA = "neg-synth-labeller-v1"
+# D-1018 part 4: the v2 template (config/neg_synth_labeller_v2.json) adds the conditional_offer field; the v1
+# template is read exactly as before.
+TEMPLATE_SCHEMA_V2 = "neg-synth-labeller-v2"
+CONDITIONAL_FIELD = "conditional_field"
 LABELS_SCHEMA = "neg-synth-labels-v1"
 RECORD_SCHEMA = "neg-synth-labeller-record-v1"
 CONFIDENCE_SCHEMA = "neg-synth-label-confidence-v1"
 # Fields a label sheet must never carry: what would let the labeller copy its answer.
 RENDER_SLOTS = ("round", "parties", "articles", "party", "statement_round", "quote", "article_ids",
-                "firm_field", "example", "stance_definition")
+                "firm_field", "example", "stance_definition", CONDITIONAL_FIELD)
 ANSWER_FIELDS = ("stance", "article", "proposal", "red_lines", "red_line", "next_articles", "fate", "hidden",
                  "declared_key")
 
 
 def load_template(cfg):
     t = json.loads((ROOT / cfg["labeller"]["template"]).read_text(encoding="utf-8"))
-    if t.get("schema") != TEMPLATE_SCHEMA:
+    if t.get("schema") not in (TEMPLATE_SCHEMA, TEMPLATE_SCHEMA_V2):
         raise ValueError("the labeller template's schema is not %s" % TEMPLATE_SCHEMA)
+    if (t["schema"] == TEMPLATE_SCHEMA_V2) != asks_conditional(t):
+        raise ValueError("a v2 labeller template, and only one, asks the conditional_offer field")
     return assert_no_shots(t)
+
+
+def asks_conditional(t):
+    """True when the template asks the conditional_offer field (v2): its slot in the text, its line and values."""
+    return "{%s}" % CONDITIONAL_FIELD in t.get("template", "") and isinstance(t.get(CONDITIONAL_FIELD), str) \
+        and isinstance(t.get("conditional_values"), dict)
+
+
+def refuse_conditional_in_pass(t):
+    """The sealed label pass's grammar holds the four v1 fields only (benchmark/baselines/neg_synth_label_pass.py
+    FIELDS, a bound file): a template asking conditional_offer is refused there, never decoded without it."""
+    if asks_conditional(t):
+        raise ValueError("refused: the sealed label pass has no conditional_offer field; the v2 labeller template "
+                         "runs through `run` only until that pass carries it (a re-seal)")
 
 
 def assert_no_shots(t):
@@ -137,6 +157,9 @@ def render(sheet, position, t):
              "example": json.dumps(t["example"], ensure_ascii=False),
              # D-748: the stance definitions as config declares them (read with the template at call time).
              "stance_definition": t["stance_definition"]}
+    if asks_conditional(t):
+        # D-1018 part 4: asked of every statement, whoever's (any party's statement may be a conditional offer)
+        fills[CONDITIONAL_FIELD] = t[CONDITIONAL_FIELD]
     out = t["template"]
     for name, value in fills.items():
         out = out.replace("{" + name + "}", value)
@@ -240,8 +263,14 @@ def read_answer(reply, sheet, position, t):
         if why:
             return None, "firm_limit:" + why
         firm = t["firm_values"][value]
-    return {"article": article, "proposal": None if wording == t["whole"] else int(wording), "stance": stance,
-            "red_line": firm}, None
+    out = {"article": article, "proposal": None if wording == t["whole"] else int(wording), "stance": stance,
+           "red_line": firm}
+    if asks_conditional(t):
+        value, why = af.match(obj.get("conditional_offer"), sorted(t["conditional_values"]))
+        if why:
+            return None, "conditional_offer:" + why
+        out["conditional"] = t["conditional_values"][value]
+    return out, None
 
 
 def label(sheets, generate, cfg, t):
@@ -359,6 +388,7 @@ def build_pass(sheet_paths, expected, out, cfg):
     """The labelling pass's prompts file: each sheets file held to the SHA-256 role S handed over, checked
     (an answer field refuses it unread), and every position's question rendered here, on the laptop."""
     t = load_template(cfg)
+    refuse_conditional_in_pass(t)
     sets, prompts = {}, []
     for path in sheet_paths:
         name = set_of(path)
@@ -450,6 +480,7 @@ def read_pass(prompts_path, sheets_path, evidence_path, cfg):
     """(labels file, labeller record) of one set from the fetched evidence: the sheets held to the digest the
     prompts file carries, each reply read once by answer_form, counted by reason."""
     t = load_template(cfg)
+    refuse_conditional_in_pass(t)
     value = lp.read_file(prompts_path)
     prompts = lp.check_file(value)
     name = set_of(sheets_path)

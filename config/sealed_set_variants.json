@@ -1,0 +1,14 @@
+{
+ "_doc": "Declared variants of sealed sets (tools/loop/light_run.py sealed_commit_variant, read at call time). A light run of a sealed set at a commit other than its planned one is admitted only through an entry naming that sealed set folder, the planned commit and the run commit; the run commit must descend from the planned one and differ (git diff --no-renames --name-only) only in the entry's allowed_files. Every admitted variant is recorded with this file's SHA-256 and each changed file's blob SHA-256 in plan.json and light_run_summary.json; anything else is refused.",
+ "variants": [
+  {
+   "sealed_set": "NEW_CD_FRESH60",
+   "planned_commit": "e9cccd287d64a628b7b1bc546bc901fdcb00941c",
+   "run_commit": "c9fec09981602a70f24f943ce17c82d96280c5b2",
+   "allowed_files": [
+    "config/ontology_runtime.json"
+   ],
+   "decision": "D-1162 (knowledge-graph on/off ablation, launch path L1)"
+  }
+ ]
+}

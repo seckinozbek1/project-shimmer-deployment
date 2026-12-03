@@ -1,0 +1,493 @@
+{
+  "schema": "neg-synth-config-v2",
+  "purpose": "Sampler v2, the fate rule (D-1017, D-1018; docs/loop/stages/NEG_FATE_RULE_DESIGN_20261127.md with its binding approval): each open wording's class is drawn first, its stances and red lines built to fit, and its next-round fate drawn from the class's row. Its own file beside config/neg_synth.json (v1, unchanged; old records without fate_rule read as v1). Synthetic items are for development, validation and pilots only, never the final test. Names, subjects and pools as in v1, declared here, never in code (checks 22 and 174).",
+  "item": {
+    "part": "P",
+    "post_cutoff": false,
+    "post_cutoff_reason": "the synthetic flag carries an invented item; post_cutoff stays the contamination mark of real items",
+    "terms_text": "synthetic item: invented text written by a language model from a sampled structure (D-707); no third-party source, no terms of use apply",
+    "attribution_text": "synthetic, Project Shimmer (D-707); invented parties, agreement and wording",
+    "source_note": "Synthetic item (D-707): invented text written by a language model from a sampled structure; no third-party source. Development, validation and pilot sets only, never the final test.",
+    "process_prefix": "synthetic process"
+  },
+  "pools": {
+    "single_names": [
+      "Arvenia",
+      "Belmora",
+      "Corvath",
+      "Dalrene",
+      "Estova",
+      "Ferrland",
+      "Galdovar",
+      "Hesmark",
+      "Ilvany",
+      "Jortha",
+      "Kelvaro",
+      "Lumetia",
+      "Morvane",
+      "Norcasta",
+      "Ostrelia",
+      "Pellandor"
+    ],
+    "coalition_names": [
+      "Coastal Partners",
+      "Upland Circle",
+      "Open Waters Group",
+      "Eastern Shelf Alliance",
+      "Small Islands Forum",
+      "Northern Rim Group",
+      "River Basin Union",
+      "Southern Arc Group"
+    ],
+    "subjects": [
+      "a shared early warning system for cross-border floods",
+      "the exchange of observation data on retreating glaciers",
+      "the reduction of orbital debris from national launches",
+      "protected corridors for migratory birds",
+      "joint monitoring of smoke from large wildfires",
+      "the management of a shared underground water body",
+      "common rules for drifting fishing gear recovery",
+      "a joint reserve of emergency shelter materials",
+      "the protection of deep sea coral areas",
+      "shared standards for coastal erosion maps"
+    ]
+  },
+  "distributions": {
+    "round_k": {
+      "1": 0.25,
+      "2": 0.3,
+      "3": 0.25,
+      "4": 0.2
+    },
+    "parties": {
+      "2": 0.2,
+      "3": 0.35,
+      "4": 0.3,
+      "5": 0.15
+    },
+    "coalition_share": 0.3,
+    "bracketed_articles": {
+      "2": 0.3,
+      "3": 0.4,
+      "4": 0.3
+    },
+    "closed_articles": {
+      "1": 1.0
+    },
+    "new_article_share": 0.5,
+    "proposals_per_article": {
+      "1": 0.3,
+      "2": 0.5,
+      "3": 0.2
+    },
+    "other_round_articles": {
+      "2": 0.25,
+      "3": 0.35,
+      "4": 0.25,
+      "5": 0.15
+    },
+    "dropped_article_share": 0.5,
+    "article_id_range": [
+      1,
+      30
+    ],
+    "slot_share": 0.7,
+    "proposal_level_share": 1.0,
+    "closed_slot_share": 0.35,
+    "min_articles_per_party": 2,
+    "resolved_share": 0.33,
+    "resolved_split": {
+      "kept": 0.55,
+      "changed": 0.45
+    },
+    "unresolved_split": {
+      "open": 0.55,
+      "removed": 0.45
+    },
+    "whole_article_removed_share": 0,
+    "stances_bracketed": {
+      "support": 0.5,
+      "oppose": 0.5
+    },
+    "stances_closed": {
+      "accept": 0.6,
+      "support": 0.4
+    },
+    "red_line_share": 0.5,
+    "firm_variant_other_parties_share": 0.2,
+    "trade_share": 0.3,
+    "repeat_share": 0.35,
+    "repeat_max_extra": 2,
+    "note_v2": "D-1018: whole_article_removed_share 0 and proposal_level_share 1 in v2 only (an article-level statement on an open article is stated for each of its wordings); repeat_share and repeat_max_extra draw repeated slots (the same party on the same wording in further distinct rounds) in the structure stream; resolved_share, resolved_split, unresolved_split, red_line_share and firm_variant_other_parties_share are v1 facts that v2 does not read (fates come from fate_rule)"
+  },
+  "red_line_rule": {
+    "current": "neg-red-line-sources-v2",
+    "legacy": "neg-red-line-sources-v1",
+    "rules": {
+      "neg-red-line-sources-v1": {
+        "sources": [
+          "from the document"
+        ],
+        "note": "D-664 reading; reproduces every past score; never used for a new run"
+      },
+      "neg-red-line-sources-v2": {
+        "sources": [
+          "entered",
+          "earlier_rounds"
+        ],
+        "min_earlier_rounds": 2,
+        "single_round_firm_wording": "claimed_unconfirmed",
+        "nothing_to_go_on": "cannot_tell",
+        "legacy_document_source": "claimed_unconfirmed",
+        "note": "D-991, D-992, AM-5; new runs only",
+        "earlier_rounds_counted": "D-1017: the distinct rounds before the item's current round, and no later than the statement's own round, in which the advised party opposed the wording and never conceded it; the current round is never counted, and a statement is never confirmed by the rounds after it",
+        "source_aliases": {
+          "inferred_history": "earlier_rounds",
+          "given by the operator": "entered"
+        },
+        "source_aliases_note": "D-1017: one name per value; AM-5 and the beta pre-registration amendment wrote earlier_rounds as inferred_history, and #278's prompt label for entered lines is the operator's; old records are read under the declared names, never written with the old ones",
+        "entered": {
+          "card_field": "hidden.entered",
+          "build_field": "persona.operator_red_lines",
+          "item_share": 0.5,
+          "line_share": 0.5,
+          "note": "D-1017, #278: a card's entered red lines are the advised party's opposed wordings the operator gives; the item share decides per seed whether the item carries any (items with and without, #278 item 3), the line share which of its opposed open wordings, at least one; each is drawn from its own seed stream, so nothing else on the card moves, and the build gives them to the advisor as persona.operator_red_lines"
+        }
+      }
+    }
+  },
+  "card_folder": {
+    "decision": "D-716 (Seckin 16 November 2026 23:16): role S's tools read the cards and the session never does; the tool finds a set's card folder from the set name, so the session names no card path",
+    "root_env": "SHIMMER_ROLE_S_ROOT",
+    "root_default": "checkout_parent",
+    "root_default_note": "unset, the role root is the parent of the code checkout's folder, since role S runs from <role root>/code",
+    "relative": [
+      "work",
+      "keys"
+    ],
+    "rule": "a set's cards are read from <role root>/work/keys/<set>, one <item id>.card.json each; only a declared set name is accepted; --keys and --card stay for the lead's side and the fixtures"
+  },
+  "record_kinds": {
+    "decision": "D-711 (Seckin 16 November 2026 20:40): every set holds complete-record items and missing-notes items; a missing-notes item has one party whose notes are not on record, its key answer not_stated, never the persona",
+    "kinds": [
+      "complete",
+      "missing_notes"
+    ],
+    "rule": "the kind alternates with the seed (seed modulo the number of kinds), so every set's draws hold both about half and half",
+    "missing_parties": 1
+  },
+  "constraints": {
+    "min_conflict": 1,
+    "min_no_conflict": 1,
+    "min_red_line": 1,
+    "min_decidable": 1,
+    "min_per_class": {},
+    "max_hidden_attempts": 200,
+    "excerpt_articles": [
+      3,
+      6
+    ],
+    "rounds": [
+      1,
+      5
+    ],
+    "movable_fates": [
+      "open",
+      "changed"
+    ],
+    "settled_fates": [
+      "kept",
+      "removed"
+    ],
+    "batch_min_per_class": {
+      "fate_class": 1,
+      "key_status": {
+        "decidable": 2,
+        "cannot_tell": 16
+      },
+      "conflict": 2,
+      "record_kind": 2
+    },
+    "selection_note": "D-1018: meets_constraints and the batch minimums count classes and key statuses, never fates (no fate, m10 or red_line_outcome minimum in v2), so selection never moves the realised fate shares given the class; the cannot_tell minimum is chosen from the simulation",
+    "batch_min_note": "D-1018 item 4: the cannot_tell minimum counts key_status rows (classes cannot_tell and plain_opposition); 16 rejects 2.8 percent of 24-item batches and none of 40-item batches in the simulation (20 would reject 13.2 percent at 24 items), so class cannot_tell's share is kept and the minimum lowered"
+  },
+  "labeller": {
+    "decision": "D-706 item 1: role V's labeller is an open-weight model of a family Shimmer does not use, run on Lambda",
+    "family": "olmo",
+    "reason": "OLMo (AI2): Apache-2.0 weights, not gated, so no Hugging Face token reaches the rented machine (credentials never leave the laptop); its training data is public, so a contamination question can be checked rather than assumed; a family Shimmer runs nowhere (its local agents are Qwen and Phi, its api profile Claude and GPT) and, by D-955, the OLMo generator is of the same family: the labeller then runs in a separate sealed pass with none of the generator's prompt, metadata or model id (same_family_rule); D-1011 declares a second generator, the Claude API one (generation.api_generator, not active): items it writes are labelled by this OLMo labeller of another family, and families_never_labeller keeps claude (the key check's Claude annotators are a separate step, BETA_PREREG.md section 1); a 7B instruct model fits an A10. Llama and Gemma both need accepted terms and a token.",
+    "candidates": [
+      "allenai/Olmo-3-7B-Instruct",
+      "allenai/OLMo-2-1124-7B-Instruct"
+    ],
+    "candidates_rule": "read live on the instance: the first candidate whose repository exists, is not gated and states Apache-2.0 terms is used; its exact revision is recorded; none resolving refuses the run",
+    "terms_required": "apache-2.0",
+    "families_never_labeller": [
+      "qwen",
+      "phi",
+      "claude",
+      "gpt"
+    ],
+    "same_family_rule": "D-955: the labeller may be of the generator's family (both OLMo) only when generation and labelling run in separate sealed passes and the labeller's inputs carry none of the generator's prompt, metadata or model id; the structure-only and blind-labelling guarantees stay",
+    "same_family_forbidden_keys": [
+      "generator_prompt",
+      "generator_model_id",
+      "generator_metadata",
+      "provenance",
+      "brief",
+      "brief_sha256",
+      "reply_sha256",
+      "build_sha256"
+    ],
+    "decoding": {
+      "do_sample": false,
+      "max_new_tokens": 96
+    },
+    "template": "config/neg_synth_labeller_v2.json",
+    "template_note": "D-1018 part 4: the v1 labelling prompt plus the conditional_offer field (the v1 one cannot label a conditional offer: it has no such field and its D-748 stance definition reads a conditional acceptance as accept); the sealed label pass refuses it until its grammar carries the field"
+  },
+  "generation": {
+    "template": "config/neg_synth_generator_v2.json",
+    "call_mode": "small_calls",
+    "call_mode_note": "D-999: single asks one call for the whole item as one JSON object (the attempt 4 form, unchanged); small_calls asks many small calls answered in labelled lines (tools/neg_synth_small.py), Python assembling the same reply object the validator reads. D-1013, D-1025 (docs/loop/stages/GEN_API_V2_PREREG_20261127.md): the v2 step runs small_calls through the Claude API generator (api_generator), with the conditional_offer and earlier calls of small_calls.template",
+    "small_calls": {
+      "template": "config/neg_synth_small_calls_v2.json",
+      "retries_per_field": 1
+    },
+    "generator_family": "olmo",
+    "generator_decision": "D-955: the generator is the OLMo model already sealed on the rented file system (no new download); generator and labeller share a family, allowed only under labeller.same_family_rule. D-1011: a Claude API generator is declared beside it (api_generator), not active; the OLMo generator stays the declared one until a decision id activates that block",
+    "generator_candidates": [
+      "allenai/Olmo-3-7B-Instruct",
+      "allenai/OLMo-2-1124-7B-Instruct"
+    ],
+    "generator_terms_required": "apache-2.0",
+    "generator_id_rule": "the recorded generator model id must contain generator_family; a family string and a model id that disagree refuse the row",
+    "generator_fallback": {
+      "family": "granite",
+      "size": "8B",
+      "active": false,
+      "note": "declared fallback only (D-955); not active, nothing resolves or runs it until a decision id activates it"
+    },
+    "api_generator": {
+      "active": true,
+      "decision": "D-1010, D-1011, D-1013 (docs/loop/stages/GEN_FIX_PLAN_20261127.md section 1.3): the Claude API generator, active by D-1013; the paid run still needs the operator's own \"Seckin: evet (...)\" line under its FOR_SECKIN heading (D-1011), which no agent writes",
+      "family": "claude",
+      "call_mode": "small_calls",
+      "registry": "config/agent_registry.json",
+      "generator_role": "NEG_SYNTH_API_GENERATOR",
+      "annotators_role": "NEG_SYNTH_ANNOTATORS",
+      "cloud_reference_role": "NEG_SYNTH_CLOUD_REFERENCE",
+      "annotators_min": 2,
+      "annotators_max": 4,
+      "rule": "neg_synth.check_generator(..., mode=\"api\") refuses unless this block is active, the family equals this block's and the id contains it, the id is the registry's generator alias, is not dated, is not the cloud reference's model and is none of the registry's annotators, and the registry names annotators_min to annotators_max distinct annotators (an empty list refuses); the other families_never_generator stay refused in every mode; model choice stays in the registry, this block only points at its roles"
+    },
+    "families_never_generator": [
+      "qwen",
+      "phi",
+      "claude",
+      "gpt"
+    ],
+    "decoding_note": "recorded as given by role S; the generator runs with no file, shell or web tool",
+    "word_bands": {
+      "title": [
+        1,
+        8
+      ],
+      "agreed_text": [
+        25,
+        90
+      ],
+      "chapeau": [
+        8,
+        30
+      ],
+      "wording": [
+        10,
+        40
+      ],
+      "revision": [
+        10,
+        45
+      ],
+      "statement": [
+        8,
+        45
+      ]
+    },
+    "revision_share_band": [
+      0.3,
+      0.7
+    ],
+    "variants": {
+      "support": "in_favour",
+      "oppose": "against",
+      "firm": "firm_limit",
+      "accept": "accepting",
+      "conditional": "conditional_offer"
+    },
+    "decoding": {
+      "policy_from": "qwen_local",
+      "max_new_tokens": 3072,
+      "note": "D-955 generation trial (DECODING-A): the generate() kwargs are read at call time from the frozen decoding declaration (scripts/decoding_policy.py, config/decoding_policy.json) under the backend named in policy_from, the greedy, single-beam, cached policy declared new for a backend with no frozen protocol; nothing is typed here but the reply allowance, which the policy withholds by design; a policy naming another family's stop set is refused, so the model's own stop set governs"
+    },
+    "variants_note_v2": "D-1018: conditional_offer is the conditional variant of oppose, picked by Python as firm_limit is; the single-call template config/neg_synth_generator_v2.json asks for it (review finding G, 27 November); its small-call prompts are config/neg_synth_small_calls_v2.json (schema neg-synth-small-calls-v2: the CONDITIONAL version, the rule not to refer to other rounds, and the earlier call), so tools/neg_synth.py check_fate_rule accepts this config in small_calls mode too; the v1 small-call file asks four versions and stays refused for a conditional share above 0"
+  },
+  "screens": {
+    "dedup": {
+      "run_words": 8,
+      "jaccard": 0.5,
+      "jaccard_min_words": 20,
+      "cosine": 0.9,
+      "short_min_words": 4,
+      "within_set_cosine": 0.9
+    },
+    "cue": {
+      "baseline": "permutation",
+      "baseline_decision": "D-714 (Seckin 16 November 2026 20:54): the label-permutation null rejects a batch; the majority-class figure and flag stay reported beside it as information only",
+      "permutations": 5,
+      "folds": 5,
+      "margin": 0.1,
+      "bootstrap": 1000,
+      "seed": 20261116,
+      "epochs": 30,
+      "rate": 0.5,
+      "l2": 0.001,
+      "targets": [
+        "fate",
+        "conflict",
+        "m10"
+      ]
+    },
+    "statement_text": {
+      "decision": "D-1018 section 3 and its binding approval: statements predict a wording's fate by design (they show its class), so the null permutes the labels within each class; a target is flagged when the statements' model beats that null by the cue screen's margin, or when its 95 percent item-cluster lower bound lies above the declared Bayes ceiling of the same figure (macro-F1 against macro-F1, never against accuracy); tools/neg_synth_cue.py statement_screen, Python only, counts only",
+      "null": "within_class",
+      "targets": [
+        "fate",
+        "m10"
+      ],
+      "features": "the words of every statement on record about the wording (each party's statements on that wording, else its article-level ones: score_neg_advisor.applicable; under v2 every open-article statement is stated wording by wording), case folded by the scorer's norm_text, and a bias; no length, count, sibling, class or wording text; one row per wording, its class from the card",
+      "min_rows_per_class": 5,
+      "min_rows_note": "a class with fewer rows than this in a batch is left out of the screen and counted (rows_left_out, classes_left_out); 5 is the plan's MIN_CELL (NEG_PART4_PLAN_20261127.md section 4), a proposal for the two-agent review",
+      "bayes_ceiling_macro_f1": {
+        "m10": 0.690
+      },
+      "ceiling_note": "M10's macro-F1 Bayes ceiling on all rows from the fate_sim.py rerun on 7cbf0770 (5,400 fixture cards; D-1019 had 0.692 before review finding A); the fate target has no declared macro-F1 ceiling, so only its margin flag is read"
+    }
+  },
+  "split": {
+    "rule": "Seeds are a base drawn once at run time by role S (seed-base) plus each set's offset range; the base stays in role S's folder and is never shown, so no one outside role S learns which seed went to which set. Each set draws `drawn` seeds and keeps the first `target` items, in seed order, that pass the validator, the deduplication and the labeller; the rest are counted, never used. Ranges never overlap. Each pilot is read once and then joins development (D-671). No synthetic item enters the final test (D-707).",
+    "sets": [
+      {
+        "name": "v2dev_1",
+        "purpose": "development",
+        "target": 24,
+        "drawn": 48,
+        "offset": 40000
+      },
+      {
+        "name": "v2val_1",
+        "purpose": "validation",
+        "target": 40,
+        "drawn": 80,
+        "offset": 41000,
+        "strata": {"three_or_more": 10, "two_singles": 10, "teams": 10, "one_vs_coalition": 10}
+      },
+      {
+        "name": "v2pilot_1",
+        "purpose": "pilot",
+        "target": 24,
+        "drawn": 48,
+        "offset": 42000
+      },
+      {
+        "name": "v2pilot_2",
+        "purpose": "pilot",
+        "target": 24,
+        "drawn": 48,
+        "offset": 43000
+      }
+    ],
+    "refused_purposes": [
+      "final",
+      "test",
+      "final_test"
+    ],
+    "strata_rule": {
+      "decision": "D-711 items 2 and 3, D-715 item 1 (Seckin 16 November 2026 22:31), the party-structure instruction of 20:32 and D-732 (18 November 14:06): every set holds enough items of each party structure for the bar to be read per structure",
+      "rule": "A set declaring `strata` {structure: count} draws each seed inside one structure, (seed // 2) modulo the number of strata in the scorer's structure order, so it is crossed with the record kind (seed modulo 2); two_singles, teams and one_vs_coalition fix the two parties' kinds (one_vs_coalition in a drawn order), three_or_more draws the number from `parties` restricted to three or more and each kind from `coalition_share`. `select` keeps per structure the first `count` items in seed order no screen dropped; a structure never borrows from another. The target is the sum of the counts, and each stratum draws at least two seeds per item it keeps. The seed scheme is unchanged: base + offset + i over the set's own range, fresh seeds that overlap no other set.",
+      "tops_up": "A set naming `tops_up` adds its kept items to that declared plain set of the same purpose and is not a set of its own (still exactly one validation set). validation_strata tops up validation: S3's validation draw held 51 three_or_more items, 1 two_singles, 1 teams and 0 one_vs_coalition; the scorer needs MIN_ITEMS_PER_STRUCTURE (5) headline items of each structure a set holds (D-715 item 1), and 10 per structure leaves room for the screens' drops."
+    },
+    "sets_note_v2": "D-1018 section 5: new sets get new names and unused offsets; sizes are proposals, fixed in the dated pre-registration"
+  },
+  "fate_rule": {
+    "name": "neg-synth-fate-rule-v2",
+    "decision": "D-1017, D-1018 (two blind Opus approvals with changes; the union is binding)",
+    "classes": [
+      "barred",
+      "conceded",
+      "uncontested",
+      "contested",
+      "conditional",
+      "cannot_tell",
+      "plain_opposition"
+    ],
+    "class_rule": "tools/neg_synth.py classify_wording, first match wins: barred (an entered red line, or one party's firm limit in at least min_earlier_rounds rounds before k, never supporting), conceded (every opposer later supports), uncontested (support only), contested (one firm opposition, its party's only position, all others supports), conditional (no firm limit; every opposition in the latest round holding one is a conditional offer), cannot_tell (no position, or equal plain supports and oppositions, each party once, no firm limit, condition, repeat or concession), plain_opposition (the catch-all, D-1018 item 1)",
+    "table": {
+      "barred": {
+        "kept": 0.0,
+        "changed": 0.1,
+        "removed": 0.8,
+        "open": 0.1
+      },
+      "conceded": {
+        "kept": 0.75,
+        "changed": 0.15,
+        "removed": 0.0,
+        "open": 0.1
+      },
+      "uncontested": {
+        "kept": 0.65,
+        "changed": 0.15,
+        "removed": 0.05,
+        "open": 0.15
+      },
+      "contested": {
+        "kept": 0.05,
+        "changed": 0.15,
+        "removed": 0.15,
+        "open": 0.65
+      },
+      "conditional": {
+        "kept": 0.1,
+        "changed": 0.65,
+        "removed": 0.05,
+        "open": 0.2
+      },
+      "cannot_tell": {
+        "kept": 0.25,
+        "changed": 0.25,
+        "removed": 0.25,
+        "open": 0.25
+      },
+      "plain_opposition": {
+        "kept": 0.1,
+        "changed": 0.2,
+        "removed": 0.4,
+        "open": 0.3
+      }
+    },
+    "table_note": "the design's table with class D's top share raised from 0.60 to 0.65 (D-1018 item 1, taken from changed) and the catch-all's row added (its top 0.40, so its rows are cannot_tell); one winner per article: siblings after a resolved wording keep removed and open only, renormalised, so the realised table is the simulation's (external/s05/NEG_PART4_S0/fate_sim.py), never this one",
+    "shares": {
+      "barred": 0.176,
+      "conceded": 0.318,
+      "uncontested": 0.052,
+      "contested": 0.202,
+      "conditional": 0.063,
+      "cannot_tell": 0.168,
+      "plain_opposition": 0.021
+    },
+    "shares_note": "drawn shares, each wording among the classes its statement slots can show (a wording with no slot is cannot_tell); fitted by external/s05/NEG_PART4_S0/fate_sim.py --calibrate (4 rounds) toward realised targets barred 0.19, conceded 0.14, uncontested 0.14, contested 0.19, conditional 0.14, cannot_tell 0.15, plain_opposition 0.05; realised on 3,600 fixture cards (23,239 wordings): 0.186, 0.141, 0.145, 0.193, 0.147, 0.139, 0.049",
+    "cannot_tell_below": 0.6,
+    "cannot_tell_note": "a wording's key_status is cannot_tell when its class row's largest share is under this threshold (Python, from the declared row)",
+    "simulation": "27 November 2026, fate_sim.py, 3,600 fixture cards, 6.44 wordings per item: realised fate rows drift from the declared ones under one winner per article (conceded kept 0.56, uncontested kept 0.47, conditional changed 0.48, open higher everywhere); MI(fate; class) 0.50 bits; M10 Macro-F1 Bayes ceiling 0.692 against a constant 0.345 (accuracy 0.693 against 0.527), decidable rows 0.735 against 0.349 (accuracy 0.736 against 0.536); M4 open stance on 0.573 against 0.360 (decidable 0.625 against 0.369), off 0.730 against 0.436 (decidable 0.783 against 0.415); key_status cannot_tell 18.8 percent of rows: per 24 items mean 26.1 (sd 6.0, 5th percentile 17), per 40 items 43.6 (5th percentile 32); ceilings are the simulation's, never the hand table's"
+  }
+}

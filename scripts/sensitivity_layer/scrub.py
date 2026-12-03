@@ -19,6 +19,7 @@ concern in this package; this scrubber does NOT call it and does NOT depend on i
 
 from __future__ import annotations
 
+import html
 import json
 import re
 import unicodedata
@@ -196,13 +197,59 @@ def _figure_form_regex(span):
     return re.compile(r"\s*".join(parts), re.IGNORECASE)
 
 
+_ENTITY_NAMES = {"&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "apos"}
+_DIGIT_CLASSES = None
+
+
+def _digit_classes():
+    """{value: character-class body of every Unicode decimal digit with that value}, built once
+    from the standard Unicode database (no digit written in code)."""
+    global _DIGIT_CLASSES
+    if _DIGIT_CLASSES is None:
+        table = {}
+        for cp in range(0x30, 0x1F000):
+            ch = chr(cp)
+            if unicodedata.category(ch) == "Nd":
+                table.setdefault(unicodedata.decimal(ch), []).append(ch)
+        _DIGIT_CLASSES = {v: "".join(chars) for v, chars in table.items()}
+    return _DIGIT_CLASSES
+
+
+def _variant_form_regex(span):
+    """#190 forms: a span written with HTML entities (`A&amp;B` for `A&B`, named or numeric) or
+    with digits of another script against the same number in ASCII digits, in either direction.
+    The span is read with its entities undone; each digit then matches any Unicode digit of
+    its value and each of & < > quote apostrophe matches itself or its entity. Linear, no
+    offsets needed. None when the span holds none of these (the other forms already cover it)."""
+    plain = html.unescape(str(span or ""))
+    toks = [t for t in re.split(r"\s+", plain.strip()) if t]
+    if not toks:
+        return None
+    digits, parts, special = _digit_classes(), [], False
+    for tok in toks:
+        out = []
+        for ch in tok:
+            if ch in _ENTITY_NAMES:
+                special = True
+                out.append("(?:%s|&%s;|&#%d;|&#[xX]%x;)" % (re.escape(ch), _ENTITY_NAMES[ch], ord(ch), ord(ch)))
+            elif unicodedata.category(ch) == "Nd":
+                special = True
+                out.append("[%s]" % re.escape(digits[unicodedata.decimal(ch)]))
+            else:
+                out.append(re.escape(ch))
+        parts.append("".join(out))
+    if not special and plain == str(span or ""):
+        return None
+    return re.compile(r"\s+".join(parts), re.IGNORECASE)
+
+
 def _span_forms(span):
     """Every form the scrub matches a span in: `_exact_form_regex`, the tolerant
-    `_redaction_span_regex` and `_figure_form_regex`, each for the span as written and in
+    `_redaction_span_regex`, `_figure_form_regex` and `_variant_form_regex`, each for the span as written and in
     both Unicode normal forms, since the same letter can be stored composed or not."""
     variants = {str(span or "")} | {unicodedata.normalize(form, str(span or "")) for form in ("NFC", "NFD")}
     forms = [build(variant) for variant in sorted(variants)
-             for build in (_exact_form_regex, _redaction_span_regex, _figure_form_regex)]
+             for build in (_exact_form_regex, _redaction_span_regex, _figure_form_regex, _variant_form_regex)]
     return [rx for rx in forms if rx is not None]
 
 

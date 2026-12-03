@@ -286,10 +286,12 @@ widely between the fields it has run on.
   `overrun_reserve_usd` in the decision), so instances each running past their due moment until the
   reaper ends them stay inside the ceiling. A stated limit: the reaper is a task that runs only while
   Seckin is logged on, so while he is logged off its period is unbounded and each instance's own
-  deadline and watchdog are what end it (an open question to him). The cap also counts the cloud
-  reference's API spend toward the total budget (D-401): the guard reads the shared store
-  `docs/loop/private/cloud_reference_spend.jsonl` of the main checkout as cloud-console's reader finds it
-  (`loop_budget_guard.spend_store_path`, `api_spend`, `api_spend_usd` in the decision); an absent or
+  deadline and watchdog are what end it (an open question to him). The API spend is not counted
+  toward the Lambda cap (D-S121, D-453, superseding D-401's rule that the cap counted the cloud reference's
+  API spend): the guard reads the shared store `docs/loop/private/cloud_reference_spend.jsonl` of the main
+  checkout as cloud-console's reader finds it (`loop_budget_guard.spend_store_path`) only to refuse
+  (`loop_budget_guard.cloud_spend_refusal`, "nothing is added to Lambda's"), while the API spend has its own
+  ceiling in the store (`cloud_reference_spend.api_room`); an absent or
   unreadable store refuses, never read as no spend, and a spend file role C handed back
   (`C_*cloud_reference_spend.jsonl` in its `_handoff` folder) refuses every launch until each of its
   lines is in the store. A mocked launch reads only the store it is given. By design the
@@ -429,14 +431,38 @@ widely between the fields it has run on.
   `docs/loop/private/fs_trim/<instance>/`. Without `--execute` it prints the validated list, the one remote
   command and a forecast from the newest saved provider inventory, and calls no provider. Check 661
   (`tools/loop/fs_trim_checks.py`).
+  D-956 D2 (Seckin 25 November 2026), `--allowlist FILE` in place of `--list`: a short exact-full-path allowlist
+  outside `projects/`. The file is a JSON array of 1 to 5 entries `{path, kind: file|dir, bytes (file) or
+  du_bytes and files (dir), reason, decision}`, optionally with `verify_in` and `expect_sha256` on a file entry.
+  Only two shapes are admitted: `assets-<64 hex>.tar` at the mount root (kind file, removed only when a regular
+  file of the listed size, as before) and `image/env/<64 hex>` (kind dir). No prefix or glob ever opens
+  `assets-*` or `image/`: only a path that appears exactly in the file is touched, and the instance checks each
+  exact path afresh in the same run. Never-touch names are refused even when listed: `assets-750cf50d...` (the
+  OLMo archive), `assets-b9882e77...`, the env layer `6950eca2...`, `image/model`, `image/wheels`,
+  `image/docker`. A folder goes by `rm -r -f --` of its exact path only; before that the instance prints
+  DIR_RECORD (file count and `du -sb`) and refuses it when any entry inside is a symlink or anything but a file
+  or folder (SKIP_ODD), when it is itself a link, or when the count or du differs from the listed one
+  (SKIP_SIZE). `verify_in` (one or two exact archive names, read only, never the entry itself) adds a step before
+  any deletion: python3 on the instance streams each archive once, hashes every regular member, requires every
+  member hash of the target among the references' (the union), prints each reference's whole-file SHA-256
+  (compared with `expect_sha256` when given, so 750cf50d's hash can be set against the laptop copy), and any
+  failure, missing member, non-file member, empty target, hash mismatch, timeout or no time left, exits 7 with
+  nothing deleted at all (VERIFY_FAILED, df after). The templates and the verify program are part of the pin
+  (`TEMPLATES_SHA256`). Defaults for this mode: cap 5 USD (the per-step pre-approval, read live), forecast 30
+  minutes, deadline 45 minutes, remote time budget up to 2400 s; at most one entry carries `verify_in`. The
+  lead hands it only entries three agents reviewed SAFE; any doubt keeps the line. Check 661 covers the new
+  rules with the same fake provider and fake ssh, and runs the verify program on real tar files.
 <a id="spend-limits-a"></a>
   SPEND-LIMITS-A (D-708, Seckin 16 November 2026 20:14; PARALLEL-LAMBDA-A, standing orders 84, 91 and 99):
   the operator's two spending limits have one declared source, `config/loop_spend_limits.json`, read by
   `loop_budget_guard.read_spend_limits` at every decision (never cached, never a constant in code): the
   per-step pre-approval `step_preapproved_usd` (5 USD; 3 USD under D-629 and D-703) and the remaining-spend
-  limit `remaining_limit_usd` (278 USD under D-945, a 475 USD total; 100 under D-599, 120 under D-703, 140 under D-708, 203 under D-749, 238 under D-826) counted from
+  limit `remaining_limit_usd` (553 USD under D-1164, a 750 USD hard limit; 533 under D-1160, a 730 USD hard limit; 503 under D-1127, a 700 USD total; 328 USD under D-1094, a 525 USD total; 313 under D-1005, a 510 USD total; 303 under D-978, a 500 USD total; 278 under D-945, 100 under D-599, 120 under D-703, 140 under D-708, 203 under D-749, 238 under D-826) counted from
   `remaining_baseline_usd` (197 USD, the spend D-599 was counted from on 13 November; the reaper's reading
-  at 09:37 UTC that day is 197.94, so 197 is the safer figure). On a real launch (no `reaped`)
+  at 09:37 UTC that day is 197.94, so 197 is the safer figure). D-1232 (Seckin 21:33, 2 December 2026): the same
+  file declares `max_running_machines` (4) with its own decision; `check` refuses a launch, first and before any
+  instance, while that many loop machines run (ledger and provider listing, each name once; `machines_refusal`,
+  proof 5 of tools/loop/spend_limits_checks.py); a warm `--reuse` call opens no machine. On a real launch (no `reaped`)
   `loop_budget_guard.check` applies both after the budget lines are read: `step_rule` admits a forecast at
   or below the pre-approval with no question ('pre-approved') and refuses one above it unless the operator's
   approval `{usd, source}` of at least the forecast names its decision ('approved'); `remaining_refusal`
@@ -449,10 +475,25 @@ widely between the fields it has run on.
   `m.get('step_approval')` to the guard at launch. `tools/loop/fs_listing.py`'s own cap is at most the same
   declared figure (`fs_listing.max_cap_usd`). The guard refuses per launch: a step made of several launches
   is summed by the lead before it asks (D-692 item 7). The reaper's hard stop is unchanged (the ledger's
-  budget line, 600 USD). The storage share of the spend accrues piecewise (D-946, check 709): `instance_reaper.storage_accrual` charges the rate each `budget_change` line declares in `storage_usd_per_day` from that line's time onward, the opening rate before it, read from the ledger at call time; a declared rate below the opening rate is counted at the opening rate, so the total is never lower than the earlier reading. The budget, the 600 hard stop, the 475 cap and the warning figure are unchanged. `loop_budget_guard.py` and `ordinary_final_cloud.py` are in the controller binding
+  budget line, 600 USD when this was written; 700 under D-1127, 730 under D-1160, 750 since D-1164 on 2 Dec 2026). The storage share of the spend accrues piecewise (D-946, check 709): `instance_reaper.storage_accrual` charges the rate each `budget_change` line declares in `storage_usd_per_day` from that line's time onward, the opening rate before it, read from the ledger at call time; a declared rate below the opening rate is counted at the opening rate, so the total is never lower than the earlier reading. The budget, the 600 hard stop, the 475 cap and the warning figure are unchanged. `loop_budget_guard.py` and `ordinary_final_cloud.py` are in the controller binding
   (`CONTROL_FILES`) and `prepare_ordinary_final_run.py` in `preparation_source_hashes`, so every bundle is re-sealed; the config file itself is not
   bound, like the ledger, so a later change of a figure needs no re-seal. Check 465
   (`tools/loop/spend_limits_checks.py`, 4 proofs, each neutralised, failed, restored and passed).
+<a id="speed-switch-a"></a>
+  SPEED-SWITCH-A (v105:A1, SPEED_PLAN_V1 ranks 2, 4 and 5; built on lane/v105-a1-speed, fixtures only):
+  three switches in `config/speed_switches.json`, all false as shipped. `controller_overlap` (rank 2) is
+  read by the sealer, which then writes `speed.controller_overlap` into the manifest; the controller
+  (`tools/ordinary_final_cloud.py`, bound: a re-seal of every bundle when merged) then uploads the next batch
+  entry's sealed files into `<root>-stage/<k>` while the current workload runs, does park, place, digest
+  check and extract as one remote step `batch_place`, and pack and hash as one `evidence_pack_hash`; a
+  failed upload or a project archive held in the store takes the old steps. The sealer's per-request
+  `--no-controller-overlap` (D-775, a seal plan session's `flags`) writes no speed block, so that bundle is the
+  one sealed with the switch off (check 797). `image_layers_default` (rank 4)
+  makes the sealer seal the image layer spec for an exposed B3 or B1 bundle with the asset-copy declaration
+  (env layer from `image_env_manifest`; `--no-image-layers` opts out). `cached_constraint_mask` (rank 5)
+  gives the compact producer's constraint the same admitted set from a prefix index
+  (`contract_decoding.FastAdmitted`); no decoding value changes. Checks 797 to 799 (547 to 549 on the lane)
+  (`tools/speed_switch_checks.py`). Measured by M4 and M6 before any switch is turned on.
 <a id="step-cost-a"></a>
   STEP-COST-A (#298, D-676 item 5, D-628 A; the 16 November audit, row 6: two figures for every costly
   step): `tools/loop/step_cost.py` (stdlib, launches nothing, calls no provider) prices a planned Lambda
@@ -719,7 +760,7 @@ widely between the fields it has run on.
   `tools/ordinary_final_record_checks.py` (mixed into the controller checks), run locally by name and in full in the
   route's Lambda gate run.
 <a id="backup-a"></a>
-- BACKUP-A (D-612, issue #267): `tools/loop/backup_private.py` pushes every local branch and tag of the main checkout to a PRIVATE repository under its own remote `backup-private` (never origin: refused by name, by URL and by the public repository's name; the remote must have exactly one URL, fetch equal to push). One `git push --no-follow-tags <url> <sha>:<ref>` per ref, from the object id the scans read (never the ref name) and to the exact URL just checked, never --force or --mirror. Before every push the URLs are read again, the target's visibility is read with `gh api --hostname github.com` (anything but true and private, or an API failure, refuses) and the URLs are read once more (a change refuses). All refs are scanned in one pass over the range from what the backup holds (else refs/remotes/origin/main), each finding attributed to its commit, and a ref is refused when it holds such a commit (the key patterns are every alternative of CLAUDE.md's quick-scan grep, case-insensitive, never guard_secrets' heuristic line scanner; a line that mentions a key prefix only bare, followed by fewer than 16 key characters, is prose and not a hit, but only in *.md, *.txt, *.log files, files under docs/ and commit and tag messages (in code it is still refused); commits are matched by object id within the run, never by ref name; a content hit is dropped only by an entry of `tools/loop/backup_allowlist.json` keyed by path, blob object id and rule name with a recorded reason, an entry marked public only when its blob is in refs/remotes/origin/main): added lines read with `--text` and hunk lengths (an unreadable path fails closed), commit messages and annotated tag messages for key patterns, reported by file and line, never value; archives through `guard_secrets`; blobs over 50 MB and, by --name-status (moves included), external/, output/, seals/ and audit/model_replies/ paths are refused; a failed object listing refuses the ref. A ref must peel to a commit and a tag may not point at another tag; the GitHub host is read only from `https://github.com/`, `git@github.com:` or `ssh://git@github.com/`; any `url.*` git configuration refuses the run. One JSON line a run in `docs/loop/private/backup_log.jsonl`. The private pre-push hook (core.hooksPath, never committed) lets a push through only for the remote name `backup-private` at exactly its private repository's URL, after a `gh api --hostname github.com` read of exactly true then private, a check of the sha256 of the four scan files against values recorded in the hook (one fixed tool directory, updated by hand), made on copies in a fresh temporary folder that the scan runs from with `py -3.12 -I -S -B` (no site module, so no .pth or sitecustomize) and a fresh PYTHONPYCACHEPREFIX, the folder removed on every exit, and the tool's `--hook-scan` of the pushed commits (annotated tag messages included; no delete, no tag object on a branch, no replace refs; D-616, template `tools/loop/pre_push_backup_exception.sh`, proofs in `tools/loop/backup_hook_checks.py`); every other push meets the S13 refusal. `--setup <url>` adds the remote once, `--dry-run` pushes nothing. `tools/loop/register_backup_task.py --dry-run` prints the daily task; registering it is the lead's step. Check 386.
+- BACKUP-A (D-612, issue #267): `tools/loop/backup_private.py` pushes every local branch and tag of the main checkout to a PRIVATE repository under its own remote `backup-private` (never origin: refused by name, by URL and by the public repository's name; the remote must have exactly one URL, fetch equal to push). One `git push --no-follow-tags <url> <sha>:<ref>` per ref, from the object id the scans read (never the ref name) and to the exact URL just checked, never --force or --mirror. Before every push the URLs are read again, the target's visibility is read with `gh api --hostname github.com` (anything but true and private, or an API failure, refuses) and the URLs are read once more (a change refuses). All refs are scanned in one pass over the range from what the backup holds (else refs/remotes/origin/main), each finding attributed to its commit, and a ref is refused when it holds such a commit (the key patterns are every alternative of CLAUDE.md's quick-scan grep, case-insensitive, never guard_secrets' heuristic line scanner; a line that mentions a key prefix only bare, followed by fewer than 16 key characters, is prose and not a hit, but only in *.md, *.txt, *.log files, files under docs/ and commit and tag messages (in code it is still refused); commits are matched by object id within the run, never by ref name; a content hit is dropped only by an entry of `tools/loop/backup_allowlist.json` keyed by path, blob object id and rule name with a recorded reason, an entry marked public only when its blob is in refs/remotes/origin/main): added lines read with `--text` and hunk lengths (an unreadable path fails closed), commit messages and annotated tag messages for key patterns, reported by file and line, never value; archives through `guard_secrets`; blobs over 50 MB and, by --name-status (moves included), external/, output/, seals/ and audit/model_replies/ paths are refused; a failed object listing refuses the ref. A ref must peel to a commit and a tag may not point at another tag; the GitHub host is read only from `https://github.com/`, `git@github.com:` or `ssh://git@github.com/`; any `url.*` git configuration refuses the run. One JSON line a run in `docs/loop/private/backup_log.jsonl`. The private pre-push hook (core.hooksPath, never committed) lets a push through only for the remote name `backup-private` at exactly its private repository's URL, after a `gh api --hostname github.com` read of exactly true then private, a check of the sha256 of the four scan files against values recorded in the hook (one fixed tool directory, updated by hand), made on copies in a fresh temporary folder that the scan runs from with `py -3.12 -I -S -B` (no site module, so no .pth or sitecustomize) and a fresh PYTHONPYCACHEPREFIX, the folder removed on every exit, and the tool's `--hook-scan` of the pushed commits (annotated tag messages included; no delete, no tag object on a branch, no replace refs; D-616, template `tools/loop/pre_push_backup_exception.sh`, proofs in `tools/loop/backup_hook_checks.py`); every other push meets the S13 refusal. `--setup <url>` adds the remote once, `--dry-run` pushes nothing. `tools/loop/register_backup_task.py --dry-run` prints the daily task; registering it is the lead's step. Skip list (D-1084, Seckin 28 November 2026 20:06): refs named exactly in `tools/loop/backup_skip_refs.json` (full refnames, no wildcard or prefix, each with reason and source, never refs/heads/main; a bad entry makes the file unusable and the run refuses) are left out of a run, not scanned, refused or pushed, and listed as `skipped_refs` in the log line; the scanner, its patterns and the allowlist are unchanged and every other ref is handled as before (a change to `backup_private.py` needs the hook's recorded hashes updated by hand). Check 386.
 <a id="salvage-a"></a>
 - SALVAGE-A (D-S84): if Claude stops, the loop's instances are saved and stopped with no Claude
   involved. `tools/loop/instance_reaper.py` reads two triggers on every run: seven-day usage at or
@@ -828,7 +869,23 @@ widely between the fields it has run on.
   `scripts/vllm_link_checks.py` (its `CardHandback` class: a fake 22 GiB card on which each load site runs out of
   memory with the hand-back neutralised), `scripts/vllm_server_checks.py` (a fake vLLM), `scripts/vllm_route_checks.py`,
   `tools/ordinary_final_vllm_route_checks.py`, each with neutralisations. Not yet measured on a model in a run (A5 was
-  void, #297).
+  void, #297). Part B (D-630, v1.05 A2, checks 800 to 804, 557 to 561 on the lane, `scripts/vllm_part_b_checks.py`), off unless sealed with
+  the operator's decision ids (PREFILL-E; the code supplies none): `--vllm-producer-decision D-NNN` admits
+  local_producer agents (the job gains `producer_decision` and `producer_dtype` bfloat16): the tuned producer in final
+  mode is served with its checkpoint-168 adapter as one LoRA (`vllm_route.target_of`: `final_models.verify`'s pins,
+  `base_path`, the adapter's rank from its config), the compact PROCESSOR under the DECODING-B constraint the server
+  rebuilds from the rendered prompt's canonical payload (digests equal the runner's from the binding, or the call
+  fails); its record's `attention` names `engine_decision`, the adapter and its dtypes (a stated difference:
+  `prepare_model_for_kbit_training` keeps the unquantised layers in float32 on transformers, bfloat16 on vLLM, a
+  D-608 stability finding). `--vllm-batch N` (2 to 8) with `--vllm-batch-decision D-NNN` keeps up to N calls in
+  flight on one server: `vllm_link.WaveLink` (replies matched by id, the peak in flight kept, a hand-back waits for
+  every call in flight), the server's `serve_waves` (the requests waiting go into one engine call, each reply naming
+  its `wave` {size, index}), `execution_topology.wave_lanes` (lanes take N concurrent tasks; only a vLLM-routed call
+  is concurrent, every other task runs alone) and one `wave_in_flight` scheduler event per wave (calls, concurrent
+  calls, peak in flight). Without these flags the job, the link, the server and the lanes are exactly part A's; the
+  bound runner admits the part B block unchanged. Stated limits: the server batches what is waiting when an engine
+  call starts (offline `LLM.generate`, not continuous batching inside a call), so the first call of a wave runs alone;
+  no model has run part B.
 - STAGE-A (loop S5): `tools/stage_workload.py` turns an adapter or generator build into the
   sealer's workload folder (`_review_targets.json` at the top, `context/`, `conventions/`,
   and `case_manifest.json` for multi-round, copied byte for byte) and writes each B1 bundle's
@@ -1202,9 +1259,9 @@ widely between the fields it has run on.
   wordings, trades), with the declared key computed by `score_neg_advisor`'s own label rules; every distribution,
   name pool and constraint is declared in `config/neg_synth.json`, never in code (checks 22 and 174). Every item
   holds both M10 classes, a conflict and a no-conflict wording and a red line; the fate and the not-stated share
-  do not depend on how many wordings an article holds. The record kind alternates with the seed (D-711), so every
+  do not depend on how many wordings an article holds. Sampler v2, the fate rule (D-1017, D-1018; design `docs/loop/stages/NEG_FATE_RULE_DESIGN_20261127.md` with its binding approval): `config/neg_synth_v2.json` (schema `neg-synth-config-v2`, a `fate_rule` block) is a file of its own, dispatched by schema in `load_config`, `sample_card`, `draw_hidden`, `meets_constraints`, `coverage` and `coverage_problems`, so a v1 config draws its cards byte for byte as at 360bfd04, the commit before sampler v2 (config/neg_synth.json already carries red-line rule v2 since 7eeee019 under D-991, so its cards are those of that rule; check 774 pins their digest); each card's `sampler_sha256` hashes the files of its own config's schema (`neg_synth.version_files`: a v2 card hashes `config/neg_synth_v2.json`, a v1 card the v1 files as before) and every `neg_synth.py` command takes `--config` (default the v1 config; `assemble` refuses a card drawn under the other one, check 779); under v2 each open wording's class (barred, conceded, uncontested, contested, conditional, cannot_tell, the catch-all plain_opposition; `neg_synth.classify_wording`, first match wins) is drawn first, its stances, firm and conditional variants and red lines built to fit, and its fate drawn last from the class's row (one winner per article, later siblings renormalised); repeated slots are drawn in the structure stream; selection and the batch minimums count classes and key statuses, never fates (so a v2 item need not hold both M10 classes); each card stores `classes` and `key_status` (cannot_tell under the declared 0.60), in hidden and in the declared key; the realised table and ceilings are measured by `external/s05/NEG_PART4_S0/fate_sim.py` (checks 774 to 778); the v2 single-call generator template is `config/neg_synth_generator_v2.json` (the v1 one plus the `conditional_offer` version, the conditional variant Python picks), and `neg_synth.check_fate_rule` refuses a conditional share above 0 while the call mode's template does not ask for every declared variant (`variant_form_gaps`; the v1 small-call file; check 781); its small-call prompts are `config/neg_synth_small_calls_v2.json` (schema neg-synth-small-calls-v2: the statement call asks a fifth version, CONDITIONAL, and says not to refer to what the party said in other rounds; an `earlier` call writes the round-before version of each wording whose article was in the previous round's text, `neg_synth.earlier_slots`, structure only, from the revision's Python start and checked by `start_kept`; the build carries them as `earlier_wordings` by proposal id, read by nothing yet; check 782; `reply_problems` holds each earlier version to the five-word run rule its prompt states: no 5-gram with the lead-in, another wording of the article, its revision or its earlier version, nor, beyond the words it shares with its own wording, with its own revision, each code routed to the earlier version's retry; check 790). Two v2 screens sit in `tools/neg_synth_cue.py` beside the unchanged cue screen: `statement_screen` (config/neg_synth_v2.json `screens.statement_text`: the statements' words per wording, the null shuffled within class, flagged at the cue margin or a lower bound above the declared macro-F1 ceiling; check 783) and `siblings_check` (the cue screen with and without its siblings feature, naming flags that rest on the count of competing wordings; it reports and changes no rule; check 784). statement-screen exits 2 on a flag and 3 with a refusal line when a target is not assessable, siblings-check 2 only on `rests_on_siblings`, and the ceiling flag is not assessable on a batch with a class left out (the declared ceiling is the simulation's on its own class mix; check 789). The v1 labelling prompt cannot label a conditional offer (no field for it), so the v2 config names `config/neg_synth_labeller_v2.json` (schema neg-synth-labeller-v2: the v1 prompt plus a `conditional_offer` field asked of every party's statement; `compare_labels` holds a label carrying it to the card's conditional offers); the sealed label pass refuses it until its grammar carries the field (check 786). D-1022: the D-748 stance text (unchanged) reads a conditional acceptance as accept, so `compare_labels` puts a v2 item whose only disagreements are the stance on conditional-offer statements in `held_conditional` (apart from kept and dropped), reads the mapping on the other statements and reports the conditional statements' place and stance apart, for information only; a v2 label without the conditional field is counted (`missing_conditional`) and its item dropped (check 792). A v2 build carries each proposal's `key_status` (the card's; key side), `score_neg_advisor.build_item` reads it into the key only, and the report adds a `key_status` block (only then) with M10 and M4 on decidable and cannot_tell rows apart, abstention not assessable until the advice form offers a cannot-tell answer, never in the bar; a v1 fixture's report is pinned byte for byte (check 787); each key-status cell pools only the items with at least one row of that status, so an item with none never counts toward MIN_CELL (check 788). The record kind alternates with the seed (D-711), so every
   set holds complete-record and missing-notes items; a missing party is never the persona, has no statement and is
-  `not_stated` on every article. The generator (role S; since D-955 the OLMo model already sealed on the rented file system, no new download, family `olmo`; Claude, GPT, Qwen and Phi never generate; the recorded model id must belong to the declared family; Granite 8B is a declared fallback, not active) gets a brief rendered from `structure`
+  `not_stated` on every article. The generator (role S; since D-955 the OLMo model already sealed on the rented file system, no new download, family `olmo`; Claude, GPT, Qwen and Phi never generate; the recorded model id must belong to the declared family; Granite 8B is a declared fallback, not active; D-1011 declares a second generator, the Claude API one, active by D-1013 (annotators Opus and Haiku, the same pair in both rounds; its paid run still needs the operator's own evet line): `generation.api_generator` in `config/neg_synth.json` only points at the roles in `config/agent_registry.json` `tool_roles` (the generator alias, two to four annotators, the cloud reference's agent), and `neg_synth.check_generator(..., mode="api")`, passed through `provenance_row` and `assemble --generator-mode api`, refuses unless the block is active, the family and id are Claude, the id is the registry's alias, not dated, not the cloud reference's model and no annotator's, and the annotator list is complete (empty refuses); Qwen, Phi and GPT never generate in any mode; its callable `tools/neg_synth_api.py` runs on the laptop only, one reply record per call, no seed sent, its spend lines carrying `run_id`, `key_source` and `seckin_approved`; checks 767 to 770; sampler v2's `config/neg_synth_v2.json` declares the same block, active, with `call_mode` `small_calls` (D-1025), its generator family OLMo and `families_never_generator` unchanged, and a mocked 1-item v2 development card runs through the callable and `assemble --config config/neg_synth_v2.json --generator-mode api`, check 793) gets a brief rendered from `structure`
   alone (`config/neg_synth_generator.json`) and writes every variant of every slot; Python picks the one each item
   uses, so no fate, stance, red line, persona, key, rubric or Shimmer prompt reaches it. The validator checks the
   reply's structure by Python, assembles the build file and refuses any field of the scorer's key that differs
@@ -1291,7 +1348,7 @@ widely between the fields it has run on.
   labels, his replacing the labeller's on the low group alone (check 523); the lead and its helpers never read either
   folder. No few-shot reuse: `neg_synth_label.assert_no_shots` refuses a template whose example carries a value or
   names a slot render() does not fill from the sheet, and the questions are the same bytes whatever labels lie
-  beside the sheets (check 524).
+  beside the sheets (check 524). GEN_API4 (D-1079, D-1080, check 805): config/neg_synth_small_calls_v2.json declares statement_retry failing_fields, so a statement retry in tools/neg_synth_small.py asks only the failing versions (all but the first of equal ones), shows the kept ones, is checked against the full statement example, and the file carries a new statement example, the example rule in its rules and next_word in the revision and earlier prompts; an OLMo pass on v2 cards reads this same file, so it gets the same changes, and the v1 file is unchanged. GEN_API4 remedies (D-1082, check 806): config/neg_synth_small_calls_v2.json declares the one v2-only key retry_detail own_field (never read by the validator, absent from the v1 file), under which tools/neg_synth_small.py names per asked field the measured word count, direction and limit in a retry, shows each retry only its own band line and example line, retries a refreshed statement once in a pass after the refresh, and shows the earlier call and its retries the slot's revision (the revision's retry the kept earlier version, revisions asked first); no band, limit, threshold, allowance or retries_per_field moves. Checks 806 and 807 (D-1082, round 1 and round 2 of the extra review): a refresh and a revision or earlier version written after a slot retry are first writings, flagged apart in the call log (refresh, first_writing) and never counted as retries by the record or by neg_synth_gen.measure, whose RETRY_MAX guard holds on the log; the declared rule that a reply at the allowance fails its last field is unchanged; a statement context naming asked and kept is filled on every path; and the v1 file's prompts and records are proved against SHA-256 values taken from the code of ba91ceef, never against a prompt the changed code recomputes.
 <a id="neg-structure-a"></a>
 - NEG-STRUCTURE-A (Seckin 16 November 2026 20:32; D-664, D-666, D-668 gaps 4 and 6): each item's party
   structure (`two_singles`, `teams`, `one_vs_coalition`, `three_or_more`) is computed by
@@ -1309,7 +1366,7 @@ widely between the fields it has run on.
   the declared stances and rounds, in the key (`movement`) and, from the stances the chain checked, in the step-wise reply; the
   report's `movement` block (indicator only, never in the bar) gives per arm and structure the share of
   parties moving toward and away that the arm approached. D-664: a red line is a position id or
-  `{position, source}` with a source of `neg_advisor.RED_LINE_SOURCES` (only "from the document" for now),
+  `{position, source}` with a source of `neg_advisor.RED_LINE_SOURCES` (rule neg-red-line-sources-v1, only "from the document", kept for old runs and past scores; D-991/D-992, AM-5: new runs read rule neg-red-line-sources-v2 from `config/neg_synth.json` `red_line_rule`, sources `entered` and `earlier_rounds` only, `neg_advisor.classify_red_line` giving `claimed_unconfirmed` for a firm wording in one round or the retired document source and `cannot_tell` for one round with nothing entered, never a red line; D-1017: a history red line needs at least `min_earlier_rounds` (2) distinct rounds before the item's round k and no later than the statement's own round, opposed and never conceded, the current round never counted and a statement never confirmed by later rounds (`neg_synth.earlier_rounds_of`); `entered` comes from a v2 card's declared `hidden.entered` (the rule's `entered` shares, own seed streams) and reaches the advisor as `persona.operator_red_lines` (#278; `neg_synth.operator_red_lines_file`), and the advisor's red_line step asks such a line once, as the operator's line, never again as a record line (`neg_advisor._asked_as_record_line`, check 785), and only when its quote, white space collapsed, is the text of one of the operator's lines: an entered line the operator's file lacks is still listed and asked once, as a record line (check 791); one name per source, `earlier_rounds`, older names read on old records only through the rule's `source_aliases` (`neg_advisor.red_line_source_name`, `record_red_line_status`); checks 771 to 773; review fixes of 27 November, check 780: a build drawn under rule v2 gives each red line as `{position, source}` with its card's `red_line_status` source, `neg_advisor.read_red_lines(declared, rule, status)` reads it under the build's `red_line_rule` (v2 sources only; no rule reads as before), the scorer's item names the rule but never carries `red_line_status` (no `claimed_unconfirmed` or `cannot_tell` reaches the advisor's item or prompt), `neg_advisor.party_red_lines` writes an operator line under rule v2 as `entered` (`operator_line_source`; a v1 item keeps "given by the operator") and lists an entered record line once, as the operator's line when the item carries them, never as a bargainable point),
   stored in the item's persona (`red_line_sources`) and the key's proposal; the checker's sheet leaves both
   out. D-666: `neg_advisor.layers_from_reader` turns the reader's layers (a .docx's insertions, deletions,
   anchored comments, footnotes and endnotes; PDF annotations; HTML changes) into build entries `{layer, text,
@@ -1322,6 +1379,16 @@ widely between the fields it has run on.
   `neg_bar.structures_failing`, and a reading is refused when a held structure has fewer than
   `MIN_ITEMS_PER_STRUCTURE` headline items (declared once, equal to `MIN_CELL`: a smaller cell has no figure).
   Checks 507 and 508 (`tools/d715_checks.py`).
+<a id="neg-counterfactual-a"></a>
+- NEG-COUNTERFACTUAL-A (issue #312, D-833; beta item 36): `tools/neg_counterfactual.py` and
+  `config/neg_counterfactual.json` add a counterfactual step to the negotiation game: the other parties' score
+  tables and the acceptance rule go into one prompt, and the answer says why the offered deal would be accepted.
+  Off by default (`enabled` false: nothing is built or asked), development split only (any other split is
+  refused before a prompt), the model injected as `explain(prompt)` and never called here. Python computes each
+  party's score, who accepts, whether the deal is agreed and the carrying issues; the answer is a fixed grammar
+  over declared ids, read against those figures into one outcome per party (consistent, wrong_decision,
+  reason_not_grounded, no_reason, not_answered), marked model-written, never promoted, never in the advisor's
+  score. Not controller-bound. Scoring on a model rides on beta item 42. Checks 720 to 722.
 <a id="asset-copy-a"></a>
 - ASSET-COPY-A: the ordinary final controller (`tools/ordinary_final_cloud.py`) can use a
   PROVIDER-SIDE COPY of the sealed asset archive, and it is OFF unless the bundle carries an
@@ -1549,6 +1616,109 @@ widely between the fields it has run on.
   no folder name, id or text), runs no model, changes nothing it reads, and `compare` and the sum of
   several sessions refuse two machine types (FACTORS-A). It is measurement tooling only: no runtime path,
   bound file or pinned function reads it. Check 445 (`tools/launch_time_split_checks.py`).
+- TIME-STUDY (#202, beta item 64): `tools/time_study.py` reads a run's `time_split.json` files and prints the
+  split by phase (workload, setup, between entries, boot, close, other) with shares, billed seconds and
+  seconds per document, for one run or two side by side; a pair on different or unrecorded machine types is
+  refused and a difference is attributed only to factors recorded on a side (FACTORS-A). Reader only. Check 712
+  (`tools/time_study_checks.py`).
+
+<a id="quote-checked-a"></a>
+- QUOTE-CHECKED-A (D-1150, Seckin 2 December 2026 11:56; D-1152 phase A; plan
+  `docs/loop/stages/drafts/QUOTE_CHECKED_DEFAULT_PLAN_20261202.md`): Shimmer is the quote-checked system from
+  now on. It is the pipeline (arm B3), a Python quote gate and the bare open model (arm B1, the doc_judge pass
+  of DOCJUDGE-A) where the gate does not hold, on the same items. Per item, with s the pipeline's label and b
+  the bare model's: s unreadable gives b (both unreadable: ABSTAIN, counted wrong); s and b readable and
+  different keep s only when at least one finding of the item's rule passes the quote gate, else b; every other
+  case keeps s. A finding passes when it carries `quote` or `quote_b` (`quote_b` of a `claim_not_met` finding
+  is not read) and every field it carries has at least 12 characters and 2 tokens after Unicode NFC and
+  whitespace collapse only, and is found verbatim in the document text the run read. The rule text and its
+  code are those of arm (d) of NEWPOOLS, `benchmark/baselines/quote_read.py`, unchanged; nothing holds a
+  second copy.
+  - The one key is `system` in `config/shimmer_system.json` (schema `shimmer-system-v1`): `quote_checked`
+    (shipped) or `frozen_baseline`. `systems` declares both: quote_checked's arms B3 and B1, its compose rule
+    `quote_gate_and_fallback`, its rule source and that file's SHA-256, the decision and the selection line;
+    frozen_baseline's commit e9cccd28 (tag v1.0-beta-freeze-2) and its use. No environment variable selects
+    the system. `scripts/shimmer_system.py` is the one reader, at call time: an unreadable file, another
+    schema, an undeclared value, an unknown key at any level or a rule source whose bytes differ from the
+    declared SHA-256 is refused, and `boot` prints one line and exits 9. `gate`, `passes_of`, `compose_rows`
+    and `compose_item` call quote_read's own `quote_gate_detail` and `build_quote_arm`; under frozen_baseline
+    nothing is composed.
+  - Phase A, the harness: `tools/loop/light_run.py run` boots the key and takes its arms from it. Under
+    quote_checked a run is B3 and B1 on the same items; a one-arm run names `--component REASON` (a part of a
+    quote-checked read whose other arm is recorded), and plain Shimmer runs only as `--frozen-baseline REASON`
+    at the declared frozen commit. plan.json and light_run_summary.json carry the system record (name, config
+    SHA-256, mode, reason). A sealed set (`--sealed-set`) runs at its planned commit, or (D-1162 launch path L1,
+    check 824) at a descendant commit declared by an entry of `config/sealed_set_variants.json` naming that
+    sealed set, the planned commit and the run commit, whose only differing files (`git diff --no-renames`) are
+    the entry's `allowed_files` (shipped: NEW_CD_FRESH60, e9cccd28 to c9fec099, `config/ontology_runtime.json`
+    alone), read at call time; every sealed record is then checked against the planned commit, and the variant
+    with the allow-list's SHA-256 and each changed file's blob SHA-256 is written into plan.json and
+    light_run_summary.json. `tools/loop/light_remote.py` is unchanged. The reader of record is
+    `benchmark/baselines/system_read.py`: quote_read's read with the adapters' declared label set
+    (fallback_read_v2) and B1's floor over held items (b1_floor_v2) installed after their known samples; it
+    prints "Shimmer (quote-checked)" first with its kept and taken counts and the rule 1 replacements, then
+    "pipeline alone" and "bare model (B1)" beside it, then the recorded reader's lines with their old names;
+    a set whose runs hold no quote field shows (c) in the system's place with the reason (rule 20). The
+    pinned readers beta_read.py, fallback_read.py and quote_read.py stay byte for byte; past results keep
+    their letters (a) plain Shimmer, (b) B1, (c) fallback, (d) quote gate and fallback.
+  - Limits printed beside every use: the choice was "selected on these test sets (NEWPOOLS, after their
+    results were seen); confirmatory evidence must come from items not yet used". (d) is not shown above the
+    bare model (SEM-TAB 409 statements: (d) minus B1 +1.02 points, interval [-0.55, +2.60]; ContraDoc fresh60:
+    both 0.7833): the allowed wording is "at the bare model's level, not shown above it; above the pipeline
+    alone". Part of the system's answers are the bare model's, so the kept and taken counts go beside every
+    figure. On tables (`claim_not_met`) the checked quote is the cells Python selected, so the gate there
+    tests whether a finding exists more than whether the model quoted truly.
+  - Until phase B, the system is a composition made by the harness after the two arms ran. A single product
+    run (the launcher, the desk, `scripts/pipeline.py`) is the pipeline part only; the pipeline is not changed
+    in phase A. Phase B, the same rule inside one product run with one bare-model call per unresolved
+    (document, rule), adds a model step to the governed inter-agent structure and needs an operator-ratified
+    DELTA and a re-seal: drafted, not applied, in `docs/QUOTE_CHECKED_SYSTEM_DELTA_DRAFT.md`. Negotiation
+    advice has no (document, rule) label: its own form (dN) is pre-registered separately and is not (d).
+    Checks 818 to 821 (`scripts/shimmer_system_checks.py`).
+  - Phase B, built and switched off (D-1192 approved the draft; the amendment is appended by the lead after
+    the code lands). quote_checked may carry one optional key, `in_run_step` (`off` or `on`; absent is off,
+    which is the shipped state, so a product run is exactly as in phase A). `shimmer_system.in_run_decision`
+    reads it with the constitution. `in_run_ratified` reads only amendments with `operator_approved` exactly
+    true whose `change` names `config/shimmer_system.json`; the last of them decides (a later revocation turns
+    the step off), and it ratifies only when it is of kind `system_composition` and its `change` names
+    `config/shimmer_system.json`, `quote_checked`, `doc_judge` and `audit/quote_gate.json` (a title, reason or
+    note is never read; no amendment id in code). With the step on, the start-up guard also runs
+    `quote_checked_step.boot_refusal` (exactly one agent declaring the task `doc_judge` in the reply form, and a
+    readable doc_judge question config). On any refusal `pipeline.main` prints one line and exits 9 before any
+    wrapper or model call (`_quote_checked_startup_guard`); under frozen_baseline no step runs.
+    `pipeline._quote_checked_step`, after phase 5.5 and before phase 6, calls `scripts/quote_checked_step.py`:
+    the gate per (document, rule) through quote_read's own `quote_gate_detail` (the counts beside it through
+    its `run_records`, `item_findings`, `finding_passes`), the document text the run read written for the gate
+    into a folder of the run and removed file by file after. A document id that is not a plain file name and a
+    rule id two rules carry are recorded `refused`, never gated, written or asked. For each unresolved rule
+    exactly one narrow call (`_narrow_ask`: masking, prompt and call evidence, one reply record, the frozen
+    decoding policy) of the agent whose contract declares `doc_judge` (JUDGE, reply form), on its own registered
+    model, which under the local profile is the model of B1's groups in `doc_judge_prompt_j1.json`
+    (local_auditor, base checkpoint, no adapter; check 834), asking the G1 question of DOCJUDGE-A
+    (`doc_judge.render_user`, its reply read by `parse_reply` and `screen`); a backend outside
+    `decoding_policy.LOCAL_BACKENDS` makes no call. Resolved rules make no call. `audit/quote_gate.json` (schema
+    `quote-gate-v1`) holds per document and rule the finding counts, the gate's label, resolved, unresolved or
+    refused, the mark shown ("quote checked", or the bare model's answer: model-written, not checked by Python,
+    never promoted) and the bare call's reply record id, outcome, class, screen, the SHA-256 of the question as
+    sent (masked, `question_sha256_sent`), the model and the adapter state the backend reported; ids, counts and
+    labels only, never a quote or a reply text. Each bare reply is recorded `not_promoted`; nothing reaches the
+    bus or an amendment; one line on `orch.run_flags` (`quote_checked`) carries the counts into the run summary.
+    The reviewed document shows each unresolved rule's bare answer (outcome, quote, reason) at the unit its quote
+    stands in, or with the findings that name no part, marked on the answer's line with the model-finding mark,
+    with a count in the header; the rows travel on the document's pairing record (`quote_gate`, also in
+    `audit/pairing_map.json`), and Shimmer's unpassed findings stay shown and marked. The desk serves the same
+    file. The equality count of change.equality is `tools/quote_checked_equality.py`: in-run bare classes
+    (CLEAR, FLAG, UNDECIDED, or ABSTAIN when refused or failed) against recorded B1 classes of the same
+    development items, identical n of N, with resolved items, missing rows and missing B1 classes counted apart;
+    the two forms differ (in-run: the G1 question; B1: doc_judge.py's b1 form with the benchmark's labels), so it
+    is a class count. No controller file of the binding (`CONTROL_FILES`) changed; the runtime a bundle carries
+    did (`scripts/pipeline.py`, `scripts/shimmer_system.py`, `scripts/reviewed_document.py`,
+    `scripts/ui/localization_catalog.js`, `config/agent_contracts.json`, `config/agent_harness.json`,
+    `scripts/build_agent_harness.py`, `scripts/verify_session1.py`, the new `scripts/quote_checked_step.py`), so
+    every bundle sealed before the landing is re-sealed, as the amendment says; the causal probe plan's freeze
+    row for `scripts/pipeline.py` is re-pinned. Reference amendments of 2 December 2026 in both pin contracts
+    (`main`, `_quote_checked_startup_guard`, `_quote_checked_step`). Checks 825 to 836
+    (`scripts/quote_checked_step_checks.py`).
 
 ## Change discipline
 
@@ -1592,6 +1762,8 @@ widely between the fields it has run on.
 - EMPTY-TAG-A (beta list item 17; Seckin, 23 November 2026: "boş cevap olmamalı ama olursa boş diye taglemeliyiz, bir sonraki validation/pilotta düzelip düzelmediğine bakmalıyız"): an empty answer should not happen; when one does, it is tagged `empty` (`tools/empty_answers.py`, the Turkish label "boş" where output is for him), counted in every score report by reason, and listed by item id in a listing file beside the report (never on the printed lines, so a sealed or untouched reading still prints counts only). What counts as empty is each scorer's own existing rule: `tools/coverage_check.py` every basis outside `ANSWERED` (its counts and verdict unchanged, `--empty-list`, `--recheck`); the negotiation scorer every proposal an arm left without an answer, by M10's reason (no_reply, no_piece, withheld, no_stance, stance_not_declared): `tools/score_neg_advisor.py` is never edited for it (its code_sha256 is pinned in every power record); `tools/empty_answers.py neg-score --empty-list PATH -- score ...` wraps its `score` unchanged, prints counts per arm and writes the ids inside the set folder only. The next validation or pilot passes the earlier listing as `--recheck`: each previously empty item now_answered, still_empty or not_in_this_run. No score is computed differently. Seckin, 23 November 2026 18:10 (G-20261123-1812): every score report prints the main figure beside the figure counting each empty answer wrong (coverage_check `--correct N`: N/answered and N/items, accuracy-type figures only; the negotiation figures already count a blank wrong, printed in both places), and an answer the system withheld as unsupported stays tagged empty but is counted on its own line apart from plain silence (`empty_answers.kind_of`). D-950: the listing sits in the score report's own folder by default (coverage_check: `<--out stem>_empty.json`; neg-score: `empty_answers.json` in the set folder), and the report prints its path. Checks 703 and 704 (`tools/empty_answers_checks.py`).
 <a id="neg-reading-a"></a>
 - NEG-READING-A (beta item 18, #326; D-929, D-930; the pattern of the SciTab and ContraDoc reading check and oddity alarm, `reading_check` and `odd_alarm` in external/s05/R2_ROLE_STARTS/BSCORE/score_untouched.py of the main checkout, outside git): no negotiation figure is written before its scorer has read a known sample right. `tools/neg_reading_check.py` guards `tools/score_neg_advisor.py` (the advisor) and `tools/score_negotiation.py` (the movement scorer); neither is edited (the advisor's power records pin its SHA-256; the movement scorer's power record pins `tools/negotiation_power.py`, not the scorer). Sample: `config/neg_reading_sample.json` (schema neg-reading-sample-v2). Its advisor part is an invented item and 14 replies in the runner's saved form (a full reply, no reply, no object, one stance missing, an unknown proposal id, a fenced upper-case reply, two objects, lower-case and spaced ids, an entry without an id, proposals keyed by id (read as nothing), a step-wise composed reply), each with its per-item M1, M4 and M10 rows and answered count; they go through `tools/reread_replies.py` advisor_rows and report() under the guarded score's own article_link and audit_marked (the development config's when run alone). Its movement part is reply texts through reread_replies.negotiation_rows and reply_answers and gap rows through system_label, each with its label. A difference, or a missing or malformed sample, writes no score, a stop text `NEG_READING_STOP_reading.txt` ("okuma sağlaması tutmadı") and exits 5. Oddity alarm: more than half of an arm's rows not answered for a reading reason is "okuma hatası olabilir" (a possible reading error), a stop text per arm; the system arm refuses the score (exit 3), a comparison arm is left out and the report computed again without it (`reading_alarm`). Reading reasons: the advisor's M10 misses no_reply, no_piece, no_stance, stance_not_declared, read by the scorer's own functions on the same replies (the system arm through system_python and withhold); not counted: a piece the system withheld, and a no_piece row whose piece the system's Python step wrote (an entry the reader dropped is counted, as in D-931's refusal of B1, 118 no_piece rows of 197); the movement scorer's key rows held as no_answer (a row an arm lacks is not counted). With nothing tripped every figure is report()'s own (the report gains `reading_check` and `answered_rows`). Commands: `check` (stop texts in output/neg_reading_check/ unless --stop-dir), `score <score_neg_advisor.py score arguments>`, `movement-score <score_negotiation.py arguments>` (stop texts at the --set folder's top, outside items/, which is all the freeze digest reads); `checked_report` and `checked_movement_report` for a role script that calls report() itself. Not enforced yet: a direct scorer call is not refused. Every new measurement comes with its own reading check: a launch folder whose chain.json declares `"measurement": true` must name `"reading_check"`, a non-empty Python file of the folder, which `tools/loop/launch_chain.py` runs before every launch of its steps (exit 0 and PASS on its last line, else the step is held as a failed preflight); without it the folder is refused whole. The key is opt-in and a launch.py run by hand is not guarded. Checks 697 to 699 (`tools/neg_reading_checks.py`).
+<a id="neg-position-a"></a>
+- NEG-POSITION-A (D-1245, 'new Shimmer'; from two independent Fable reviews of attempt 3's dev36 Shimmer answers): the negotiation advisor's system advice group may declare the one optional switch `position_checks` ("on" or "off"; absent is off, as shipped), read by `benchmark/baselines/neg_position_checks.py` through `neg_advisor.check_decoding`, which refuses at load, before any prompt is built or any model asked, an unknown value, the key on any other group, the key on with the stepwise method, and the key on without exactly the declared `advice.position_block` texts. Off, every prompt and every answer is byte for byte as before. On: (fix 1) `advice_slots` opens the system advice instructions with a Python-built block per proposal: the advised party's own positions on it (latest round first, a red line marked) or that it has none, then the other parties' positions, by the plan's `applicable` rule (a position naming the proposal, else one on its whole article), ids, parties and rounds only, and the declared rule (a conflict is only against the party's own recorded position; with none, not_stated and inferred; a red-line proposal is rejected or countered, never accepted or traded); (fixes 2 to 5) `answers_from_texts` passes the reply as written, with the audit answers the pass recorded on it, through `neg_position_checks.apply`: a reply whose outer object does not decode is repaired in form only (fences, trailing commas, a cut-off tail closed at its last complete element; never a partial element), else one retry, else left as read; an entry the internal check called unsupported is dropped (or replaced by one retry); a conflict with accept is flagged and kept; position ids that do not apply to the entry's proposal leave its reasons; an on_record entry (or one naming no basis, D-711) gets its basis_quote filled from the advised party's latest applicable position, and without one becomes inferred; an inferred quote holding the proposal's own draft text or only positions of another proposal is removed (matched either way round, a quote inside a text only at five words or more); a conflict or no_conflict label with no own position becomes not_stated; the advised party leaves its own alignment lists; an accept of a proposal its red line applies to is withdrawn (Python cannot choose reject or counter, so the scorer reads no answer) and a trade giving it is removed. The reply keeps parse_advice's shape; counts and flags go in the row's `position_checks`. D-1249: `neg_advisor.run` asks the retries: per answer one call with the declared JSON note when no repair reads the reply, else one call naming every entry its audit called unsupported; each entry the retry wrote is audited once more and kept only when that audit is not unsupported, else dropped. Retry records go under `<pass>/position_retries` (the pass folder keeps one record per prompt), each row of form `retry`, and each answer's row carries its retry counts and its extra model calls (retries plus re-audits, beside the one call of B1 and the cloud); a JSON-retried reply is judged by its own re-audit, never by the unreadable original's; the row's udit is the post-retry one (a retried entry keeps only its new verdict, a dropped one none) for the scorer's withhold reading; a relabelled entry keeps the model's label in the report's conflict_model; the switch is refused at load unless the system audit decides by choice; a withdrawn red-line accept leaves the stance empty, read as no_stance, wrong under rule 20 and counted in side measure (g); `answers` reads them again, each retry prompt held to its rendering from the saved replies. The block's and the retry notes' texts are declared once in `benchmark/baselines/neg_position_block.json` (`with_switch` puts them and the switch on a base config, nothing else). The attempt 3 base variant for a dev36 re-run (D-1249 item 3) lives on the port branch made from attempt 3's commit 02269d72, whose code its config needs. `tools/neg_position_replay.py` runs fixes 2 to 5 over saved replies (staged prompts files and handed-over pass folders), no model, each retry counted as would retry, counts only, never a score or a key. Development, exposed; `neg_advisor.py` is read by the replay pass, so a sealed bundle takes it only at its next re-seal. Checks 838 and 839 (`tools/neg_position_checks_checks.py` groups 838 and 839, a synthetic item, each rule fires and stays silent, neutralised, failed, restored, passed).
 <a id="backup-never-lapse-a"></a>
 - BACKUP-NEVER-LAPSE-A (Seckin, 16 November 2026 17:08, standing order 98; with EVIDENCE-BACKUP-A, order 101,
   and D-702 item 4, D-704 item 3): code goes to public main through the pre-push scan and the private records
@@ -1922,6 +2094,42 @@ widely between the fields it has run on.
   network run, its cost unmeasured. Failed calls, partial stops and preparation failures each
   reach the reader in their own words; pair calls count in `calls_made` and `judging_calls`. The
   measurement is `benchmark/baselines/pair_judge.py`, on the replay pass. Check 324.
+<a id="ontology-relations-a"></a>
+- ONTOLOGY-RELATIONS-A (INFRA-058 draft, D-765, D-1095, D-1096: ratified by the operator for
+  integration on 29 November 2026 15:22, the amendment not yet appended; text in
+  `docs/loop/stages/drafts/ONTOLOGY_RELATIONS_AMENDMENT_DRAFT_20261129.md`): the one ontology
+  switch is `config/ontology_runtime.json` (schema `ontology-runtime-v1`; keys `mode`, `consumers`,
+  `delta_id`, `graph_pairs`), read at call time by `scripts/ontology_runtime.py`. It ships `mode`
+  off, `consumers` [], `delta_id` null and `graph_pairs` 10, and off (or the file absent) is the
+  passage pair step byte for byte: no field on any row, no audit file. `relations` is the only mode
+  besides off and is measurement only: it needs `delta_id` naming an operator-approved amendment of
+  `config/constitution.json` of kind `ontology_routing_measurement` that lists `relations` in
+  `change.modes_allowed`, and `consumers` naming `passage_pair_step`, the only consumer; it needs no
+  frozen version. `gnn` is refused even with a delta id. An unreadable file, an unknown key, a mode
+  outside off, relations and gnn, an unknown consumer or a `graph_pairs` that is no whole number
+  inside the passage pair limit stops the run at boot with exit 9 before any model call: the boot
+  is `ontology_runtime.boot`, called from `run_options.configure`, which `pipeline.main` already
+  calls right after the run folder is made, so main and every other pinned function of
+  `scripts/pipeline.py` keep their hashes (no reference amendment). Until INFRA-058 is appended,
+  relations is refused. In relations mode `passage_pairs.prepare` builds a run-scoped graph of the
+  document under review (`scripts/doc_graph.py`): nodes are the `pairing_map.split_units` units and
+  the `passage_pairs.document_passages` passages; edges are the heading tree (child, and sibling
+  for units next to each other under one parent; the preamble stands at the top) and the
+  cross-references `relation_extract.extract_cross_references` reads under
+  `config/relation_patterns.json`, and a unit contains its passages; no edge comes from words.
+  Unit pairs rank by fewest edges, ties in document order; for each, the passage pair is the best
+  pair of one passage from each unit by `passage_pairs.propose` over those two units' passages.
+  `passage_pairs.mix` gives at most `graph_pairs` of the unchanged 40 places to graph proposals
+  the ranker did not make, the rest to the ranker's best in its own order, never a pair twice. Each
+  judged pair carries `proposed_by` (embedding, graph, both) and its graph distance on the pairing
+  row (`proposals`, `judged_by_proposer`, `ontology`) and in `audit/ontology_runtime.json` (written
+  at boot in relations mode only: mode, consumers, delta_id, graph_pairs, then one row per rule and
+  document with counts, ids and the document's SHA-256, no text). The question is the unchanged
+  template on the two passages whoever proposed the pair; the reply records, `_passage_pair_review`
+  and `_ontology_run_end` are unchanged. The review reads nothing from `ontology/stores/` or
+  `ontology/versions/` in either mode; the run-end capture runs as today. No graph in SciTab or
+  negotiation (D-1096); no graph-on measurement until the operator says. Checks 809 to 816
+  (`scripts/doc_graph_checks.py`).
 <a id="relations-a"></a>
 - RELATIONS-A (INFRA-045, operator-approved in chat 2026-10-31, "Ben simdiden onayliyorum
   yapalim."): four relations are appended to the Finding record (`rate_mismatch`,
@@ -2288,7 +2496,8 @@ widely between the fields it has run on.
   `agent_record.md`, `_run_summary.md`, the console (its proof needs Node and says so when skipped) and the
   master's own `model_findings_not_promoted` section of `review_data.json` (rendered in
   `review_findings.md`). `tracked_changes.docx` carries amendments only, so no model finding
-  and no mark. Only Python's records enter the earlier-version section and its band list. A model item there carries `model_claimed_verdict`,
+  and no mark; the negotiation advice draft (`negotiation_advice.docx`, NEG-ADVICE-DOCX-A) keeps every
+  advice entry its quote gate did not pass apart, with the mark. Only Python's records enter the earlier-version section and its band list. A model item there carries `model_claimed_verdict`,
   `checked_by_python: false` and `promoted: false` and never `confidence`, `record_verdict` or
   `verdict`. The producer sentence is generated from the stamps (`findings_provenance`, also a
   log event) and names only what ran; Python findings and model items are counted apart; a
@@ -2713,6 +2922,25 @@ widely between the fields it has run on.
   as before. Authentication and credentials return for the beta. Check 681
   (`scripts/loopback_access_checks.py`) proves the four cases on fixtures, neutralised twice; check 662
   adds a keyless pass in which every desk control reaches its routes with no token.
+  DESK-L (beta row 47, Turkish): the page shows English by default and Turkish when the operator
+  chooses it in its Language field (`desk-language`, a control with no route in check 662's
+  `CONTROLS`). Every sentence the page shows is held once, in `DESK_TEXT` at the top of
+  `scripts/ui/desk.html`, as `key: { en, tr }` with the same `{parts}` in both; `DeskViews.t` looks
+  a key up and shows the English text when a language lacks one, never an invented text. Not
+  translated, because they are not the page's own words: run, document and rule ids, file names and
+  paths, the server's messages, the model's text, the reviewed document and the log. The choice is
+  kept in the browser's `localStorage` (`shimmer_desk_language`, inside try and catch; English when
+  it is blocked or empty), is never sent anywhere, and a switch draws every region again from what
+  the page already holds, so it makes no request; sealed screens stay counts and timings only in
+  both languages. A new text goes into the table with both languages, never into the code. Check 794
+  (`scripts/review_desk_language_checks.py`, in Node, no server): every key has both languages, the
+  Turkish differs except for the words in `SAME_IN_BOTH`, the `{parts}` agree, no dash, no key unused
+  or missing, no table sentence written again in the code or the fixed markup; the page's own view
+  functions on the same fixtures in both languages leave no English sentence of the table on a Turkish
+  screen; a stand-in document shows the switch, the stored choice, the blocked storage and no fetch;
+  neutralised twice (a Turkish text emptied; an English sentence written again), each failed,
+  restored, passed. Check 329 holds the bold labels of both guides against the console, the starter
+  window and now the desk's table. Guides: `docs/DESK_GUIDE_TR.md`, `docs/GUIDE_TR.md`.
 <a id="demo-a"></a>
 - DEMO-A (D-S48): the console's first way in, "Demo: no installation, saved examples", is a
   static folder built by `tools/build_demo.py` (`--rounds`, `--review`, `--documents`, each
@@ -2741,7 +2969,34 @@ widely between the fields it has run on.
   of the same folders are byte-identical. Proven on `scripts/fixtures/demo/` (two INVENTED cases,
   written by `tools/demo_fixture.py` through the real case phase with stub answers; a fixture build
   says so on every screen, `--test-material`). Publish nothing without the operator's yes (D-S48
-  item 4). Check 341 (`scripts/demo_checks.py`, needs Node).
+  item 4). Check 341 (`scripts/demo_checks.py`, needs Node). `--advice KIND=<file>.docx` adds a
+  negotiation advice draft (NEG-ADVICE-DOCX-A) to that case's downloads, a byte copy at
+  `files/<case>/advice/negotiation_advice.docx`, labelled in both languages (check 837).
+<a id="neg-advice-docx-a"></a>
+- NEG-ADVICE-DOCX-A (Seckin, 2 December 2026 23:26, for the beta): `scripts/neg_advice_docx.py` renders one
+  saved negotiation advice answer (an answers or composed answers row, group `system_advice` by default)
+  against the document it advises on (the item inside its prompts file) into a .docx through
+  `scripts/docx_builder.py` (a subclass of `AmendmentDocxBuilder`: the same page, revision marks, comments
+  part and provenance author, `Shimmer / NEG_ADVISOR`). A render only: reads saved files, writes one new
+  .docx, never a model call, never a measurement, answer or score file, never an answer key; refuses a game
+  item, a non-.docx output and an output that is an input. Only a text change the advice proposes is a
+  tracked change: a `counter` with its own `wording` on an entry that passed the quote gate
+  (`neg_quote_gate.gate_reply`, called, never copied) is `w:del` of the proposal text and `w:ins` of the
+  wording; every checked entry gets a margin comment with its labels, reasoning, quote, basis, cited ids
+  and the second model's audit, headed by `QUOTE_CHECKED_MARK` ("Model-written advice, shown as a tracked
+  change for you to accept or reject. Python found the quote word for word but did not check that it
+  supports the advice. Shimmer does not apply it.") or, for a comment with no change,
+  `QUOTE_CHECKED_COMMENT_MARK` (the same, "shown as a comment only"). An entry the gate did not pass, and the
+  trades, approach, alignment and states, stand apart after the draft text, each with `MODEL_FINDING_MARK`
+  (HONEST-OUTPUT-A), its wording shown and never applied, with the gate's reason in words; a proposal with
+  no entry is named. A malformed part of a reply (`sanitise`: a field of the wrong type, proposals not keyed
+  by id, a trade with no give or get, an alignment that is no object) and an entry for a proposal id the item
+  does not have are never laid on the text, dropped or a crash: each stands apart with the mark, its reason
+  and its raw text. Beside the draft it writes `<name>.docx.source.json` (item id, group, SHA-256 of both
+  inputs and of the draft); `tools/build_demo.py --advice` refuses a draft whose record is missing, stale or
+  names no declared development case (the `case_id` of a `benchmark/dev_cases/*/workload/case_manifest.json`)
+  and takes the document id from the record. Every text it writes has a tr row (`STRINGS`). Check 837
+  (`scripts/neg_advice_docx_checks.py`; sockets blocked during every render, no model library loaded).
 - `scripts/harness/`: one agent, one unit, one rule, one backend (`run_agent.py`), plus
   `probe_arithmetic.py` (can the model do the arithmetic with no review framing at all) and
   `score_envelope.py`. The harness never builds its own prompt: it builds the wrapper the
@@ -2814,7 +3069,9 @@ widely between the fields it has run on.
   the passages `bounded_extraction.grounding` placed in it), no id twice, status extracted
   exactly when claims, questions or uncertainty is non-empty, questions and uncertainty the
   model's own non-blank, unrepeated JSON strings; or the refusal object, which stays the
-  model's to give and the validator's to refuse. A token the model would have chosen anyway
+  model's to give and the validator's to refuse, with one exception: on a last ask, and only when the
+  operator has switched `last_ask_refusal` to "withheld" (off by default, "admitted" ships; it needs the
+  operator's word, D-1036; see #321 below). A token the model would have chosen anyway
   is never changed; every step where its top token was not admitted is counted. Every
   constrained call records `decoding_constraint` (name, version, declaration and request
   digests, steps, interventions, dead end) on its reply record and in its usage (the
@@ -2831,6 +3088,20 @@ widely between the fields it has run on.
   interventions on the DEV rows; adopted. The replay path changed `tools/ordinary_final_run.py`
   (`REPLAY_PATHS`), so bundles sealed before it refuse with `Controller source changed`.
   Check 295 and the decoding gate (strict determinism on CUDA) hold this.
+  #321, D-947 (OPEN_ITEMS 175, check 808): the refusal is withheld on a LAST ASK. The asks of
+  `semantic_waves.changed_input_retry` are marked `_last_ask` (no retry follows them), and with
+  `last_ask_refusal` "withheld" in `config/contract_decoding.json` `for_call` builds their grammar
+  without the refusal (`withholds_refusal`); the reply record adds `refusal_withheld` and, when the
+  model's own top token was the refusal, `refusal_prevented`. A first ask and the replay path
+  (`for_prompt`) admit it as before, so the DEV figure above is unchanged; "admitted" restores the
+  earlier language and is the shipped default (D-1036: "withheld" is a valid declared value, off until the
+  operator says so). Under "withheld" a span whose refusal was prevented is never the model's own empty:
+  `refusal_withheld` and `refusal_prevented` go from the decoding record to the call's result, the items
+  it wrote carry `refusal_prevented`, written by a model, not promoted, not checked by Python
+  (HONEST-OUTPUT-A), and `run_completion.json` and the run summary count them apart as `refusal_counts`
+  (`generation_observation.note_refusals`), as the D-950 empty tag rule counts the model's own empties
+  apart; a declaration that admits the refusal records none of it. R1 (D-1039, `heading_span_skip` in `config/contract_decoding.json`, shipped "off", read at call time by `contract_decoding.skips_heading_spans`): with "on", `semantic_waves.execute_plans` skips before any call a span whose text holds no sentence terminator (`sentence_split.terminators`, decided by form in any script, no word list; a span naming a CLM or REF id is kept), records it as an empty item set by python, not promoted, checked by Python (`heading_span_skipped`), and counts it as `heading_skip_counts` in run_completion.json and the run summary, apart from the model's own empties and from `refusal_counts`; the asks that are sent are built by the validated builder as before (EXTRACTION-A), a changed-input retry never skips (never after a refusal), and off is byte for byte the earlier run (check 808). LEGAL_ANALYST (local_producer) is a declared envelope agent with no leading key
+  since #321, so an item cannot close before its verdict (6643c8e64d5d).
   The same processor carries the ENVELOPE of four agents (D-S14, s5_diag_b3 K9 to K11; K8):
   VERIFIER and PRACTICE_AUDITOR on local_auditor and ARCHIVIST and EDITOR_CLERK on local_producer
   (`config/envelope_decoding.json`, `contract_decoding.EnvelopeGrammar`, built per call by
@@ -2915,7 +3186,9 @@ widely between the fields it has run on.
   depending on the ONE parent set read before the first, posts published in source order; it is
   never refused for its size, and a gather at or below the bound is one `run_wave` exactly as
   before. Measured, not preferred: a development ContractNLI agreement with 289 judging plans
-  refused the whole run before this. Check 291.
+  refused the whole run before this. Check 291. Under vLLM part B (VLLM-ROUTE-A, check 803) a wave's
+  vLLM-routed calls may run in flight together up to the sealed batch; source order, the one snapshot and the
+  ordered posts are unchanged.
 <a id="ledger-check-a"></a>
 - LEDGER-CHECK-A (loop D-S16 item 1): `tools/loop/request_ledger_check.py` checks the
   operator's private request ledger (passed with `--ledger`, never committed) against the loop

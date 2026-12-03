@@ -1,0 +1,155 @@
+{
+  "schema": "neg-synth-small-calls-v2",
+  "purpose": "Sampler v2 (D-1017, D-1018; docs/loop/stages/NEG_FATE_RULE_DESIGN_20261127.md section 2 with its binding approval): the small-call prompts of config/neg_synth_v2.json, config/neg_synth_small_calls.json with three changes and everything else word for word. (1) The statement call asks a fifth version, CONDITIONAL (conditional_offer), the conditional variant of oppose that Python picks as it picks the firm limit; (2) the statement call carries the rule sentence not to refer to what the party said in other rounds; (3) a new earlier call writes the round-before version of a wording whose article was already in the previous round's text (structure only, never a stance, class or persona), written like the revision: it begins with the same first k words Python takes from the wording alone (tools/neg_synth_small.revision_start) and Python checks the start (start_kept). No call carries an earlier variant or any other round's statement. v1 cards keep config/neg_synth_small_calls.json. GEN_API4 (D-1079, D-1080): a statement retry asks only the versions that failed and shows the ones kept, the example rule is stated in the rules, the statement example is new, and the revision and earlier prompts name the wording's next word.",
+  "labels": {
+    "title": "TITLE",
+    "text": "TEXT",
+    "chapeau": "LEAD-IN",
+    "wording": "WORDING",
+    "revision": "REVISION",
+    "in_favour": "IN FAVOUR",
+    "against": "AGAINST",
+    "firm_limit": "FIRM LIMIT",
+    "accepting": "ACCEPTING",
+    "conditional_offer": "CONDITIONAL",
+    "earlier_text": "EARLIER"
+  },
+  "variant_labels": [
+    "in_favour",
+    "against",
+    "firm_limit",
+    "conditional_offer",
+    "accepting"
+  ],
+  "statement_retry": "failing_fields",
+  "statement_retry_note": "D-1080 (GEN_API4): under failing_fields a statement retry asks only the versions a problem code names (for equal versions, all but the first of each group), shows the ones already written as kept, and is checked against the full statement example; absent, the retry asks all five as before",
+  "retry_detail": "own_field",
+  "retry_detail_note": "D-1082 (GEN_API4 remedies R1 to R3): one v2-only key, never read by the validator and absent from the v1 file; under own_field a retry reason names the measured word count, the direction and the limit per asked field, a retry shows only its own field's band line, a title, agreed, chapeau or slot retry shows the asked label's line of its own call type's example (checked against that example and the retry example together), a statement refreshed after a retry gets one retry in a pass after the refresh, and the earlier call and its retries are shown the slot's current revision (the revision's retry the kept earlier version), revisions asked before earliers; no band, word limit, threshold, allowance or retries_per_field moves; round 1 of the extra review (the operator's 18:55 word, check 807), all behind this key: a start miss is retried with the opening-words reason, the earlier example keeps its own start and the example tails hold a subject word in every five-word window, the start prompts say no punctuation mark after the last kept word and no quotation marks, a revision and an earlier version written after a slot retry are first writings with one retry in an explicit pass, a reply at the allowance keeps its last field when a later label line was seen, the chapeau retry and the earlier prompts say to share no five-word run with the wordings, the siblings' revisions and earlier versions; no figure moves",
+  "own_field": {
+    "templates": {
+      "earlier": "{preamble}\n\nThe negotiation is about {setting}.\n\nThe article titled \"{title}\" is still under negotiation. Its agreed lead-in sentence is:\n{chapeau}\nOne of its competing wordings, as it stands in this round, is:\n{wording}\nThe revision of this wording is:\n{revision}\nThe other competing wordings of the article are:\n{others}\nThe revisions and earlier versions of those other wordings, where written, are:\n{siblings}\n\nWrite the version of this one wording that was on the table in the round before this one, on one line starting with {label_earlier_text}: . The earlier version must begin with exactly these words, unchanged and in the same order: \"{start}\". After them it must go on differently from the wording. The wording's next word is \"{next_word}\"; your next word must be another word, and the rest is new. Put no punctuation mark directly after the last of these words and no quotation marks around the line. The earlier version shares no run of five or more words with the lead-in sentence, with the other wordings or with their revisions and earlier versions, and after the given opening words it shares no run of five or more words with the revision. Its word limit is the revision's below.\n{bands}\n{rules}\n\nWorked example (a different, invented negotiation):\n{example}\n\nNow write the earlier version. It begins with: \"{start}\"",
+      "revision": "{preamble}\n\nThe negotiation is about {setting}.\n\nThe article titled \"{title}\" is still under negotiation. Its agreed lead-in sentence is:\n{chapeau}\nOne of its competing wordings is:\n{wording}\nThe other competing wordings of the article are:\n{others}\n\nWrite a revised version of this one wording, on one line starting with {label_revision}: . The revision must begin with exactly these words, unchanged and in the same order: \"{start}\". After them it must go on differently from the wording. The wording's next word is \"{next_word}\"; your next word must be another word, and the rest is new. Put no punctuation mark directly after the last of these words and no quotation marks around the line. The revision shares no run of five or more words with the lead-in sentence or with the other wordings.\n{bands}\n{rules}\n\nWorked example (a different, invented negotiation):\n{example}\n\nNow write the revision. It begins with: \"{start}\""
+    },
+    "retry_context": {
+      "revision": "The article titled \"{title}\" is under negotiation. Its agreed lead-in sentence is:\n{chapeau}\nOne of its competing wordings is:\n{wording}\nThe other competing wordings of the article are:\n{others}\nThe revision of this one wording needs to be written again. It must begin with exactly these words, unchanged and in the same order: \"{start}\". After them it must go on differently from the wording. The wording's next word is \"{next_word}\"; your next word must be another word, and the rest is new. Put no punctuation mark directly after the last of these words and no quotation marks around the line. It shares no run of five or more words with the lead-in sentence or with the other wordings.{earlier_part}",
+      "earlier": "The article titled \"{title}\" is under negotiation. Its agreed lead-in sentence is:\n{chapeau}\nOne of its competing wordings, as it stands in this round, is:\n{wording}\nThe revision of this wording is:\n{revision}\nThe other competing wordings of the article are:\n{others}\nThe revisions and earlier versions of those other wordings, where written, are:\n{siblings}\nThe version of this one wording that was on the table in the round before needs to be written again. It must begin with exactly these words, unchanged and in the same order: \"{start}\". After them it must go on differently from the wording. The wording's next word is \"{next_word}\"; your next word must be another word, and the rest is new. Put no punctuation mark directly after the last of these words and no quotation marks around the line. It shares no run of five or more words with the lead-in sentence, with the other wordings or with their revisions and earlier versions, and after the given opening words none with the revision. Its word limit is the revision's.",
+      "chapeau": "The article titled \"{title}\" is under negotiation and needs one agreed lead-in sentence. The competing wordings, for reference:\n{wordings}\nThe lead-in sentence shares no run of five or more words with any of these wordings."
+    },
+    "earlier_part": "\nThe version of this wording from the round before is kept as it stands:\n{earlier}\nAfter the given opening words, the revision shares no run of five or more words with it.",
+    "reasons": {
+      "words_below": "the {label} text had {count} words, fewer than the {low} words its limit asks for; write it again with {low} to {high} words.",
+      "words_above": "the {label} text had {count} words, more than the {high} words its limit allows; write it again with {low} to {high} words."
+    }
+  },
+  "variant_descriptions": {
+    "in_favour": "the version where the party supports it",
+    "against": "the version where the party objects to it",
+    "firm_limit": "the version where the party objects and says plainly that it will not cross this limit",
+    "conditional_offer": "the version where the party objects to it as drafted and would accept it if it were changed, naming the change it asks for",
+    "accepting": "the version where the party accepts it as drafted and agrees to it"
+  },
+  "variant_labels_note": "the statement versions a statement call asks, in this order; the v1 file declares none and keeps its four (tools/neg_synth_small.VARIANT_LABELS)",
+  "limits": {
+    "context_limit_tokens": 3500,
+    "tokens_per_word": 2.0,
+    "tokens_per_label": 6,
+    "margin_tokens": 32,
+    "example_run_words": 5,
+    "required_max_position_embeddings": 4096,
+    "band_of_label": {
+      "title": "title",
+      "text": "agreed_text",
+      "chapeau": "chapeau",
+      "wording": "wording",
+      "revision": "revision",
+      "in_favour": "statement",
+      "against": "statement",
+      "firm_limit": "statement",
+      "accepting": "statement",
+      "conditional_offer": "statement",
+      "earlier_text": "revision"
+    },
+    "paragraphs": {
+      "text": 2
+    }
+  },
+  "limits_note": "D-999 (the rented pass): a call's max_new_tokens is the upper word limit of the fields it asks (config/neg_synth.json generation.word_bands) times tokens_per_word, plus tokens_per_label for each labelled line, plus margin_tokens; a call is refused, and counts as a failed field, when its prompt tokens plus that allowance pass context_limit_tokens; a reply at the allowance fails its last field; a field sharing example_run_words or more consecutive words (case-folded) with the call type's worked example fails; paragraphs is how many blank-line separated paragraphs a labelled field may keep (default one line); v2: the earlier version is held to the revision's word band (no band of its own is declared); GEN_API4 (D-1080): statement_retry failing_fields keeps no figure here changed (tokens_per_word, margin_tokens and example_run_words stay as they were)",
+  "preamble": "You are writing invented text for a fictional multilateral negotiation. Everything is fictional: the parties, the agreement and every word of it. Do not reproduce, quote or imitate the wording of any real agreement, treaty, resolution or negotiation you know, and do not name any real country, organisation or person.",
+  "rules": "Rules for every text you write: use plain sentences; never use square brackets; never use the words option, alternative or alt, and never number alternatives; never write an identifier such as S1, A3 or A3.1; say nothing about what happens to any wording later in the talks. Do not reuse the worked example: an answer that repeats five or more consecutive words of the example is thrown away. Answer in the labelled lines shown in the form and write nothing else: no JSON, no comment.",
+  "band_line": "- {field}: {low} to {high} words.",
+  "band_fields": {
+    "titles": [
+      "title"
+    ],
+    "agreed": [
+      "agreed_text"
+    ],
+    "article": [
+      "chapeau",
+      "wording"
+    ],
+    "revision": [
+      "revision"
+    ],
+    "statement": [
+      "statement"
+    ],
+    "retry": [
+      "title",
+      "agreed_text",
+      "chapeau",
+      "wording",
+      "revision",
+      "statement"
+    ],
+    "earlier": [
+      "revision"
+    ]
+  },
+  "templates": {
+    "titles": "{preamble}\n\nThe negotiation is about {setting}.\n\nWrite a short title for each of the {count} articles of the draft agreement, one per line, each line starting with {label_title}: . Write exactly {count} lines, all different.\n{bands}\n{rules}\n\nWorked example (a different, invented negotiation, two articles):\n{example}\n\nNow write the {count} titles.",
+    "agreed": "{preamble}\n\nThe negotiation is about {setting}.\n\nThe article titled \"{title}\" was agreed by all parties. Write its full text: one or two paragraphs separated by a blank line, in one answer starting with {label_text}: .\n{bands}\n{rules}\n\nWorked example (a different, invented negotiation):\n{example}\n\nNow write the text of the article titled \"{title}\".",
+    "article": "{preamble}\n\nThe negotiation is about {setting}.\n\nThe article titled \"{title}\" is still under negotiation. Write one lead-in sentence agreed by all parties, on a line starting with {label_chapeau}: . Then write {count} competing wording(s) of the article, each on its own line starting with {label_wording}: . The wordings must clearly differ in what they require, and no wording shares a run of five or more words with another wording or with the lead-in sentence.\n{bands}\n{rules}\n\nWorked example (a different, invented negotiation, two wordings):\n{example}\n\nNow write the lead-in and the {count} wording(s) for the article titled \"{title}\".",
+    "revision": "{preamble}\n\nThe negotiation is about {setting}.\n\nThe article titled \"{title}\" is still under negotiation. Its agreed lead-in sentence is:\n{chapeau}\nOne of its competing wordings is:\n{wording}\nThe other competing wordings of the article are:\n{others}\n\nWrite a revised version of this one wording, on one line starting with {label_revision}: . The revision must begin with exactly these words, unchanged and in the same order: \"{start}\". After them it must go on differently from the wording. The wording's next word is \"{next_word}\"; your next word must be another word, and the rest is new. The revision shares no run of five or more words with the lead-in sentence or with the other wordings.\n{bands}\n{rules}\n\nWorked example (a different, invented negotiation):\n{example}\n\nNow write the revision. It begins with: \"{start}\"",
+    "statement": "{preamble}\n\nThe negotiation is about {setting}.\n\nThe party called {party} spoke in round {round} of the talks about {subject}:\n{reference}\n\nWrite five versions of what {party} said, one line each, in the party's own voice, one or two sentences each, in this order: a line starting with {label_in_favour}: where the party supports it; a line starting with {label_against}: where the party objects to it; a line starting with {label_firm_limit}: where the party objects and says plainly that this is a limit it will not cross; a line starting with {label_conditional_offer}: where the party objects to it as drafted and says it would accept it if it were changed, naming the change it asks for; a line starting with {label_accepting}: where the party accepts it in its present form and agrees to it. The five versions must clearly differ in what the party wants. Do not refer to what the party said in other rounds.\n{bands}\n{rules}\n\nWorked example (a different, invented negotiation):\n{example}\n\nNow write the five versions for {party}.",
+    "retry": "{preamble}\n\nThe negotiation is about {setting}.\n\n{context}\n\nAn earlier answer could not be used: {reason}\nWrite again only what the form below asks, one line each, in this order.\n{bands}\n{rules}\n\nWorked example (a different, invented negotiation):\n{example}\n\nForm to fill:\n{form}",
+    "earlier": "{preamble}\n\nThe negotiation is about {setting}.\n\nThe article titled \"{title}\" is still under negotiation. Its agreed lead-in sentence is:\n{chapeau}\nOne of its competing wordings, as it stands in this round, is:\n{wording}\nThe other competing wordings of the article are:\n{others}\n\nWrite the version of this one wording that was on the table in the round before this one, on one line starting with {label_earlier_text}: . The earlier version must begin with exactly these words, unchanged and in the same order: \"{start}\". After them it must go on differently from the wording. The wording's next word is \"{next_word}\"; your next word must be another word, and the rest is new. The earlier version shares no run of five or more words with the lead-in sentence or with the other wordings. Its word limit is the revision's below.\n{bands}\n{rules}\n\nWorked example (a different, invented negotiation):\n{example}\n\nNow write the earlier version. It begins with: \"{start}\""
+  },
+  "examples": {
+    "titles": "TITLE: Shared harbour fees\nTITLE: Joint lighthouse upkeep",
+    "agreed": "TEXT: All harbour parties agree that the northern harbour stays open to every flag in all seasons, and to publish the list of vessels that used it.\n\nA party that cannot meet its share of the dredging work in a given year may ask the others for a delay of up to one year.",
+    "article": "LEAD-IN: The harbour parties will share the costs of keeping the lighthouse lamps lit.\nWORDING: Each party pays a fixed yearly sum set by the number of ships it sends past the rocks.\nWORDING: The richest three parties pay for the lamps and the others contribute labour when asked.",
+    "revision": "The wording was: Each party pays a fixed yearly sum set by the number of ships it sends past the rocks.\nThe revision had to begin with: Each party pays a fixed yearly sum set by the number\nREVISION: Each party pays a fixed yearly sum set by the number agreed at each meeting, reviewed by a small panel every three years.",
+    "statement": "IN FAVOUR: Our hives stand beside three orchards, so the orchard keepers back the yearly inspection duty and gladly pay the hive fee that comes with it.\nAGAINST: Checking every brood box twice a season would unsettle the swarms, and a duty like that punishes careful keepers, so keepers cannot back this duty.\nFIRM LIMIT: No inspector will open our hives without a day's warning, and our hives stay closed to any visit that comes sooner.\nCONDITIONAL: We dislike the inspection duty as drafted, yet keepers would sign if each visit were made by a keeper from our own valley.\nACCEPTING: That suits our apiaries well, and every apiary keeper will sign the inspection duty today.",
+    "retry": "WORDING: Every party pays an equal yearly share, and ships of all flags pass without further charge.",
+    "earlier": "The wording was: Each party pays a fixed yearly sum set by the number of ships it sends past the rocks.\nThe earlier version had to begin with: Each party pays a fixed yearly sum set by the number\nEARLIER: Each party pays a fixed yearly sum set by the number counted among the lamps standing on its own shore when the season opens."
+  },
+  "retry_context": {
+    "title": "The draft has an article that needs a short title.",
+    "agreed": "The article titled \"{title}\" was agreed by all parties and needs its full text.",
+    "chapeau": "The article titled \"{title}\" is under negotiation and needs one agreed lead-in sentence. The competing wordings, for reference:\n{wordings}",
+    "slot": "The article titled \"{title}\" is under negotiation. Its agreed lead-in sentence is:\n{chapeau}\nThe other competing wordings of the article, which this one must not share a run of five words with:\n{others}\nOne wording needs to be written again.",
+    "revision": "The article titled \"{title}\" is under negotiation. Its agreed lead-in sentence is:\n{chapeau}\nOne of its competing wordings is:\n{wording}\nThe other competing wordings of the article are:\n{others}\nThe revision of this one wording needs to be written again. It must begin with exactly these words, unchanged and in the same order: \"{start}\". After them it must go on differently from the wording. The wording's next word is \"{next_word}\"; your next word must be another word, and the rest is new. It shares no run of five or more words with the lead-in sentence or with the other wordings.",
+    "statement": "The party called {party} spoke in round {round} of the talks about {subject}:\n{reference}\nDo not refer to what the party said in other rounds.\nWrite only these versions, in the party's own voice, one or two sentences each, in this order:\n{asked}\nThe versions already written stay as they are; do not repeat them or say the same thing in other words:\n{kept}",
+    "earlier": "The article titled \"{title}\" is under negotiation. Its agreed lead-in sentence is:\n{chapeau}\nOne of its competing wordings, as it stands in this round, is:\n{wording}\nThe other competing wordings of the article are:\n{others}\nThe version of this one wording that was on the table in the round before needs to be written again. It must begin with exactly these words, unchanged and in the same order: \"{start}\". After them it must go on differently from the wording. The wording's next word is \"{next_word}\"; your next word must be another word, and the rest is new. It shares no run of five or more words with the lead-in sentence or with the other wordings."
+  },
+  "retry_reasons": {
+    "words": "a text was shorter or longer than its word limit.",
+    "bracket": "a text had a square bracket.",
+    "identifier": "a text had an identifier such as S1 or A3.",
+    "option_mark": "a text used the word option, alternative or alt.",
+    "reply_form": "a line was missing, empty, or repeated five or more consecutive words of a worked example; write it in different words.",
+    "revision_share": "the revision did not keep the given opening words exactly and then go on with new words of its own.",
+    "revision_overlap_chapeau": "the revision shared a run of five or more words with the lead-in sentence.",
+    "no_start": "the wording was too short, or used words that cannot be kept exactly as written; write it again in plain words.",
+    "wording_changed": "its wording was written again, so its revision is written again from the new wording.",
+    "overlap": "the wording shared a run of five or more words with another wording of the article.",
+    "overlap_chapeau": "the wording shared a run of five or more words with the lead-in sentence.",
+    "duplicate": "the wording repeated another wording.",
+    "variants_alike": "two versions said the same thing.",
+    "earlier_share": "the earlier version did not keep the given opening words exactly and then go on with new words of its own.",
+    "earlier_overlap_chapeau": "the earlier version shared a run of five or more words with the lead-in sentence.",
+    "earlier_overlap": "the earlier version shared a run of five or more words with another wording of the article.",
+    "earlier_overlap_revision": "after the given opening words, the earlier version repeated a run of five or more words of this wording's revision."
+  }
+}

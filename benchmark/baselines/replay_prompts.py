@@ -361,6 +361,20 @@ def is_neg_synth_label(path):
         return False
 
 
+def _neg_synth_gen_pass():
+    import neg_synth_gen_pass
+    return neg_synth_gen_pass
+
+
+def is_neg_synth_gen(path):
+    """True when the file is a `neg-synth-gen-pass-v1` file (tools/neg_synth_gen.py build-pass, D-955): the same
+    sealed pass, which asks the declared generator one brief per trial item."""
+    try:
+        return _neg_synth_gen_pass().is_prompts_path(path)
+    except ImportError:
+        return False
+
+
 def _vllm_replay():
     import vllm_replay
     return vllm_replay
@@ -427,6 +441,26 @@ def is_doc_judge(path):
     return tool.is_prompts_file(value)
 
 
+def _causal_probe():
+    import causal_probe
+    return causal_probe
+
+
+def is_causal_probe(path):
+    """True when the file is a causal-readiness probe prompts file (causal_probe.py build, D-S78),
+    which `run` hands to causal_probe.run and load_prompts to causal_probe.load_prompts: the
+    same sealed replay pass, as a G1 file is."""
+    try:
+        value = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    try:
+        tool = _causal_probe()
+    except ImportError:
+        return False
+    return tool.is_prompts_file(value)
+
+
 def _judge_train():
     import judge_train
     return judge_train
@@ -487,6 +521,8 @@ def load_prompts(path):
         return _embed_records().load_prompts(path)
     if is_neg_synth_label(path):
         return _neg_synth_label_pass().load_prompts(path)
+    if is_neg_synth_gen(path):
+        return _neg_synth_gen_pass().load_prompts(path)
     if is_vllm_replay(path):
         return _vllm_replay().load_prompts(path)
     if is_producer_training(path):
@@ -502,6 +538,8 @@ def load_prompts(path):
         return _negotiation_b1().load_prompts(path)
     if is_neg_advisor(path):
         return _neg_advisor().load_prompts(path)
+    if is_causal_probe(path):
+        return _causal_probe().load_prompts(path)
     value = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(value, dict) or value.get("schema") != SCHEMA or not isinstance(value.get("prompts"), list):
         raise ValueError("not a replay_prompts.json (" + SCHEMA + ")")
@@ -1045,6 +1083,13 @@ def main(argv=None):
             result = _neg_synth_label_pass().run(args.prompts, args.out)
             print(json.dumps({"prompts": result["prompts"], "failures": result["failures"], "seconds": result["seconds"]}, indent=2))
             return 0
+        if is_neg_synth_gen(args.prompts):
+            # D-955: the same sealed pass, the synthetic generator (neg_synth_gen_pass.py).
+            if [p for p in args.paths.split(",") if p] != ["sdpa"] or args.decision or args.max_new_tokens:
+                raise ValueError("a generation pass runs the sdpa path alone, no decision, no token allowance")
+            result = _neg_synth_gen_pass().run(args.prompts, args.out)
+            print(json.dumps({"prompts": result["prompts"], "failures": result["failures"], "seconds": result["seconds"]}, indent=2))
+            return 0
         if is_vllm_replay(args.prompts):
             # #217: the same sealed pass, the current engine against vLLM (vllm_replay.py).
             if [p for p in args.paths.split(",") if p] != ["sdpa"] or args.decision or args.max_new_tokens:
@@ -1086,6 +1131,13 @@ def main(argv=None):
                 raise ValueError("a negotiation advisor pass runs the sdpa path alone, each prompt's own allowance, no decision")
             result = _neg_advisor().run(args.prompts, args.out)
             print(json.dumps({"prompts": result["prompts"], "derived": result["derived"], "seconds": result["seconds"]}, indent=2))
+            return 0
+        if is_causal_probe(args.prompts):
+            # D-S78: the same sealed pass, the causal-readiness probe (benchmark/baselines/causal_probe.py).
+            result = _causal_probe().run(args.prompts, args.out, paths=[p for p in args.paths.split(",") if p],
+                                         decision=args.decision, max_new_tokens=args.max_new_tokens)
+            print(json.dumps({"prompts": result["prompts"], "failures": result["failures"],
+                              "seconds": result["seconds"]}, indent=2))
             return 0
         if is_doc_judge(args.prompts):
             # G1: the same sealed pass, its own judging run (benchmark/baselines/doc_judge.py).

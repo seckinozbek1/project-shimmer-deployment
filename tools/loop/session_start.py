@@ -15,7 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PRIVATE = ROOT / 'docs' / 'loop' / 'private'
-NOTICE = ('A Shimmer loop is in progress. If you are the lead session started by Seckin in the '
+NOTICE = ('A Shimmer loop is in progress. Read `docs/loop/RULES_20261201.md` first: its rules outrank '
+          'older lines everywhere (G-20261201-1645 item 3). If you are the lead session started by Seckin in the '
           'main checkout, read `prompts/SHIMMER_AUTONOMOUS_LOOP_2026-10-27.md`, then '
           '`docs/loop/private/LOOP_STATE.md`, then the newest file in `docs/loop/private/handoff/`, '
           'before anything else. Otherwise ignore this.')

@@ -30,6 +30,7 @@ in about 30 percent. `declared_key` is the scorer's own labels (`score_neg_advis
 card. A hidden draw is retried (at most 200 times, the structure never) until the item has at least one
 `conflict` and one `no_conflict` wording, one movable and one settled wording (M10, AM-3) and one red-line
 wording (AM-2); a seed with none is counted and never used.
+Red-line rule (Seckin 26 Nov 2026 19:02, D-991, D-992): A red line has two sources only. (a) Entered: the advised party gives it. (b) Inferred from earlier rounds' texts: what the party asked for again and again and never conceded. With one round and nothing entered the answer is 'cannot tell'; the system must say so and is scored correct for it. A firm wording inside a single round is recorded as 'claimed, unconfirmed', not as a red line. (a) needs a red-lines input per item; (b) needs at least two earlier rounds' full texts; today items carry neither (D-664; NEG_ROUND2_D798.md row 2).
 
 **Record kinds (D-711).** The kind alternates with the seed, so every set's draws hold complete-record and
 missing-notes items about half and half (600 seeds: 300 and 300). A missing-notes item keeps one party in the item

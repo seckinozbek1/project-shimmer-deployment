@@ -10,8 +10,10 @@ counted, listed by item id beside the score report, and read again at the next r
     score_neg_advisor.report() unchanged and tags each proposal an arm left without an answer empty with M10's own
     reason (no_reply, no_piece, withheld, no_stance, stance_not_declared); the report is the same bytes with and
     without it; `neg-score` wraps `score`, prints counts only and writes the listing inside the set folder only;
-    recheck_listings reads an earlier listing per arm; and score_neg_advisor.py's code_sha256, pinned in every
-    negotiation power record, equals the base commit's (52fbd0f3).
+    recheck_listings reads an earlier listing per arm; and running the empty tagging (negotiation_report and
+    neg-score) leaves score_neg_advisor.py's bytes and its code_sha256, pinned in every negotiation power record,
+    the same before and after, with no write by tools/empty_answers.py to the scorer's path. The scorer itself may
+    change by decision (scorer v2, D-1019 to D-1027); it is never edited for the empty tagging (D-1028).
 
 Each proof neutralised, failed, restored and passed (scripts/effect_proof.py). Invented fixtures only: no model,
 no benchmark item, no answer key.
@@ -37,8 +39,29 @@ from effect_proof import prove_effect  # noqa: E402
 import coverage_check as cc  # noqa: E402
 import empty_answers as ea  # noqa: E402
 
-# score_neg_advisor.code_sha256() at 52fbd0f3 (LF bytes): pinned in every negotiation power record.
-SCORER_SHA256_AT_BASE = "5530723390a33f79a28b4d46ab6a1e2a31caa98030d57849eae6ba29e17192a9"
+
+@contextlib.contextmanager
+def _watch_writes(written):
+    """Records the path of every write made through Path.write_text, Path.write_bytes or open() in a writing mode,
+    and lets each write go through as it would."""
+    real_text, real_bytes, real_open = Path.write_text, Path.write_bytes, open
+
+    def write_text(self, *a, **k):
+        written.append(str(self))
+        return real_text(self, *a, **k)
+
+    def write_bytes(self, *a, **k):
+        written.append(str(self))
+        return real_bytes(self, *a, **k)
+
+    def opener(file, mode="r", *a, **k):
+        if any(c in mode for c in "wax+"):
+            written.append(str(file))
+        return real_open(file, mode, *a, **k)
+
+    with patch.object(Path, "write_text", write_text), patch.object(Path, "write_bytes", write_bytes), \
+            patch("builtins.open", opener):
+        yield written
 
 # Invented label rows: one answered, three not answered under three bases.
 LABEL_ROWS = [
@@ -218,16 +241,53 @@ class EmptyAnswerChecks(unittest.TestCase):
         self.prove("neg_score_wrapper_writes_listing_inside_the_set", observe, want,
                    lambda: patch.object(ea, "_listings", lambda found: {}))
 
-    def test_704d_the_scorer_bytes_are_those_of_the_base_commit(self):
-        # Every negotiation power record pins score_neg_advisor.code_sha256(); the empty tagging never edits it.
-        sc = self._neg()[0]
-        self.assertEqual(sc.code_sha256(), SCORER_SHA256_AT_BASE)
-        observe = lambda: sc.code_sha256() == SCORER_SHA256_AT_BASE
-        with tempfile.TemporaryDirectory(prefix="empty704d_") as td:
-            edited = Path(td) / "score_neg_advisor.py"
-            edited.write_bytes(Path(sc.__file__).read_bytes() + b"\n# an edit\n")
-            self.prove("scorer_code_sha256_unchanged", observe, True,
-                       lambda: patch.object(sc, "__file__", str(edited)))
+    def test_704d_the_empty_tagging_leaves_the_scorer_unchanged(self):
+        # Every negotiation power record pins score_neg_advisor.code_sha256(). The scorer may change by decision
+        # (scorer v2, D-1019 to D-1027), so no hash is pinned here; what EMPTY-TAG-A protects is that the empty
+        # tagging never edits it (D-1028). The tagging runs against a copy of the scorer (the module's __file__
+        # pointed at it), so a neutralised run edits only the copy, never the real file.
+        sc, iid, item, key, arms = self._neg()
+        real = Path(sc.__file__)
+
+        def fake_main(argv):
+            # Stands in for `score` past its refusals: the module's report() as main calls it, then its print.
+            rep = sc.report({iid: item}, {iid: key}, copy.deepcopy(arms), resamples=50)
+            rep.pop("_per_item", None)
+            print(json.dumps({"figures": sorted(rep["figures"])}))
+            return 0
+
+        def observe():
+            real_before = real.read_bytes()
+            with tempfile.TemporaryDirectory(prefix="empty704d_") as td:
+                scorer_copy = Path(td) / "score_neg_advisor.py"
+                scorer_copy.write_bytes(real_before)
+                setdir = Path(td) / "set"
+                setdir.mkdir()
+                written = []
+                with patch.object(sc, "__file__", str(scorer_copy)), _watch_writes(written), \
+                        patch.object(sc, "main", fake_main), contextlib.redirect_stdout(io.StringIO()):
+                    bytes_before, sha_before = scorer_copy.read_bytes(), sc.code_sha256()
+                    ea.negotiation_report({iid: item}, {iid: key}, copy.deepcopy(arms), resamples=50)
+                    code = ea.main(["neg-score", "--", "score", "--set", str(setdir)])
+                    bytes_after, sha_after = scorer_copy.read_bytes(), sc.code_sha256()
+                scorer_paths = {str(scorer_copy.resolve()), str(real.resolve())}
+                touched = sorted({p for p in written if str(Path(p).resolve()) in scorer_paths})
+                listing_written = any(Path(p).resolve() == (setdir / ea.DEFAULT_NEG_LISTING).resolve()
+                                      for p in written)
+            return (code, bytes_before == bytes_after, sha_before == sha_after, real.read_bytes() == real_before,
+                    touched, listing_written)
+        want = (0, True, True, True, [], True)
+        self.assertEqual(observe(), want)
+
+        def tagging_edits_the_scorer():
+            real_listings = ea._listings
+
+            def editing(found):
+                path = Path(ea._scorer().__file__)   # the copy while observe runs
+                path.write_bytes(path.read_bytes() + b"\n# an edit\n")
+                return real_listings(found)
+            return patch.object(ea, "_listings", editing)
+        self.prove("empty_tagging_leaves_the_scorer_bytes_unchanged", observe, want, tagging_edits_the_scorer)
 
     # ---- Revision 2 (Seckin 18:10, G-20261123-1812): (a) both figures side by side, (c) withheld apart from silence
     def test_703d_both_figures_and_withheld_apart_from_silence(self):

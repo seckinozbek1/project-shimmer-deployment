@@ -22,9 +22,10 @@ refuses a launch, in one line, when:
     run's stop reserve (the runner stops its workload that long before the ceiling).
   * (D-708) on a real launch, the operator's spending limits, read at call time from their one
     declared source, `config/loop_spend_limits.json` (`read_spend_limits`), never from a number in
-    this file: a forecast above the per-step pre-approval (5 USD) without his approval of at least
-    that forecast (`step_rule`), and a forecast that would carry the spend past the remaining-spend
-    limit counted from its baseline (D-599: 140 USD from 197 USD, `remaining_refusal`); that limit
+    this file: a forecast above the per-step pre-approval (the config's `step_preapproved_usd`, 50 USD
+    since D-1127; 5 USD under D-708) without his approval of at least that forecast (`step_rule`), and a
+    forecast that would carry the spend past the remaining-spend limit counted from its baseline (the
+    config's `remaining_limit_usd`, 553 USD from 197 USD since D-1164, `remaining_refusal`); that limit
     is also a ceiling of the cap. A mocked launch reads only the limits it is given.
 "Spend + forecast + storage passes the budget" needs no refusal of its own: the cap rule
 already keeps it at or below the ceiling, which is at most the budget less one dollar and
@@ -167,8 +168,30 @@ def read_spend_limits(path=None):
     decision = value.get('decision')
     refuse(isinstance(decision, str) and DECISION_ID.fullmatch(decision) is not None,
            'The spend limits name the decision that set them (D-<n>)')
+    # D-1232 (Seckin 21:33, 2 Dec 2026): at most this many loop machines run at once; optional, but when present it
+    # must be a whole number of at least 1 with its own decision id, else the launch is refused (never read as none).
+    machines = value.get('max_running_machines')
+    machines_decision = value.get('max_running_machines_decision')
+    if machines is not None:
+        refuse(type(machines) is int and machines >= 1, 'Invalid max_running_machines')
+        refuse(isinstance(machines_decision, str) and DECISION_ID.fullmatch(machines_decision) is not None,
+               'max_running_machines names the decision that set it (D-<n>)')
     return dict(step_preapproved_usd=step, remaining_limit_usd=limit, remaining_baseline_usd=baseline,
-                remaining_ceiling_usd=baseline + limit, decision=decision)
+                remaining_ceiling_usd=baseline + limit, decision=decision, max_running_machines=machines,
+                max_running_machines_decision=machines_decision if machines is not None else None)
+
+
+def machines_refusal(running, listed, limits):
+    """D-1232 (Seckin 21:33, 2 Dec 2026): at most `max_running_machines` loop machines run at the same time. A
+    launch is refused, before any instance, while that many already run: the ledger's running instances and the
+    provider's listed loop instances, counted once each by name. No figure: no machine limit."""
+    most = (limits or {}).get('max_running_machines')
+    if most is None:
+        return None
+    names = {str(rec.get('instance_name')) for rec in running} | set(listed)
+    refuse(len(names) < most, 'At most %d loop machines run at once (%s); %d run now: launch only after one ends'
+           % (most, limits.get('max_running_machines_decision'), len(names)))
+    return len(names)
 
 
 def step_rule(forecast, limits, approval=None):
@@ -469,7 +492,9 @@ def check(*, ledgers, forecast_minutes, hourly_rate, storage_forecast_usd, now_e
     limits = spend_limits if spend_limits is not None else (read_spend_limits() if reaped is None else None)
     step = left = None
     if limits is not None:
-        # D-708: the per-step pre-approval, then the remaining-spend limit, which is also a ceiling of the cap.
+        # D-1232: the machine count first; then D-708: the per-step pre-approval, then the remaining-spend limit,
+        # which is also a ceiling of the cap.
+        machines_refusal(running, listed, limits)
         step = step_rule(forecast, limits, step_approval)
         left = remaining_refusal(spend + running_caps + storage + overrun, forecast, limits)
         ceiling = min(ceiling, limits['remaining_ceiling_usd'])

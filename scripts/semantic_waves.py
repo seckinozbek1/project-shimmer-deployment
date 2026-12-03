@@ -97,6 +97,34 @@ def _parents(runtime):
     return getattr(runtime, "frontier", ()) or ((runtime.previous,) if runtime.previous else ())
 
 
+def in_flight_call(wrapper):
+    """D-630 part B (wave submission): True when this call goes to the resident vLLM server under a sealed
+    batch above one (vllm_link.wave_routed), so it may run beside its wave's other such calls. Off (False)
+    unless the bundle seals it; every other call runs alone on its lane, as before."""
+    import vllm_link
+    return vllm_link.wave_routed(getattr(wrapper, "name", None))
+
+
+WAVE_EVENT = "wave_in_flight"
+
+
+def record_wave(scheduler, wave_id, tasks):
+    """One scheduler event per wave that held calls in flight together: the wave's calls, how many were
+    concurrent, and the most that ran at once (from the tasks' own start and end events), so a run reads
+    its calls in flight per wave from logs/../execution_topology.jsonl. Ids and counts only."""
+    ids = {t.id for t in tasks}
+    marks = []
+    for event in scheduler.events:
+        if event.get("task") in ids and event["event"] in ("task_start", "task_end"):
+            marks.append((event["monotonic_s"], 0 if event["event"] == "task_end" else 1))
+    now = peak = 0
+    for _, step in sorted(marks):
+        now += 1 if step else -1
+        peak = max(peak, now)
+    scheduler.emit(WAVE_EVENT, wave=wave_id, calls=len(tasks), concurrent_calls=sum(1 for t in tasks if t.concurrent),
+                   peak_in_flight=peak)
+
+
 def run_wave(runtime, calls, reason, snapshot=None, parents=None):
     """A complete sibling group, one wrapper per call, no shared model replicas.
 
@@ -135,10 +163,13 @@ with neither passed both are read here, as for every wave below the bound.
                               phase=str(kwargs.get("phase", "")), document=str(kwargs.get("doc_id", "")),
                               model=wrapper.model, family=wrapper.backend,
                               memory_gib=float(wrapper.spec.get("execution_memory_gib", 0)),
-                              edges=tuple(Edge(p, reason, False) for p in parents)))
+                              edges=tuple(Edge(p, reason, False) for p in parents),
+                              concurrent=in_flight_call(wrapper)))
         try:
             outcomes = runtime.scheduler.run(tasks)
         finally:
+            if any(t.concurrent for t in tasks):
+                record_wave(runtime.scheduler, wave_id, tasks)
             for proxy in proxies:
                 for message in proxy.posts:
                     live.post(message)
@@ -391,6 +422,9 @@ async def changed_input_retry(runtime, calls, results, groups):
                 compact_contracts.bind_producer(clone, request, base.get("document_id", ""),
                                                 citable=citable, messages=(system, user, supplied))
                 clone._partition_retry_reason = kind
+                # #321, D-947: no retry follows this one, so under a declaration that withholds the
+                # refusal on a last ask (contract_decoding.withholds_refusal) it decodes without it.
+                clone._last_ask = True
                 if tuple(keep) != tuple(request):
                     post_only_kept(clone, keep)
                 kwargs = dict(meta["kwargs"], work_payload=json.loads(user))
@@ -407,15 +441,45 @@ async def changed_input_retry(runtime, calls, results, groups):
     return out_calls, out_results, out_groups, made
 
 
+def span_holds_sentence_end(span):
+    """By form only (READING-A, D-668): the span's text holds a sentence terminator of any script, as
+    sentence_split names one (a Unicode name, no word list). A span with none, or one that names a CLM or REF id
+    the validator would ground, is not a heading-only span."""
+    import re
+    import sentence_split
+    stops = sentence_split.terminators()
+    return (any(ch in stops for ch in span.text)
+            or re.search(r'\bCLM-[A-Za-z0-9-]+|\bREF-\d{4,}\b', span.text) is not None)
+
+
+def python_skipped_result(skipped, document_id):
+    """#321, D-1039 (R1): the result of the spans Python skipped before any call, built through the producer
+    validator's own empty item and hydration, then marked set_by python, promoted false, checked by Python
+    (HONEST-OUTPUT-A). It has no call id: no model call was made for it."""
+    import auditor_pairs
+    import compact_contracts
+    empty = [dict(span=extraction.wire_id(s), claims=[], questions=[], uncertainty=[], status="empty", refs=[])
+             for s in skipped]
+    parsed = compact_contracts.producer(dict(items=empty), tuple(skipped), document_id, {})
+    parsed = dict(parsed, items=[dict(i, set_by="python", promoted=False, checked_by_python=True,
+                                      heading_span_skipped=True) for i in parsed["items"]])
+    result = dict(ok=True, truncated=False, parsed=parsed, call_id=None, python_skipped=True)
+    auditor_pairs.stamp_ownership(type("Owned", (), {"_owned_source_spans": tuple(skipped)})(), result)
+    return result
+
+
 async def execute_plans(plans):
     runtime = topology.ACTIVE.get()
-    calls, groups = [], []
+    calls, groups, skipped_results = [], [], []
     for plan in plans:
         progress=plan.bound.arguments.get("_progress")
         if progress:
             phase,doc,docs,agent=progress
             plan.function.__globals__["_emit_progress"](phase=phase,doc=doc,docs=docs,agent=agent,status="running")
+    import contract_decoding
+    skip_headings = contract_decoding.skips_heading_spans()   # #321, D-1039 (R1): shipped off, read at call time
     for plan in plans:
+        plan_skipped = []
         w = plan.bound.arguments["wrapper"]
         k = call_kwargs(plan)
         base = k["work_payload"]
@@ -437,6 +501,17 @@ async def execute_plans(plans):
             # Requests carry the validated number of owned spans (one or two), read
             # from the declaration; the four-span default is never used on this path.
             for owned in extraction.partitions(spans, compact_contracts.request_size()):
+                if skip_headings:
+                    # #321, D-1039 (R1): before any call; the spans left are asked exactly as the validated
+                    # builder writes any request of that many spans (EXTRACTION-A).
+                    dropped = tuple(s for s in owned if not span_holds_sentence_end(s))
+                    if dropped:
+                        owned = tuple(s for s in owned if s not in dropped)
+                        plan_skipped.append(python_skipped_result(dropped, base.get("document_id", "")))
+                        generation_observation.note_heading_skips(w.run_context, base.get("document_id", ""),
+                                                                  [s.id for s in dropped], 0 if owned else 1)
+                    if not owned:
+                        continue
                 clone = runtime.attach(replace(w))
                 clone._bounded_output_budget = 1536
                 # The validated prompt shape (config/compact_extraction_prompt.json):
@@ -453,6 +528,7 @@ async def execute_plans(plans):
         else:
             calls.append((w,k))
         groups.append((begin,len(calls),w.name,base.get("document_id", "")))
+        skipped_results.append(plan_skipped)
     # Scheduler admission is bounded: an over-bound gather runs as consecutive waves
     # sharing one snapshot and one parent set, every call admitted once (D-076).
     results = await asyncio.to_thread(run_waves, runtime, calls, "explicit_parent_results_and_wave_snapshot")
@@ -474,9 +550,12 @@ async def execute_plans(plans):
     calls, results, groups, changed = await changed_input_retry(runtime, calls, results, groups)
     retries += changed
     out = []
-    for plan,(begin,end,name,doc_id) in zip(plans,groups):
+    for plan,(begin,end,name,doc_id),plan_skipped in zip(plans,groups,skipped_results):
         if name == "PROCESSOR" and (begin == end or hasattr(calls[begin][0],"_source_adapter")):
-            merged=extraction.merge(results[begin:end],doc_id)
+            merged=extraction.merge(results[begin:end]+plan_skipped,doc_id)
+            if plan_skipped:   # no model call made them: no call id among the partition calls
+                merged["partition_calls"]=[c for c in merged["partition_calls"] if c is not None]
+            generation_observation.note_refusals(runtime.run_context, results[begin:end])
             wrapper=plan.bound.arguments["wrapper"]
             merged.update(backend=wrapper.backend,model=wrapper.model,raw_text="",
                           contract_missing=[] if merged["ok"] else ["incomplete_partition_coverage"])

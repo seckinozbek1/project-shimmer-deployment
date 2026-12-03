@@ -1,0 +1,24 @@
+{
+ "schema": "shimmer-system-v1",
+ "system": "quote_checked",
+ "systems": {
+  "quote_checked": {
+   "name": "Shimmer (quote-checked)",
+   "arms": ["B3", "B1"],
+   "compose": "quote_gate_and_fallback",
+   "rule_source": "benchmark/baselines/quote_read.py",
+   "rule_source_sha256": "dab9b6f4b97de84682fb8a3130b2a64ae891dd6df3a160e874d9a97e4d34d9bc",
+   "decision": "D-1150",
+   "selected": "selected on these test sets (NEWPOOLS, after their results were seen); confirmatory evidence must come from items not yet used",
+   "phase": "A: the pipeline and the bare open model run on the same items and are composed by the harness after the two arms ran; a single product run is the pipeline part only"
+  },
+  "frozen_baseline": {
+   "name": "plain Shimmer (frozen baseline, e9cccd28)",
+   "arms": ["B3"],
+   "commit": "e9cccd287d64a628b7b1bc546bc901fdcb00941c",
+   "tag": "v1.0-beta-freeze-2",
+   "decision": "D-1150",
+   "use": "reproduce recorded figures only; no new measured run of it"
+  }
+ }
+}

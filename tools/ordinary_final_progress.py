@@ -55,6 +55,11 @@ COMPLETION_ONLY = ('archive_integrity', 'extract_payload', 'create_environment',
                    # command with one answer; the long step is batch_workload, read below.
                    'batch_park', 'batch_transfer', 'batch_integrity', 'batch_extract',
                    'batch_pack_evidence', 'batch_evidence_hash', 'batch_evidence_download',
+                   # v105:A1 rank 2 (a sealed speed block only): the stage folders, the next entry's
+                   # upload during the workload, its authorization, the one place step, and the
+                   # pack and hash as one step.
+                   'batch_stage_dirs', 'batch_prestage', 'batch_authorization_transfer', 'batch_place',
+                   'evidence_pack_hash', 'batch_evidence_pack_hash',
                    # #252 item 3: one local copy on the instance of a 131 MB archive from the store.
                    'project_from_store', 'batch_project_from_store')
 SSH_OPTIONS = ['-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=accept-new',

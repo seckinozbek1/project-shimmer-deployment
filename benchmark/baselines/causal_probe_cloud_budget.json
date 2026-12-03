@@ -1,0 +1,5 @@
+{
+  "note": "The ceiling for the causal probe's cloud reference arm: the Claude API ceiling of the shared spend store, 160 USD (D-1130, Seckin 1 December 2026), in place of the 9 November credit of 61.69 USD (D-S106 item 3), which the store's spend had passed (D-1216). It is counted against every earlier paid run in the shared spend store (closed spend and open caps). It is a ceiling, not a permission: each run also needs its approval line under its FOR_SECKIN heading (--seckin-approved). benchmark/baselines/causal_probe_cloud.py refuses any --total-usd above it.",
+  "total_usd": 160.0,
+  "source": "D-1130 (the 160 USD API ceiling), D-1216; earlier D-S106 item 3 (61.69)"
+}

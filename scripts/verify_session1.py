@@ -25545,6 +25545,20 @@ def check_385_disk_sweep_deletes_only_regenerable_files_by_declared_kinds():
     return check()
 
 
+def check_711_standing_delete_plans_classes_a_to_d_report_only():
+    """G-20261125-2220 item 2 (D-956): tools/loop/standing_delete.py computes the four delete classes (clean loop
+    worktrees, loop-made copies equal to a remaining file, disk_sweep's regenerable kinds, finished Lambda project
+    archives matched on Drive) from records, keeps out the never-delete list, splits sets over 15 GiB into parts and
+    writes only a new decision file; its source has no delete call and no delete flag. Runs
+    tools/loop/standing_delete_checks.py on fixtures in a temporary folder (the real tree, ledger and Drive are never
+    read), then neutralises each guard in turn, requires a failure, restores and requires a pass."""
+    loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
+    if loop not in sys.path:
+        sys.path.insert(0, loop)
+    from standing_delete_checks import check
+    return check()
+
+
 def check_343_status_evidence_check_refuses_unproven_done():
     """Loop D-S101 item 3 (D-383): tools/loop/status_evidence_check.py reads the request ledger's
     DONE and VERIFIED rows, LOOSE_ENDS.md by its State column, the return brief, FOR_SECKIN.md,
@@ -26574,6 +26588,28 @@ def check_337_the_gap_between_the_parties_is_computed():
     return check()
 
 
+def check_822_the_causal_engine_computes_or_refuses():
+    """D-S78: the causal-readiness probe's engine answers from fields a model filled, never from
+    text: factorisation, backdoor, front door, the instrument ratio and its assumption, the
+    effect on the treated and the mediation formula at the level asked about, equal and not
+    equal, a counterfactual by abduction, the backdoor criterion, and Corr2Cause's relations over
+    the whole equivalence class; incomplete fields, an unidentified query, a tie and statements no
+    graph fits are refused. Invented fixtures; neutralise, fail, restore, pass for each. Runs
+    scripts/causal_engine_checks.py. Numbered at merge."""
+    from causal_engine_checks import run_checks
+    return run_checks()
+
+
+def check_823_the_causal_probes_runner_and_decision():
+    """D-S78, D-362: the probe's runner renders B1 as bare_model does from the adapters' bundles,
+    reads no answer key, writes one reply record per prompt, judges through the adapters'
+    `label` and `label-fields`, refuses another engine, and the decision holds one primary
+    comparison and a Holm family. The adapters' invented fixtures and a stand-in model; neutralise,
+    fail, restore, pass for each. Runs scripts/causal_probe_checks.py. Numbered at merge."""
+    from causal_probe_checks import run_checks
+    return run_checks()
+
+
 def check_340_the_live_view_of_an_exposed_run():
     """Loop Annex D D-S66: tools/ordinary_final_live.py shows an exposed cloud run call by call
     (passed, refused with its reason, out of memory, crashed, and its seconds), the running counts,
@@ -26653,7 +26689,7 @@ def check_387_an_answer_is_never_dropped_for_its_form():
 def check_395_the_filesystem_listing_launch_lists_names_and_sizes_only():
     """D-705, standing order 99: tools/loop/fs_listing.py, a listing-only loop launch of the persistent file
     system: the budget guard's decision under the ledger lock, its own cap (default 1, at most the per-step
-    pre-approval of config/loop_spend_limits.json, 5 USD since D-708), the
+    pre-approval of config/loop_spend_limits.json, read at call time, 50 USD since D-1127), the
     launch_intent line with a short deadline before the launch request, then launch and termination with
     cost, the cheapest single-GPU type in us-east-1 with the file system attached, and over ssh only the
     pinned df, du and find command set with validated name patterns. Runs tools/loop/fs_listing_checks.py on
@@ -27700,7 +27736,7 @@ def check_530_a_lambda_launch_is_never_refused_for_laptop_ram():
     """Seckin 18 Nov 18:54 (the lead 18:58): the laptop RAM floor of a launch folder step is per step kind, declared in
     config/launch_ram_floors.json and read at each call by tools/loop/launch_floors.py, which each launch.py loads by
     path. Steps whose heavy work runs on Lambda (request, seal, part, watch) hold a small floor from their measured
-    laptop peak; laptop steps (admit, local reads) keep the D-726 floor; an unreadable declaration falls back to it.
+    laptop peak; laptop steps (admit, local reads) hold at least the D-726 floor; an unreadable declaration falls back to it.
     The launch chain names the step it preflights. Runs tools/loop/launch_floors_checks.py on fixtures: each proof
     neutralised, failed, restored and passed."""
     loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
@@ -28197,6 +28233,53 @@ def check_681_keyless_local_mode_only_on_a_loopback_bind():
     failed, restored, passed. Needs fastapi and httpx; without them it says it did not run."""
     from loopback_access_checks import run_check
     return run_check()
+def _vllm_part_b(name):
+    """v1.05 A2 (D-630 part B): one proof of scripts/vllm_part_b_checks.py, on fixtures only (a stand-in
+    link or a fake vLLM; no model, no GPU, no launch): neutralised, failed, restored, passed."""
+    import vllm_part_b_checks
+    return dict(vllm_part_b_checks.CHECKS)[name]()
+
+
+def check_800_the_tuned_producer_is_routed_with_its_adapter_and_constraint_only_under_its_decision():
+    """D-630 part B (v1.05 A2): with the sealed job's producer_decision (D-NNN, PREFILL-E) the compact producer
+    (PROCESSOR on local_producer, final mode) is served by the vLLM route with its checkpoint-168 adapter as one
+    LoRA (final_models.verify's pins, its base, bfloat16), under the DECODING-B constraint the server rebuilds
+    from the rendered prompt (digests equal the runner's from the binding), and its reply record names the
+    decision, the adapter and the wave; without the decision it is refused as in part A, and an id that is not a
+    decision is refused. Neutralised: the adapter dropped from the target."""
+    return _vllm_part_b("producer")
+
+
+def check_801_the_vllm_server_batches_the_requests_waiting_together_under_the_adapter():
+    """D-630 part B: the real scripts/vllm_server.py on a fake vLLM, under a sealed batch above one, takes
+    every request waiting into one engine call (serve_waves) under the adapter's LoRA, and each reply names its
+    wave; a batch of one is the serial server and link, no wave field. Neutralised: the drain removed."""
+    return _vllm_part_b("server")
+
+
+def check_802_a_wave_link_keeps_calls_in_flight_and_matches_each_reply_by_id():
+    """D-630 part B: vllm_link.WaveLink keeps several calls in flight on one server, hands each reply to the
+    call whose id it carries whatever the order, records the peak in flight, and a hand-back (yield_card's
+    lock) waits for the calls in flight and refuses a later send. Neutralised: replies given to the oldest call."""
+    return _vllm_part_b("link")
+
+
+def check_803_vllm_routed_calls_of_a_wave_run_in_flight_together_and_are_recorded_per_wave():
+    """D-630 part B and WAVES-A: under a sealed batch above one with its decision, execution_topology.wave_lanes
+    gives each lane in_flight N; semantic_waves.run_wave runs up to N vLLM-routed calls at once and every other
+    call alone, in source order, and writes one wave_in_flight event (calls, concurrent calls, peak in flight);
+    off (no route, or batch 1) the lanes and the wave are as before; a batch above one with no decision is
+    refused. Neutralised: the lane admits one task at a time."""
+    return _vllm_part_b("scheduler")
+
+
+def check_804_the_sealer_seals_vllm_part_b_only_with_its_decision_ids():
+    """D-630 part B: tools/prepare_ordinary_final_run.py seals the producer route and a batch above one only
+    with their decision ids (--vllm-producer-decision, --vllm-batch with --vllm-batch-decision), refuses every
+    other combination, keeps the part A job byte for byte without them, and the bound runner
+    (ordinary_final_run.vllm_route_error) admits the part B block unchanged. Neutralised: any text read as a
+    decision id."""
+    return _vllm_part_b("sealer")
 
 
 def _neg_optional(number):
@@ -28490,6 +28573,1202 @@ def check_710_the_generator_and_the_labeller_share_the_olmo_family_under_the_sam
         sys.path.insert(0, tools)
     from neg_synth_family_checks import run_group
     return run_group("710")
+
+
+def check_712_the_time_study_reads_the_split_by_phase_and_attributes_only_recorded_factors():
+    """#202 (beta item 64): tools/time_study.py reads a run's time_split.json and prints the split by phase
+    (workload, setup, between entries, boot, close) with shares, billed seconds and per-document time, for one
+    run or two side by side; a pair across machine types is refused and a difference is attributed only to
+    recorded factors (FACTORS-A). Runs tools/time_study_checks.py on fixtures: each proof neutralised, failed,
+    restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from time_study_checks import run_group
+    return run_group("712")
+def check_713_the_matcher_reads_entity_and_other_script_digit_forms():
+    """Beta item 65 (#190): a span written with HTML entities or with digits of another script is found, scrubbed and
+    counted by the post-apply grep in either direction, linear in time. Runs tools/pii_form_checks.py on invented
+    fixtures: each proof neutralised, failed, restored and passed. scripts/sensitivity_layer/scrub.py is bound."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from pii_form_checks import run_group
+    return run_group("713")
+
+
+def check_714_the_sensitive_mode_ships_inactive_with_no_default_floor_and_scrubs_a_declared_span():
+    """Beta item 46 (#313): the layer ships inactive, an empty rule list scrubs nothing (no engine default floor), and an
+    operator-declared span is scrubbed from a nested record and counted before and absent after. Fixtures only."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from pii_form_checks import run_group
+    return run_group("714")
+def _neg_counterfactual(number):
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_counterfactual_checks import run_group
+    return run_group(number)
+
+
+def check_720_the_counterfactual_step_computes_acceptance_in_python_and_shows_the_other_tables_and_the_rule():
+    """Issue #312 (beta item 36): tools/neg_counterfactual.py computes each other party's score, who accepts, whether
+    the deal is agreed under the game's own rule and the issues that carry each answer; the prompt holds the offered
+    deal, the rule filled from the game's required and veto, and every other party's table and minimum, never the
+    persona's own. Invented fixture, no model: neutralised, failed, restored and passed."""
+    return _neg_counterfactual("720")
+
+
+def check_721_the_counterfactual_answer_is_read_against_pythons_figures_and_never_promoted():
+    """Issue #312: the model's fixed-grammar answer (party, yes or no, issue ids) is checked against Python's
+    reading: wrong decision, a reason that does not carry the answer, no reason, no answer and a failed call each
+    have their own outcome; the record is marked model-written, not promoted, with Python's figures beside it.
+    Stub answers only: neutralised, failed, restored and passed."""
+    return _neg_counterfactual("721")
+
+
+def check_722_the_counterfactual_step_is_off_by_default_and_takes_the_development_split_only():
+    """Issue #312: config/neg_counterfactual.json ships with the step off (nothing built, nothing asked); a split
+    other than the declared development split is refused before any prompt; a config whose template loses a slot is
+    refused. Neutralised, failed, restored and passed."""
+    return _neg_counterfactual("722")
+def check_730_the_generator_pass_rides_the_replay_pass_and_its_replies_assemble():
+    """D-955 (NEG-SYNTH-A): the synthetic generator's 24-item trial rides the sealed replay pass. tools/neg_synth_gen.py build-pass renders each brief on the laptop into a neg-synth-gen-pass-v1 file the sealer's reader counts, benchmark/baselines/neg_synth_gen_pass.py (a fake model, a fake sealed cache) leaves one reply record per prompt and prints counts only, and read-pass writes the prompt and reply files neg_synth.py assemble reads and accepts. Runs tools/neg_synth_gen_checks.py: each proof neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("730")
+
+
+def check_731_the_generator_sees_structure_only_and_the_prereg_is_named():
+    """D-955: every generation prompt is the card's brief byte for byte, the file carries no hidden field, label or key at any depth, a card of another set, too few cards or a count above the draw refuse the build, and the pre-registration is named by its SHA-256. Neutralised, failed, restored and passed on fixtures."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("731")
+
+
+def check_732_the_generator_comes_from_the_sealed_cache_and_decodes_under_the_frozen_policy():
+    """D-955, DECODING-A: the generator resolves from the sealed cache alone through neg_synth.check_generator (a Qwen, Granite or dated candidate refused, not sealed or not loadable passed over and counted, other terms refused) and decodes under the frozen decoding declaration read at call time; a policy naming another family's stop set or a sampling one is refused; the policy's status, source and digest are recorded. Neutralised, failed, restored and passed on fixtures."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("732")
+
+
+def check_733_the_generation_trial_set_is_declared_never_the_pilot_or_the_validation_set():
+    """D-955 (docs/loop/stages/BETA_PREREG.md section 5): config/neg_synth.json declares the 24-item generation trial as one marked development set with its own seed range, a pre-registered first-pass threshold and no scoring; a second, a pilot-purposed, a stratified, a threshold-less or a scored declaration refuses. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("733")
+
+
+def check_734_the_first_pass_validator_rate_is_reported_by_reason_beside_the_threshold():
+    """D-955: the reporter counts per item validator pass and fail by reason over the first generation only (regeneration 0), prints the rate beside the pre-registered 0.70 threshold, and holds no item id or reply word. Neutralised, failed, restored and passed on fixtures."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("734")
+
+
+def check_735_the_precompact_hook_writes_a_compaction_summary_with_three_sections():
+    """Open item 185 (D-972): tools/loop/precompact.py, the PreCompact hook, writes AUTO_PRECOMPACT_<stamp>.md with
+    Done, Open and Decisions taken, read by line marks from LOOP_STATE's CURRENT block and the D- headings of
+    DECISIONS.md, no model. tools/loop/precompact_checks.py on a temporary fixture root: the sections in order, the
+    EARLIER block kept out, missing sources exit 0 and say so, nothing written outside handoff/; neutralised (the
+    CURRENT reader returns every line), failed; restored, passed."""
+    loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
+    if loop not in sys.path:
+        sys.path.insert(0, loop)
+    import precompact_checks
+    return precompact_checks.run_group(735)
+
+
+def check_757_small_calls_assemble_one_valid_item_from_labelled_lines():
+    """D-999 (NEG-SYNTH-A): with generation.call_mode small_calls one item is written by many small calls answered in labelled lines, Python maps each answer back by order and assembles the reply neg_synth.reply_problems reads; no call asks for an identifier. Proof 735 of tools/neg_synth_gen_checks.py (its own number there; 735 here is the PreCompact check). Neutralised, failed, restored and passed on a fake model."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("735")
+
+
+def check_736_single_mode_stays_byte_identical_to_attempt_4():
+    """D-999: the one-call form is unchanged by small-call mode: the prompts and the prompts file hash to the attempt-4 golden digests, an absent key is single, another value refuses, and a stage is refused in single mode. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("736")
+
+
+def check_737_a_retry_per_field_is_recorded_by_kind_and_limited():
+    """D-999: each field that fails a form check is retried at most retries_per_field times by a small call that asks for that field alone; retries are counted per kind and the limit holds, zero meaning none. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("737")
+
+
+def check_738_the_small_call_option_mark_has_boundaries_and_plurals():
+    """D-999: small_calls mode judges option marks by a pattern with word boundaries and an optional plural, so options, alternatives, alts and Alt. are marks while although, alter, optional and altitude are not. Neutralised: the scorer's own pattern. Failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("738")
+
+
+def check_739_the_rented_pass_drives_small_calls_one_record_a_call():
+    """D-999: benchmark/baselines/neg_synth_gen_pass.py in small-call mode runs generate_item per prompt on a fake sealed model, writes one reply record per call, validates on the structure-only card view and prints counts only. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("739")
+
+
+def check_740_a_call_over_the_token_budget_is_refused_and_counted():
+    """D-999: the real tokenizer counts each call before it is made; over the declared context limit it is refused, logged with its tokens and counted as budget_refused, and the field stays empty for the retry. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("740")
+
+
+def check_741_each_call_gets_its_declared_allowance_and_the_cap_is_a_failed_field():
+    """D-999: the allowance is the declared word band times tokens per word plus label and margin tokens; a reply that reaches it fails its last field, counted as at_allowance. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("741")
+
+
+def check_742_a_reply_is_seeded_with_its_first_label_and_cut_after_the_expected_lines():
+    """D-999: the answer starts from the first expected label and the reading stops after the expected number of labelled lines, a field keeping only its declared paragraphs. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("742")
+
+
+def check_743_a_field_copying_the_worked_example_fails():
+    """D-999: a field that shares a run of example_run_words words with the worked example of its call type fails, is counted as example_copy and asked again. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("743")
+
+
+def check_744_the_preflight_holds_the_model_the_marker_and_the_generation_config():
+    """D-999: the preflight refuses a model whose max_position_embeddings is not the declared figure, an absent or unreadable generation_config.json, a chat template without a start marker and a prompt with two. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("744")
+
+
+def check_745_the_staged_smoke_runs_item_one_then_the_rest():
+    """D-999: stage first runs item 1, stage rest the others, stage all every item; the stage is the argument, else the prompts file's own stage (the sealed pass gives none; two files built at once, one per stage, both sealed), SHIMMER_GEN_STAGE only if it agrees; a folder is never reused. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("745")
+
+
+def check_746_the_laptop_reader_holds_every_call_to_its_digest():
+    """D-999: read_pass holds every call and reply to its digest, replays each item from the saved replies by the pass's own code and refuses tampered, extra or missing records. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("746")
+
+
+def check_747_the_measures_are_the_pre_registered_field_level_and_item_assembly_ones():
+    """D-999: measure reads the read folders only and reports the field-level first-pass rate and the item-assembly rate with the stop verdict, counts only. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("747")
+
+
+def check_748_the_stop_line_reads_the_floor_and_the_continue_band():
+    """D-999: the verdict line names stop when the first-pass rate is under the pre-registered floor, continue inside the band and pass above it. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("748")
+
+
+def check_749_single_mode_rates_with_the_scorer_pattern_as_attempt_4_did():
+    """D-999 review defect 1: neg_synth.reply_problems in single mode (or an absent call_mode) uses exactly score_neg_advisor._BRACKET_MARK, so re-rating attempt-4-shaped replies gives the same verdicts as the code of aa6a4d6c, run here from a git archive of that commit; small-call mode uses its own boundary pattern. Neutralised: single mode on the small pattern. Failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("749")
+
+
+def check_750_an_article_reply_is_read_as_wording_revision_pairs_in_order():
+    """D-999 review defect 2: an open article's answer is read in order as WORDING then REVISION per slot; a missing member leaves that slot's field empty and every later slot keeps its own. Neutralised: pairing by index. Failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("750")
+
+
+def check_751_only_expected_labels_use_a_place_and_a_bare_label_takes_the_next_line():
+    """D-999 review defect 3: with expected labels a stray declared label (a second LEAD-IN, a TEXT:) uses no place and is counted as parse_loss, not a form failure; a bare label takes the first text line after it with markdown emphasis stripped. Neutralised: the earlier reader. Failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("751")
+
+
+def check_752_a_statement_is_asked_again_when_its_wording_is_replaced():
+    """D-999 review defect 4: a statement is written about the text it carries; when a retry replaces that text its statement calls are made again, counted as retries of kind statement. Neutralised: no refresh. Failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("752")
+
+
+def check_753_the_position_limit_is_the_declared_figure_not_a_typed_one():
+    """D-999 review defect 5: SmallEngine and hf_generate_small take the required position limit from the template's declared limits, never a typed 4096; a different figure in the template changes what the preflight accepts. Neutralised: the typed figure. Failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("753")
+
+
+def check_754_an_absent_or_unreadable_generation_config_stops_the_run_on_the_record():
+    """D-999 review defect 6: an absent or unreadable generation_config.json refuses the preflight, writes a gen_preflight_failed.json and leaves no measurement and no reply record; a present one records its hash. Neutralised: record absent and pass. Failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("754")
+
+
+def check_755_the_first_generated_call_carries_the_prompt_id_once():
+    """D-999 review defect 7: when an item's first logged call was refused, its first generated call carries the prompt id exactly once, no reply record is written for the refused call, the item row's call id is that first call and it is not filed again as an audit row; the reader accepts the folder. Neutralised: the first logged call. Failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("755")
+
+
+def check_756_a_small_pass_needs_an_explicit_stage_and_a_new_folder():
+    """D-999 review defect 8: the stage is the argument, else the file's stage, SHIMMER_GEN_STAGE refused when it disagrees; each stage writes to its own new folder and a folder that holds anything is refused. Neutralised: the old precedence and a reused folder. Failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("756")
+
+
+def check_758_the_sealed_replay_pass_takes_the_files_stage_with_no_variable():
+    """D-999 second review, item 9: replay_prompts.main gives no stage argument and the sealed environment holds no SHIMMER_ variable, so a small-call pass takes its stage from the prompts file (two files built at once, one per stage, both sealed); SHIMMER_GEN_STAGE, when set, must agree. The proof runs the pass through replay_prompts.main with every SHIMMER_ variable removed. Proof 757 of tools/neg_synth_gen_checks.py. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("757")
+
+
+def check_759_a_gap_or_a_swapped_pair_fails_its_slots():
+    """D-999 second review, item 10: when the WORDING and REVISION lines do not make the declared number of slots (a REVISION and the next WORDING missing, a whole pair short, a swapped pair) every slot is a failed field; a single certain gap stays local. Proof 758. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("758")
+
+
+def check_760_a_parse_loss_is_counted_on_its_own_and_a_closing_remark_is_no_value():
+    """D-999 second review, item 11: stray labels are counted as parse_loss beside failed_fields, in the record, the item rows and the measurement; a bare label takes the next line only when it follows at once, never a remark after a blank line. Proof 759. Neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("759")
+
+
+def check_761_build_pass_takes_a_call_mode_that_defaults_to_the_configs():
+    """D-999 launch-folder review, point A: build-pass has --call-mode small_calls|single; the default is generation.call_mode (single in the shipped config) and that build is byte-identical to the one before the option, the override writes the small-call block, and the mode is recorded in the prompts file and in the build summary. Proof 760 of tools/neg_synth_gen_checks.py. Neutralised, failed, restored and passed on a fake model."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("760")
+
+
+def check_762_each_stage_prompts_file_holds_only_its_items_and_the_runner_counts_it_complete():
+    """D-999 launch-folder review, point B: stage first holds item 1 and stage rest items 2 to 6, each file only its own, run through replay_prompts.main; the runner replay_observation counts each pass complete (one item row per item, the first call under the prompt id, the audit rows extra). Proof 761 of tools/neg_synth_gen_checks.py. Neutralised, failed, restored and passed on a fake model."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("761")
+
+
+def check_763_the_sealed_rehearsal_runs_both_small_call_stage_files():
+    """D-999 launch-folder review, point C: tools/neg_synth_gen_rehearsal.py 6 small runs both stage files with the fake model through the replay pass, the runner observation, the reader and the pooled measure, and config/sealed_rehearsal.json declares it with its pass line. Proof 762 of tools/neg_synth_gen_checks.py. Neutralised, failed, restored and passed on a fake model."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("762")
+
+
+def check_764_the_build_summary_digests_exactly_the_cards_of_its_prompts_file():
+    """D-999 launch-folder review, point D: the build summary carries the digest of exactly the cards in that prompts file (the six, or the stage subset) beside the folder digest, in the launch folder digest scheme. Proof 763 of tools/neg_synth_gen_checks.py. Neutralised, failed, restored and passed on a fake model."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("763")
+
+
+def check_765_read_folders_pool_only_as_one_smoke():
+    """D-999 Opus review, note 1: measure pools read folders only when positions 1 to 6 each appear once and the pre-registration, set, template and card folder digest agree; a duplicate, a missing position or another card folder is refused. Proof 764 of tools/neg_synth_gen_checks.py. Neutralised, failed, restored and passed on a fake model."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("764")
+
+
+def check_766_the_small_call_block_is_schema_v2():
+    """D-999 Opus review, note 2: the small-call block schema is neg-synth-gen-small-v2 (call_mode required); the builder writes v2, the handler accepts it and refuses v1 naming the reason. Proof 765 of tools/neg_synth_gen_checks.py. Neutralised, failed, restored and passed on a fake model."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("765")
+
+
+def check_767_small_mode_masks_only_the_empty_slot():
+    """D-1011 (plan section 1.1): in small_calls mode neg_synth.reply_problems skips the cross-field checks (share, overlap, duplicate) only for a slot whose own wording or revision is empty, so one empty title no longer hides every article's checks; single mode keeps attempt 4's whole-reply mask byte for byte; the measure pass reads call_mode small_calls from its record and counts the unmasked slot. Proof 766 of tools/neg_synth_gen_checks.py. Neutralised (the whole-reply mask restored), failed, restored and passed on a fake model."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("766")
+
+
+def check_768_a_revision_is_its_own_call_from_a_python_start():
+    """D-1011 (plan section 1.2): in small_calls mode the article call asks for the lead-in and the wordings only; each revision is its own call that must begin with the first k words of its wording (k = 4 + round(mid x (N - 4)), mid from generation.revision_share_band), checked by Python with the scorer's own tokens (punctuation kept, word k+1 different), a miss a failed field; the retry unit revision asks the revision alone and a slot asked again asks its revision again from the new start. Every worked example passes the cross-field checks and a fake model echoing the start lands in band at 10, 20 and 40 words. Proof 767 of tools/neg_synth_gen_checks.py. Neutralised (the start check accepting anything), failed, restored and passed on a fake model."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("767")
+
+
+def check_769_the_api_generator_guard_reads_its_roles_from_the_registry():
+    """D-1011 (plan section 1.3): neg_synth.check_generator(..., mode="api") refuses the Claude API generator unless config/neg_synth.json generation.api_generator is active (shipped: not active), the family is the block's and the id contains it, the id is the registry's alias (config/agent_registry.json tool_roles, the one owner of model choice), not dated, not the cloud reference's model and none of the annotators, and the registry names two to four distinct annotators (empty refuses); Qwen, Phi and GPT stay refused in every mode; the mode passes through provenance_row and the assemble command (--generator-mode api); the default path is unchanged for an OLMo and a Claude id. Proof 768 of tools/neg_synth_gen_checks.py. Neutralised (the api guard accepting anything), failed, restored and passed on fixtures."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("768")
+
+
+def check_770_the_api_callable_records_every_call_and_never_writes_the_key():
+    """D-1011 (plan section 1.4): tools/neg_synth_api.ApiGenerator, the generate(prompt, seed=None, max_new_tokens=None) callable of the small calls with a characters-over-four engine, run on a mocked client only (no network, no key file opened): one reply record per call (REPLIES-A) naming the agent, the registry alias and the item, no seed and no prefill sent (the record says so), the allowance sent as max_tokens, the cost from config/pricing.json through cost_tracker, the key's source named and its value in no record, output or stop text (a failed call is recorded scrubbed and stops the step), a dated alias and the shipped not-active block refused before the key is read, a model gone from the live list and a call past the cap stopped unsent; the spend store's intent and close lines carry run_id, key_source and seckin_approved, one evet approves one run, and standing_orders_check.check_api_key passes them only with one evet line under the heading. Proof 769 of tools/neg_synth_gen_checks.py. Neutralised (the key scrub removed), failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_gen_checks import run_group
+    return run_group("769")
+
+
+def _red_line_v2(number):
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_red_line_v2_checks import run_group
+    return run_group(number)
+
+
+def check_771_a_history_red_line_needs_two_earlier_rounds_never_the_current():
+    """D-1017, AM-5 (NEG-SYNTH-A): under red-line rule v2 a red line inferred from history needs at least
+    min_earlier_rounds (2, config/neg_synth.json) distinct rounds BEFORE the item's round k in which the advised
+    party opposed the wording and never conceded it; one earlier round plus the current one is claimed_unconfirmed.
+    tools/neg_synth.earlier_rounds_of counts, benchmark/baselines/neg_advisor.classify_red_line decides; a statement
+    counts only rounds no later than its own, so a round-1 statement is never confirmed by later rounds (review finding
+    A, 27 November). Proofs earlier_rounds and slot_round of tools/neg_red_line_v2_checks.py, neutralised (the
+    current round counted again; rounds after the statement counted), failed, restored, passed."""
+    return _red_line_v2("771")
+
+
+def check_772_entered_red_lines_come_from_the_card_and_feed_the_operator_red_lines():
+    """D-1017, #278 (NEG-SYNTH-A): a v2 card's entered red lines are its declared field hidden.entered, drawn from
+    the rule's declared item and line shares on their own seed streams (fates, stances, firm wordings and trades
+    unmoved); they are red lines with source entered, the build gives them to the advisor as
+    persona.operator_red_lines and neg_synth.operator_red_lines_file writes the operator file the rebuild reads; a
+    v1 card has none. Proof 772 of tools/neg_red_line_v2_checks.py, neutralised (entered hard-coded empty), failed,
+    restored, passed."""
+    return _red_line_v2("772")
+
+
+def check_773_one_name_per_red_line_source_old_names_read_on_old_records():
+    """D-1017 (NEG-SYNTH-A): earlier_rounds is the one name of the inferred source, as config/neg_synth.json's v2
+    rule and neg_advisor.RED_LINE_SOURCES_V2 declare it; the rule's source_aliases read the older names on old
+    records (neg_advisor.record_red_line_status), anything else is refused, and no code file writes the old name.
+    Proof 773 of tools/neg_red_line_v2_checks.py, neutralised (old names passed through), failed, restored,
+    passed; proof written_label: under rule v2 the advisor writes an operator line as entered, a v1 item keeps its
+    old label (review finding E), neutralised (the old label written), failed, restored, passed."""
+    return _red_line_v2("773")
+
+
+def _fate_rule_v2(number):
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_fate_rule_v2_checks import run_group
+    return run_group(number)
+
+
+def check_774_sampler_v1_cards_unchanged_beside_sampler_v2():
+    """D-1018 section 5 (NEG-SYNTH-A): config/neg_synth.json stays v1 and its own file; tools/neg_synth.py
+    dispatches load_config, sample_card, draw_hidden and meets_constraints by the config's schema, so v1 fixture
+    seeds in every party stratum draw the cards of 360bfd04 byte for byte (sampler_sha256 pinned). Proof 774 of
+    tools/neg_fate_rule_v2_checks.py, neutralised (every config sent down the v2 path), failed, restored, passed."""
+    return _fate_rule_v2("774")
+
+
+def check_775_sampler_v2_fates_depend_on_the_readable_class():
+    """D-1017 finding 1, D-1018: under config/neg_synth_v2.json each wording's class is drawn first, its positions
+    built to show it (neg_synth.classify_wording reads it back), and its fate drawn from the class's row: fate
+    and class share clearly more than 0.15 bits on fixture cards and each decidable class's modal fate is its row's
+    top. Proof 775 of tools/neg_fate_rule_v2_checks.py, neutralised (one row for every class), failed, restored,
+    passed."""
+    return _fate_rule_v2("775")
+
+
+def check_776_sampler_v2_brief_and_texts_identical_across_hidden_draws():
+    """D-1018 sections 2 and 3 (NEG-SYNTH-A): repeated slots are drawn in the structure stream, so two hidden
+    draws of one v2 structure give one brief; a card with its fates redrawn gives the same build in every field
+    but next_articles (excluded by name), and the scorer's key of the build is the card's. Proof 776 of
+    tools/neg_fate_rule_v2_checks.py, neutralised (a brief carrying each wording's class), failed, restored,
+    passed."""
+    return _fate_rule_v2("776")
+
+
+def check_777_sampler_v2_selection_reads_classes_never_fates():
+    """D-1018 item 1: under v2, meets_constraints and the batch minimums count classes and key statuses (a
+    decidable wording per card, a cannot_tell minimum per batch), never fates, so any fates on a card give the same
+    verdicts. Proof 777 of tools/neg_fate_rule_v2_checks.py, neutralised (v1's fate minimums back), failed,
+    restored, passed."""
+    return _fate_rule_v2("777")
+
+
+def check_778_sampler_v2_key_status_from_the_declared_threshold():
+    """D-1018 items 1 and 4: each v2 wording's key_status is cannot_tell exactly when its class row's largest share
+    is under fate_rule.cannot_tell_below (0.60); contested (top 0.65) is decidable; the card stores class and status
+    in hidden and in the declared key. Proof 778 of tools/neg_fate_rule_v2_checks.py, neutralised (the threshold
+    ignored), failed, restored, passed."""
+    return _fate_rule_v2("778")
+
+
+
+def _v2_review(number):
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_v2_review_checks import run_group
+    return run_group(number)
+
+
+def check_779_a_v2_card_hashes_the_v2_config_and_the_cli_reaches_it():
+    """D-1018 review finding B (NEG-SYNTH-A): a card's sampler_sha256 hashes the files of its own config's schema
+    (tools/neg_synth.version_files): a v2 card hashes config/neg_synth_v2.json, so its digest moves with that file's
+    fate table and not with config/neg_synth.json, and a v1 card's digest is as before; `neg_synth.py --config`
+    (every command, default the v1 config) reaches v2, and `assemble` refuses a card drawn under the other config.
+    Proof 779 of tools/neg_synth_v2_review_checks.py, neutralised (every card hashed with the v1 files), failed,
+    restored, passed."""
+    return _v2_review("779")
+
+
+def check_780_v2_red_line_sources_reach_the_scorer_once_and_no_status_reaches_the_advisor():
+    """D-1018 review findings C, D and F (NEG-SYNTH-A, D-664): a build drawn under red-line rule v2 gives each red line
+    as {position, source} with its card's red_line_status source (entered, earlier_rounds) and
+    neg_advisor.read_red_lines reads it under the build's red_line_rule, so the scorer's key and counts never name the
+    retired document source; an entered line is listed once in neg_advisor.party_red_lines (as the operator's line
+    when the item carries them) and never as a bargainable point; no red_line_status value reaches the advisor's
+    item or prompt; a v1 build reads as before. Proofs sources, entered_once and no_status of
+    tools/neg_synth_v2_review_checks.py, neutralised (red lines read as v1; the duplicate listed; the status copied
+    into the item), failed, restored, passed."""
+    return _v2_review("780")
+
+
+def check_781_the_v2_generator_asks_for_the_conditional_offer_it_assembles():
+    """D-1018 review finding G (NEG-SYNTH-A): config/neg_synth_v2.json's single-call generator template,
+    config/neg_synth_generator_v2.json, asks for the conditional_offer version and its reply form holds every declared
+    variant, so a reply built from that real reply form passes the validator, assembles and quotes the conditional
+    offer at a conditional slot; the v1 template is unchanged; tools/neg_synth.check_fate_rule refuses a conditional
+    share above 0 while the call mode's template lacks a declared variant (the v1 template, small_calls mode with the
+    v1 small-call file) and accepts small_calls mode with the v2 small-call file (check 782).
+    Proof 781 of tools/neg_synth_v2_review_checks.py, neutralised (the form without conditional_offer), failed,
+    restored, passed."""
+    return _v2_review("781")
+
+
+def _v2_part4(number):
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_synth_v2_part4_checks import run_group
+    return run_group(number)
+
+
+def check_782_the_v2_small_calls_ask_the_conditional_offer_and_the_earlier_version():
+    """D-1018 section 2 (NEG-SYNTH-A): config/neg_synth_v2.json's small-call prompts, config/neg_synth_small_calls_v2.json
+    (schema neg-synth-small-calls-v2), ask a fifth statement version, CONDITIONAL (conditional_offer), say not to refer
+    to what the party said in other rounds, and ask in an earlier call the round-before version of each wording whose
+    article was in the previous round's text (tools/neg_synth.earlier_slots, structure only), begun with the revision's
+    Python start and checked by start_kept (a miss is a failed field, asked again once); a reply a fake model writes
+    from the real v2 prompts validates and assembles a v2 card with a conditional slot and earlier wordings (the
+    build's earlier_wordings), the prompts are identical across hidden draws, check_fate_rule accepts the v2 config in
+    small_calls mode and still refuses the v1 small-call file; single mode and v1 read no earlier version. Proofs
+    small_v2 and earlier_retry of tools/neg_synth_v2_part4_checks.py, neutralised (the four v1 versions; the start
+    check off), failed, restored, passed."""
+    return _v2_part4("782")
+
+
+def check_783_the_statement_text_screen_permutes_within_class():
+    """D-1018 section 3 and its approval (NEG-SYNTH-A, WORDS-A): tools/neg_synth_cue.statement_screen, declared in
+    config/neg_synth_v2.json screens.statement_text: one row per wording, the words of the statements on record
+    about it (score_neg_advisor.applicable) and a bias, its class from the card; the null shuffles the labels within
+    each class; a target is flagged at the cue margin over that null, or when its lower bound lies above the declared
+    macro-F1 Bayes ceiling (M10 only; macro-F1 against macro-F1); a class under min_rows_per_class is left out and
+    counted; counts only. On v2 fixture items random statements flag nothing, statements naming their class (what v2
+    shows by design) flag nothing, statements naming the fate raise both flags. Proof statement_screen of
+    tools/neg_synth_v2_part4_checks.py, neutralised (a null shuffled across classes, which flags the class-naming
+    statements), failed, restored, passed."""
+    return _v2_part4("783")
+
+
+def check_784_the_siblings_check_names_cue_flags_resting_on_the_wording_count():
+    """D-1018 approval section 3 (NEG-SYNTH-A): tools/neg_synth_cue.siblings_check runs the cue screen as declared and
+    again without its siblings feature and names each target flagged with it and not without it (rests_on_siblings);
+    the cue screen's rule is unchanged. On invented rows whose fates follow the count of competing wordings it names
+    fate and M10, on rows whose fates do not it names none. Proof siblings of tools/neg_synth_v2_part4_checks.py,
+    neutralised (the second run keeps the feature), failed, restored, passed."""
+    return _v2_part4("784")
+
+
+def check_785_the_red_line_step_asks_an_entered_line_once():
+    """D-1017 part 4 (#278, D-848): benchmark/baselines/neg_advisor.stepwise_advice asks a record red line whose
+    source is entered as the operator's line only when the item carries the operator's lines and the step asks them
+    (mandate_split on), never a second time as a record line (_asked_as_record_line); with no operator line given
+    it is asked as a record line; an item under red-line rule v1 asks exactly as before. Proof red_line_once of
+    tools/neg_synth_v2_part4_checks.py, neutralised (every record line asked beside the operator's copy), failed,
+    restored, passed."""
+    return _v2_part4("785")
+
+
+def check_786_the_v2_labeller_asks_and_compares_the_conditional_offer():
+    """D-1018 part 4 (NEG-SYNTH-A, D-706, D-748): the v1 labelling prompt has no conditional_offer field, so it cannot
+    label a v2 card's conditional offer; config/neg_synth_v2.json names config/neg_synth_labeller_v2.json, the v1
+    prompt word for word (the D-748 stance definition included) plus that field in firm_limit's style, asked of every
+    party's statement; tools/neg_synth_label.read_answer reads it into `conditional` and neg_synth.compare_labels holds
+    a label carrying it to the card's conditional offers (a wrong one drops the item, with its own agreement); the v1
+    template renders and reads as before; the sealed label pass refuses the v2 template. Proof labeller_conditional
+    of tools/neg_synth_v2_part4_checks.py, neutralised (the field read as absent), failed, restored, passed."""
+    return _v2_part4("786")
+
+
+def check_787_scorer_v2_reads_key_status_apart_and_v1_reports_byte_for_byte():
+    """D-1017 section 3, D-1018 (NEG-SYNTH-A): a v2 build carries each proposal's key status (the card's, Python
+    from its class and the declared threshold); tools/score_neg_advisor.build_item reads it into the key only (never
+    the advisor's item) and refuses an undeclared value; the report gains a key_status block (only when a key carries
+    one) with M10 and M4 on decidable and cannot_tell rows apart, their rows partitioning the all-row figures',
+    abstention not assessable while the advice form offers no cannot-tell answer, never in the bar; a saved v1
+    fixture's report is byte for byte the one the scorer gave before the v2 path (SHA-256 pinned). Proofs v1_bytes and
+    v2_status of tools/neg_synth_v2_part4_checks.py, neutralised (a status read into every key; the build's status
+    ignored), failed, restored, passed."""
+    return _v2_part4("787")
+
+
+def check_788_key_status_cells_count_only_items_with_rows_of_the_status():
+    """D-1017 section 3 (NEG-SYNTH-A), review fix: tools/score_neg_advisor.key_status_report pools, for each key
+    status, only the headline items with at least one row of that status, and reports that count as the cell's
+    items, so an item with no such row never counts toward MIN_CELL: on 12 invented items whose cannot_tell rows lie
+    in one item the cannot_tell cells give their count alone (1 item), no interval, while the decidable cells (12
+    items) give one. Proof status_cells of tools/neg_synth_v2_part4_checks.py, neutralised (every headline item
+    pooled), failed, restored, passed."""
+    return _v2_part4("788")
+
+
+def check_789_the_statement_screen_never_exits_silently_and_reads_the_ceiling_on_its_mix():
+    """D-1018 section 3 (NEG-SYNTH-A), review fix: tools/neg_synth_cue.py statement-screen exits 2 on a flag and 3
+    with a refusal line when a target is not assessable (never a silent 0), run end to end on a one-item batch
+    outside the repository; siblings-check exits 2 only on rests_on_siblings, not on the cue screen's own flag; the
+    cue screen exits as before. The ceiling flag is not assessable (None, with its reason) on a batch with a class
+    left out, since the declared ceiling is the simulation's on all rows of its own class mix; the margin flag is
+    still read. Proofs statement_exit and ceiling_mix of tools/neg_synth_v2_part4_checks.py, neutralised (the
+    reviewed exits; the ceiling read whatever was left out), failed, restored, passed."""
+    return _v2_part4("789")
+
+
+def check_790_an_earlier_version_copying_the_lead_in_another_wording_or_its_revision_is_refused():
+    """D-1018 section 2 (NEG-SYNTH-A), review fix: tools/neg_synth.reply_problems holds each earlier version to the
+    five-word run rule its prompt states (the scorer's 5-grams): no 5-gram with the lead-in
+    (earlier_overlap_chapeau), with another wording of the article, its revision or its earlier version
+    (earlier_overlap), nor, beyond the words it shares with its own wording, with its own revision
+    (earlier_overlap_revision); each code is routed to the earlier version's retry (neg_synth_small.unit_of). On a
+    reply a fake model wrote from the real v2 prompts (valid as built), each copy is refused with its own code.
+    Proof earlier_overlap of tools/neg_synth_v2_part4_checks.py, neutralised (no cross-field check), failed,
+    restored, passed."""
+    return _v2_part4("790")
+
+
+def check_791_an_entered_line_the_operator_file_lacks_is_still_asked_once():
+    """D-1017 part 4 (#278, D-848), review fix: benchmark/baselines/neg_advisor._given_as_operator_line skips an
+    entered record red line only when its quote, white space collapsed as operator_red_lines does, is the text of
+    one of the operator's lines; an entered line the operator's file lacks is still listed by party_red_lines and
+    asked once, as a record line, beside the operator's own line asked of every proposal. Proof red_line_mismatch
+    of tools/neg_synth_v2_part4_checks.py, neutralised (skipped whenever any operator line is given), failed,
+    restored, passed."""
+    return _v2_part4("791")
+
+
+def check_792_a_d748_reading_of_a_conditional_offer_is_held_not_dropped():
+    """D-1022 (NEG-SYNTH-A, D-748 text unchanged): tools/neg_synth.compare_labels puts a v2 item whose only
+    disagreements are the stance on conditional-offer statements in held_conditional (counted and listed apart
+    from kept and dropped), reads the mapping triple on the other statements and reports the conditional
+    statements' place and stance apart (for information only); a wrong stance elsewhere still drops; a v2 label
+    without the conditional field is counted (missing_conditional) and its item dropped; a v1 card adds no key.
+    Proof conditional_held of tools/neg_synth_v2_part4_checks.py, neutralised (a v2 card read as v1), failed,
+    restored, passed."""
+    return _v2_part4("792")
+
+
+def check_793_the_v2_config_runs_small_calls_through_the_claude_api_generator():
+    """D-1013, D-1025 (NEG-SYNTH-A, REPLIES-A): config/neg_synth_v2.json declares call_mode small_calls and its
+    generation.api_generator active (the same block and registry roles as config/neg_synth.json; generator_family OLMo
+    and families_never_generator unchanged, so the default path still refuses Claude). A 1-item v2 development card
+    runs end to end through tools/neg_synth_api.ApiGenerator on a fake client (the registry's alias on its live list;
+    no network, no key file: a fixture key loader read once and never written): the conditional_offer and earlier
+    calls are asked, each call writes one reply record, the cost from config/pricing.json is recorded and stays under
+    the cap, and `neg_synth.py assemble --config config/neg_synth_v2.json --generator-mode api` writes the item with
+    its provenance row. A cap under the item's spend stops the step before the call that would pass it; a deprecated
+    model record, or no deprecations-page reading, stops it (the latter before the key is read). Proofs api_small_v2,
+    api_v2_cap and api_v2_deprecated of tools/neg_synth_v2_part4_checks.py, neutralised (four statement versions;
+    no worst case counted; no model record scan), failed, restored, passed."""
+    return _v2_part4("793")
+
+def check_796_safe_delete_counts_hard_links_from_lstat_and_keeps_outside_copies():
+    """Beta row 29 (#328, DELETE-SAFE-A): tools/loop/safe_delete.py counts hard-linked files with os.lstat on
+    the full path (scandir's st_nlink is 0 on Windows); a temporary folder with a file, a hard link to it and
+    a plain file reports 2 hard-linked files in the dry run, and --execute removes the names while a copy
+    outside the folder stays intact. No refusal rule or deletion behaviour changed. Runs
+    tools/loop/safe_delete_checks.py on temporary folders, neutralise, fail, restore, pass."""
+    loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
+    if loop not in sys.path:
+        sys.path.insert(0, loop)
+    from safe_delete_checks import check
+    result = check()   # one string, "PASS ..." or "FAIL ..."; the gate unpacks (status, detail)
+    return ('PASS' if str(result).startswith('PASS') else 'FAIL'), result
+
+def check_794_the_review_desk_shows_english_by_default_and_turkish_on_choice():
+    """DESK-A, DESK-L (beta row 47): scripts/ui/desk.html keeps every sentence it shows once, in one table
+    (DESK_TEXT) with an English and a Turkish text under one key: both present, the Turkish different except
+    for the words both languages spell alike, the same {parts}, no em dash, no key unused or missing, and no
+    table sentence written again in the code or the fixed markup. The page's own view functions run in Node on
+    the same fixtures in both languages: English shows its texts, Turkish shows its own with no English sentence
+    of the table left on any Turkish screen, sealed screens counts and timings only in both, the server's model
+    mark and messages unchanged. On a stand-in document, choosing Turkish changes the fixed texts, the document
+    language and the stored choice and calls no request; the stored choice is read at the next load; with
+    storage blocked or absent the page is English; a missing Turkish text falls back to English. No server and
+    no pipeline. Runs scripts/review_desk_language_checks.py: neutralised twice (a Turkish text emptied; an
+    English sentence written into the code again), each failed, restored, passed. Needs node; without it says
+    it did not run."""
+    from review_desk_language_checks import run_check
+    return run_check()
+
+def _speed_switch(number):
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from speed_switch_checks import run_group
+    return run_group(str(number))
+
+
+def check_797_the_next_batch_entry_is_uploaded_while_the_workload_runs():
+    """v105:A1, SPEED_PLAN_V1 rank 2 (config/speed_switches.json controller_overlap, false as shipped; the
+    sealer writes the manifest's speed block only when it is on): the real controller execute() on a four-entry
+    mocked batch sends each later entry's sealed files into its stage folder after the previous workload's
+    detached start and before its first poll, parks, places, checks the project archive against its sealed
+    digest and extracts it in one remote step (batch_place), packs and hashes the evidence in one step
+    (evidence_pack_hash), and every entry's evidence verifies; a failed upload sends that entry back to the old
+    steps; without the block every phase is as before. D-775: a bundle sealed with --no-controller-overlap
+    has the manifest of one sealed with the switch off. Runs tools/speed_switch_checks.py: neutralised (the
+    place step's digest check dropped; the switch read as off; the flag ignored), failed, restored, passed."""
+    return _speed_switch(797)
+
+
+def check_798_image_layers_are_sealed_by_default_for_an_exposed_bundle_with_the_copy():
+    """v105:A1, SPEED_PLAN_V1 rank 4 (image_layers_default, false as shipped; IMAGE_PLAN section 8): the
+    sealer's default_image_layers seals the layer spec of an exposed B3 or B1 bundle carrying the asset-copy
+    declaration, its env layer from image_env_manifest, and none for a sealed bundle, another arm, a recorded
+    no-copy reason or an archive held on the filesystem only; given image flags are kept, --no-image-layers
+    opts out; off nothing changes. Runs tools/speed_switch_checks.py: neutralised, failed, restored, passed."""
+    return _speed_switch(798)
+
+
+def check_799_the_cached_constraint_mask_admits_the_same_set_at_every_step():
+    """v105:A1, SPEED_PLAN_V1 rank 5 (cached_constraint_mask, false as shipped; DECODING-B unchanged): the
+    compact producer's FastAdmitted (scripts/contract_decoding.py) gives the walked admitted set at every
+    state reached character by character along valid, duplicate, escaped and refused replies on the fixture
+    tokenizer, the stand-in model writes the same reply with the same counts for every failure kind on and
+    off, and the envelope grammar is untouched. Runs tools/speed_switch_checks.py: neutralised (blank closes
+    admitted; prefix tokens dropped), failed, restored, passed."""
+    return _speed_switch(799)
+
+
+def check_805_a_statement_retry_asks_only_the_failing_versions_and_the_new_example_is_held_to_its_rules():
+    """D-1079, D-1080 (GEN_API4; NEG-SYNTH-A): config/neg_synth_small_calls_v2.json declares statement_retry
+    failing_fields, and tools/neg_synth_small.py then asks a statement retry only for the versions a problem code
+    names (of equal versions, all but the first of each group, the first listed among the kept), shows the written
+    versions as kept and only the asked versions' lines of the worked example, and checks the retry against the full
+    statement example; five retry reply shapes (a WORDING line, no label, a reply at the allowance, all five lines
+    rewritten, a copy of the example) leave every good version byte-equal. The new example shares no five-word run
+    with the templates, the retry context, the rules, the preamble or the v2 config, has five distinct lines inside
+    the statement band with a clean parse and no option or identifier word; the revision and earlier prompts name the
+    wording's own next word (defined also when none follows) and no prompt keeps a {...} placeholder; the v1 file's
+    retry asks every version with its prompt byte for byte as before; the largest prompt is held against the
+    3,500-token limit. Proofs statement_retry and statement_example of tools/neg_synth_v2_part4_checks.py,
+    neutralised (the gate off; the example borrowing the rules' words and no next word), failed, restored, passed."""
+    return _v2_part4("805")
+
+def check_806_the_retry_detail_own_field_asks_each_retry_about_its_own_field_and_shows_the_earlier_call_its_revision():
+    """D-1082 (GEN_API4 remedies R1 to R3; NEG-SYNTH-A): config/neg_synth_small_calls_v2.json declares retry_detail
+    own_field (v2 only, never read by the validator), and tools/neg_synth_small.py then (R1) names, per asked field,
+    the measured word count, the direction and the limit in the retry reason and shows only that field's band line
+    (the earlier retry says its limit is the revision's); (R2a) shows a title, agreed, chapeau or slot retry the asked
+    label's line of its own call type's example and checks the reply against that example and the old WORDING retry
+    example together; (R2b) asks a statement retry in an explicit pass after the other retries, from the problems
+    computed again on the reply as it stands (a refreshed statement is a new first writing, its refresh marked apart
+    in the call log, a version it blanks the only one asked, the good ones byte-equal); (R3) shows the earlier call,
+    its retry and the one after a slot's wording was written again the slot's revision with the instruction to share
+    no run of five or more words with it after the opening words, and the revision's retry the kept earlier version,
+    the revisions asked before the earliers by an explicit order key, the earlier prompt still carrying no statement,
+    stance, party or round; the largest earlier and revision prompts stay under the 3,500-token limit, and with the
+    key absent (the v1 file, the v2 file without it) every prompt and retry field of each new branch is as before.
+    Proofs own_reasons, own_example, own_example_dual, own_refresh, own_earlier, own_order, own_budget and
+    own_v1_bytes of tools/neg_synth_v2_part4_checks.py, each neutralised, failed, restored, passed."""
+    return _v2_part4("806")
+
+
+def check_807_the_extra_review_round_1_findings_are_closed_behind_retry_detail_own_field():
+    """D-1082 round 1 (the operator's 18:55 word; NEG-SYNTH-A): the eight findings of the extra review of bc696971, each
+    behind retry_detail own_field of config/neg_synth_small_calls_v2.json so the v1 file and the key-absent path are as
+    before: (1) a revision or earlier version blanked by the start check is retried with the opening-words reason;
+    (2) the earlier worked example keeps its own start; (3) the four start prompts say to put no punctuation mark
+    directly after the last kept word and no quotation marks around the line; (4) a revision and an earlier version
+    written after a slot retry are first writings with one retry in an explicit pass; (5) the example tails hold a
+    subject word in every five-word window and share no five-word run with any other string of the file; (6) a reply
+    at the allowance keeps its last field when a later label line followed it (the allowance figure does not move, a
+    cut field is still blanked); (7) the chapeau retry says to share no five-word run with the wordings; (8) the
+    earlier prompts and retries list the siblings' revisions and earlier versions; the lengthened prompts stay under
+    the 3,500-token limit. Proofs r1_examples, r1_start_reason, r1_start_sentence, r1_rewritten, r1_at_allowance,
+    r1_siblings, r1_chapeau, r1_budget and r1_v1_bytes of tools/neg_synth_v2_part4_checks.py, each neutralised, failed,
+    restored, passed."""
+    return _v2_part4("807")
+
+
+def check_808_a_refused_table_request_completes_and_legal_analyst_keeps_its_verdict():
+    """#321 (beta rows 20 and 39), D-947, OPEN_ITEMS 175: the four half-finished tables of the table tool
+    measurement. The compact producer's refusal object is withheld on the changed-input retry's own asks
+    (config/contract_decoding.json last_ask_refusal "withheld"; semantic_waves.changed_input_retry marks
+    them `_last_ask`; contract_decoding.for_call decodes them without it), so a two-span request refused
+    on its first ask completes, as 1872a2acdac6, 3fbb76b81239 and 43ee685e8150 could not; a first ask
+    still admits it, a valid reply is unchanged, the reply record carries refusal_withheld and
+    refusal_prevented; "admitted" restores the earlier language. LEGAL_ANALYST decodes under the
+    envelope constraint (config/envelope_decoding.json), so an item cannot close before its verdict
+    (6643c8e64d5d). Runs tools/half_finished_tables_checks.py on the live _run_one with fixture
+    dispatches and a stand-in model: each proof neutralised, failed, restored and passed."""
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from half_finished_tables_checks import check
+    return check()
+
+
+def _doc_graph(number):
+    from doc_graph_checks import check
+    return check(number)
+
+
+def check_809_the_ontology_switch_off_or_absent_is_the_passage_pair_step_byte_for_byte():
+    """INFRA-058 draft (D-1096, ratified for integration; ONTOLOGY-RELATIONS-A): config/ontology_runtime.json
+    ships mode off, and with it off or absent scripts/passage_pairs.py prepare and review give the same prepared
+    record, the ranker's pairs exactly, the same rows and the same prompts, words and embedding rankings both.
+    Proof of scripts/doc_graph_checks.py neutralised (the switch ignored), failed, restored, passed."""
+    return _doc_graph(809)
+
+
+def check_810_a_refused_ontology_switch_stops_main_with_exit_9_before_any_model_call():
+    """INFRA-058 draft: relations without the ratified amendment, relations unapproved, gnn even with the
+    amendment, an unknown key, an unknown consumer and an unreadable switch each stop pipeline.main at
+    run_options.configure (ontology_runtime.boot) with exit 9 before any key load, cost tracker or wrapper; off
+    and absent pass; relations with a fixture ratified amendment passes and writes audit/ontology_runtime.json.
+    main keeps its pinned hash. Neutralised (the hook dropped), failed, restored, passed."""
+    return _doc_graph(810)
+
+
+def check_811_the_document_graph_is_structural_and_deterministic():
+    """INFRA-058 draft: scripts/doc_graph.py builds the run-scoped graph from the document's units and passages
+    with heading-tree and declared cross-reference edges only (config/relation_patterns.json through
+    relation_extract), the same whatever the units' order or words; unit pairs rank by fewest edges, ties in
+    document order. Neutralised (a word-made edge; the handed order kept), failed, restored, passed."""
+    return _doc_graph(811)
+
+
+def check_812_graph_proposals_mix_into_the_ranker_pairs_inside_the_limit():
+    """INFRA-058 draft: passage_pairs.mix keeps the judged set inside config/passage_pairs.json limit, gives at
+    most graph_pairs places to graph proposals the ranker did not make, keeps the ranker's order, never a pair
+    twice, and marks each pair proposed_by embedding, graph or both on its row. Neutralised (over the limit; a
+    duplicate), failed, restored, passed."""
+    return _doc_graph(812)
+
+
+def check_813_the_pair_question_never_shows_who_proposed_the_pair():
+    """INFRA-058 draft: in relations mode every prompt is the unchanged template on the two passages, equal to
+    off's for the same pair; proposed_by and the graph distance never reach a prompt. Neutralised (the source
+    appended to graph pairs' questions), failed, restored, passed."""
+    return _doc_graph(813)
+
+
+def check_814_the_passage_pair_step_opens_no_ontology_store_in_either_mode():
+    """INFRA-058 draft: with the switch off and in relations mode the passage pair step opens no file under
+    ontology/stores or ontology/versions (an audit hook on every open) and changes nothing there. Neutralised
+    (the graph reading the store), failed, restored, passed."""
+    return _doc_graph(814)
+
+
+def check_815_the_two_arms_differ_only_in_their_pairs():
+    """INFRA-058 draft: with a stand-in judge the off and relations arms share passages, config and the records
+    and prompts of every pair both judge; the rows differ only by ontology, proposals and judged_by_proposer.
+    Neutralised (the source written into a finding), failed, restored, passed."""
+    return _doc_graph(815)
+
+
+def check_816_empty_and_populated_ontology_stores_give_identical_pair_findings():
+    """INFRA-058 draft (beta plan C1): an empty and a populated ontology store give identical pairs, findings,
+    rows and prompts with the switch absent, off and in relations mode. Neutralised (a review that reads the
+    store), failed, restored, passed."""
+    return _doc_graph(816)
+
+
+def check_817_the_beta_readings_scorer_composes_the_declared_functions():
+    """D-1115: benchmark/baselines/beta_read.py, the one scorer of record of the beta ContraDoc and SciTab
+    readings, on fixtures only: k = 1 and the level split over the two named claims; the BCa paired cluster
+    bootstrap of score_negotiation on Counter parts, its statistic on the full sum gate_score.measure; the
+    chance test at cluster level (chance_test on ContraDoc, a within-table shuffle and whole-table sign flip
+    on SciTab); coverage first (D-871); the section 10 bars in words; empty counts and listing; the B1 arm
+    from replay passes by choose_group; the cloud arm one run a group, a group not run never all-abstain;
+    Shimmer's arm with every item; the keys read by the scorer only; the report written once. Runs
+    benchmark/baselines/beta_read_checks.py in its own process."""
+    import re
+    import subprocess
+    script = ROOT / "benchmark" / "baselines" / "beta_read_checks.py"
+    try:
+        done = subprocess.run([sys.executable, "-X", "utf8", str(script)], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=600,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return "FAIL", "beta_read_checks.py did not finish in 600 seconds"
+    lines = [l for l in done.stdout.splitlines() if l.strip()]
+    failed = [l for l in lines if l.startswith("FAIL ")]
+    summary = [re.fullmatch(r"(\d+) of (\d+) beta_read proofs pass", l.strip()) for l in lines]
+    summary = [m for m in summary if m]
+    whole = (len(summary) == 1 and summary[0].group(1) == summary[0].group(2) and int(summary[0].group(2)) >= 12
+             and any(l.startswith("PASS ") for l in lines) and not failed)
+    detail = (lines[-1] if lines else "no output") + ("; " + "; ".join(failed[:5]) if failed else "")
+    if done.returncode != 0 and not failed:
+        detail += "; exit %d: %s" % (done.returncode, (done.stderr or "").strip()[-300:])
+    if done.returncode == 0 and not whole:
+        detail += "; no summary line with every proof (at least 12) passing"
+    return ("PASS" if done.returncode == 0 and whole else "FAIL"), detail
+
+
+def _shimmer_system(number):
+    """QUOTE-CHECKED-A proofs run in their own process (scripts/shimmer_system_checks.py N): the readers they
+    exercise install process-wide replacements (the v2 label set and B1 floor) that must not reach other checks."""
+    import subprocess
+    script = SCRIPTS / "shimmer_system_checks.py"
+    try:
+        done = subprocess.run([sys.executable, "-X", "utf8", str(script), str(number)], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=600,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return "FAIL", "shimmer_system_checks.py %d did not finish in 600 seconds" % number
+    lines = [l for l in done.stdout.splitlines() if l.strip()]
+    last = lines[-1] if lines else "no output: " + (done.stderr or "").strip()[-300:]
+    ok = done.returncode == 0 and last.startswith("PASS %d " % number)
+    return ("PASS" if ok else "FAIL"), last
+
+
+def check_818_the_shipped_system_is_quote_checked_and_an_unknown_value_exits_9():
+    """QUOTE-CHECKED-A (D-1150, D-1152 phase A): config/shimmer_system.json declares `system: quote_checked`
+    (B3 and B1, the selection line carried), read by scripts/shimmer_system.py at call time. An unknown value, an
+    extra key at either level, a rule source whose bytes differ from the declared SHA-256 and an unreadable file
+    each exit 9 at boot; frozen_baseline boots and is never composed. Neutralised (a fixture declaring
+    frozen_baseline), failed, restored, passed."""
+    return _shimmer_system(818)
+
+
+def check_819_the_system_composes_by_quote_reads_own_rule():
+    """QUOTE-CHECKED-A: shimmer_system.gate, compose_rows and compose_item call quote_read.py's own
+    quote_gate_detail and build_quote_arm (no second copy of the rule) and give its finals on every case: the
+    pipeline unreadable, differing with a passing finding, with no finding, with no passing finding, equal, B1
+    unreadable, both unreadable, an 11 character quote, a one-token quote, a claim_not_met quote_b not in the
+    text, a case change, 1,000 against 1000. Neutralised (the gate forced true), failed, restored, passed."""
+    return _shimmer_system(819)
+
+
+def check_820_light_run_runs_the_declared_system_and_refuses_one_arm():
+    """QUOTE-CHECKED-A: under quote_checked tools/loop/light_run.py run takes its arms from the declaration,
+    refuses --arms B3 before any git call or launch, plans B3,B1 as the system, admits one arm only with
+    --component REASON and plain Shimmer only with --frozen-baseline REASON at the declared frozen commit; plan.json
+    carries the system record; an unknown system exits 9. Neutralised (the system rule skipped), failed,
+    restored, passed."""
+    return _shimmer_system(820)
+
+
+def check_821_system_read_prints_the_composed_system_first():
+    """QUOTE-CHECKED-A: benchmark/baselines/system_read.py prints "Shimmer (quote-checked)" with the composed
+    figure first, its kept and taken counts and rule 1 replacements beside it, then the pipeline alone and B1; a
+    set with no quote fields shows (c) in its place with the reason; the recorded reader's arm names (a) to (d)
+    stay; the v2 label set and B1 floor install after their known samples; under frozen_baseline it refuses.
+    Neutralised (the headline taken from the pipeline-alone rows), failed, restored, passed."""
+    return _shimmer_system(821)
+
+
+def _quote_checked_step(number):
+    """Phase B proofs of the quote-checked system run in their own process (scripts/quote_checked_step_checks.py N):
+    they import the pipeline and the rule module and patch module attributes that must not reach other checks."""
+    import subprocess
+    script = SCRIPTS / "quote_checked_step_checks.py"
+    try:
+        done = subprocess.run([sys.executable, "-X", "utf8", str(script), str(number)], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=600,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return "FAIL", "quote_checked_step_checks.py %d did not finish in 600 seconds" % number
+    lines = [l for l in done.stdout.splitlines() if l.strip()]
+    last = lines[-1] if lines else "no output: " + (done.stderr or "").strip()[-300:]
+    ok = done.returncode == 0 and last.startswith("PASS %d " % number)
+    return ("PASS" if ok else "FAIL"), last
+
+
+def check_825_the_in_run_step_boots_only_under_quote_checked_with_its_amendment():
+    """Phase B (docs/QUOTE_CHECKED_SYSTEM_DELTA_DRAFT.md): pipeline._quote_checked_startup_guard decides the in-run
+    step once at start. The shipped declaration (no in_run_step) boots quote_checked with the step off; in_run_step on
+    with no operator-approved amendment in a fixture copy of the constitution is refused (main prints it and exits 9);
+    on under the draft's own amendment JSON runs, ratified by its id; frozen_baseline runs none; an undeclared value is
+    refused. Neutralised (the amendment always found), failed, restored, passed."""
+    return _quote_checked_step(825)
+
+
+def check_826_resolved_rules_make_no_call_and_each_unresolved_rule_one():
+    """Phase B: scripts/quote_checked_step.run gates every (document, rule) through quote_read's own
+    quote_gate_detail on a fixture bus (a passing finding, an unpassed finding, none): the resolved rule makes no call
+    and each unresolved rule exactly one; the counts are quote_read's. Neutralised (the gate never passing), failed,
+    restored, passed."""
+    return _quote_checked_step(826)
+
+
+def check_827_each_unresolved_rule_makes_one_judge_call_with_one_reply_record():
+    """Phase B: pipeline._quote_checked_step with a mocked JUDGE backend asks through _narrow_ask, one call and one
+    reply record per unresolved rule, its id joined in audit/quote_gate.json with the question's SHA-256, the model and
+    the adapter off. Neutralised (a narrow call asked twice), failed, restored, passed."""
+    return _quote_checked_step(827)
+
+
+def check_828_the_bare_outcome_is_marked_and_never_promoted():
+    """Phase B: an unresolved rule's bare answer is marked as the bare model's (model-written, not checked by Python),
+    its reply recorded not_promoted, the bus untouched, a resolved rule marked quote checked, no quote in
+    audit/quote_gate.json, and one run summary line with the counts. Neutralised (the not_promoted outcome dropped),
+    failed, restored, passed."""
+    return _quote_checked_step(828)
+
+
+def check_829_frozen_baseline_and_the_step_off_run_no_step():
+    """Phase B: under frozen_baseline (with quote_checked's step declared on and the amendment present) and under the
+    shipped declaration (step off) the pipeline's step makes no call, writes no reply record, no quote_gate.json and no
+    summary line. Neutralised (the step read as on whatever the system), failed, restored, passed."""
+    return _quote_checked_step(829)
+
+
+def check_830_the_equality_count_reads_classes_on_fixtures():
+    """Phase B, change.equality: tools/quote_checked_equality.py counts the in-run bare classes identical to recorded B1
+    classes (n of N), resolved items, missing rows and missing B1 classes apart, both forms named; it writes its report
+    once. Fixtures only. Neutralised (the outcome compared in place of its class), failed, restored, passed."""
+    return _quote_checked_step(830)
+
+
+def check_831_pipeline_main_returns_9_before_any_wrapper_without_the_amendment():
+    """Phase B (review fix 2): pipeline.main itself, with a fixture system file declaring in_run_step on and a fixture
+    constitution without the amendment, prints the refusal and returns 9; no wrapper is built, no reply recorded, the
+    step does not run. Neutralised (main compiled with the guard's return 9 taken out: it runs past the guard),
+    failed, restored, passed."""
+    return _quote_checked_step(831)
+
+
+def check_832_only_the_last_approved_system_composition_ratifies_the_step():
+    """Phase B (review fixes 3, 4): shimmer_system.in_run_ratified ratifies only an amendment with operator_approved
+    exactly true, of kind system_composition, whose change names config/shimmer_system.json, quote_checked,
+    doc_judge and audit/quote_gate.json; names in a title or reason are never read; the last approved amendment whose
+    change names config/shimmer_system.json decides, so a later revocation switches the step off. Thirteen fixture
+    constitutions. Neutralised twice (the first match deciding over the whole amendment text; operator_approved read
+    as truthy), each failed, restored, passed."""
+    return _quote_checked_step(832)
+
+
+def check_833_a_bad_step_contract_or_question_config_refuses_at_boot():
+    """Phase B (review fix 5): with the step on and ratified, pipeline._quote_checked_startup_guard also runs
+    quote_checked_step.boot_refusal: no agent declaring the doc_judge task, the task in another form, or an
+    unreadable doc_judge question config refuses at boot (main exits 9) before any model call. Neutralised (the boot
+    refusal skipped), failed, restored, passed."""
+    return _quote_checked_step(833)
+
+
+def check_834_judge_resolves_to_b1s_model_with_the_adapter_observed_off():
+    """Phase B (review fix 6): the real AgentWrapper for the agent declaring doc_judge, under the local profile as
+    pipeline.main remaps it, resolves to the backend and model of B1's groups (doc_judge_prompt_j1.json), and its
+    loader (stubbed, no model loaded) takes that model through the shared loader in base and final mode with the
+    adapter state observed from the backend's identity: off, as B1's base checkpoint. Neutralised (JUDGE's local
+    entry swapped for another model), failed, restored, passed."""
+    return _quote_checked_step(834)
+
+
+def check_835_unsafe_document_ids_and_duplicate_rule_ids_are_refused():
+    """Phase B (review fixes 9, 12): a document id that is not a plain file name and a rule id two rules carry are
+    recorded refused in audit/quote_gate.json, never gated, written or asked. Neutralised twice (the file-name test;
+    the duplicate test), each failed, restored, passed."""
+    return _quote_checked_step(835)
+
+
+def check_836_the_reviewed_document_shows_the_bare_answer_at_its_unit():
+    """Phase B (review fix 8a, READABLE-A, HONEST-OUTPUT-A): after the step, the document's pairing record (and
+    audit/pairing_map.json) carries the bare rows, and reviewed_document.render shows each unresolved rule's bare
+    answer at the unit its quote stands in, marked on the answer's line as the bare model's, model-written, not
+    checked by Python, not promoted, with the count in the header; Shimmer's unpassed finding is still shown and
+    marked. The desk serves the same file. Neutralised (the bare rows not read), failed, restored, passed."""
+    return _quote_checked_step(836)
+
+
+def check_837_the_negotiation_advice_renders_as_a_word_draft_with_tracked_changes():
+    """NEG-ADVICE-DOCX-A (Seckin 2 Dec 2026 23:26, for the beta): scripts/neg_advice_docx.py renders one saved
+    advice answer against the document it advises on into a .docx through scripts/docx_builder.py. On an invented
+    fixture in a temporary folder, the produced zip is opened: a checked counter's wording is a real w:ins over a
+    w:del of the proposal text, its reasoning and quote a margin comment by the advising agent; an entry whose quote
+    is not in the document is no tracked change and stands apart with finding_record.MODEL_FINDING_MARK
+    (HONEST-OUTPUT-A), as do the trades; malformed replies and an entry for an unknown proposal id render, each part
+    apart with the mark and its reason; every render runs with sockets blocked and loads no model library; a game
+    item, a non-.docx output and an output over an input are refused; the render in the second language (tr)
+    carries its mark and every text has a tr row; the demo offers a draft only when its source record names a
+    declared development case; the inputs are byte for byte unchanged. Neutralised three times (the quote gate
+    passing every entry; the insert as a plain run; the drafter as comment author), each failed, restored, passed.
+    Runs scripts/neg_advice_docx_checks.py."""
+    from neg_advice_docx_checks import check
+    return check()
+
+
+def check_824_a_sealed_set_runs_at_a_declared_variant_commit_only():
+    """D-1162 launch path L1: tools/loop/light_run.py accepts a sealed set planned at commit P at a run commit C
+    only through an entry of config/sealed_set_variants.json naming that sealed set, P and C, when P is an
+    ancestor of C and the files that differ (git diff --no-renames) are a non-empty subset of the entry's
+    `allowed_files` (shipped: NEW_CD_FRESH60, config/ontology_runtime.json alone), read at call time; the variant,
+    the allow-list's SHA-256 and each changed file's blob SHA-256 go into plan.json and light_run_summary.json.
+    Proved in its own process on a throwaway git repository (tools/loop/sealed_variant_checks.py): the planned
+    commit, the declared allowed-only descendant (admitted, recorded), an undeclared run commit, another set name,
+    another changed file, a non-descendant and a missing allow-list (refused). Neutralised (an entry allowing the
+    other file), failed, restored, passed."""
+    import subprocess
+    script = ROOT / "tools" / "loop" / "sealed_variant_checks.py"
+    try:
+        done = subprocess.run([sys.executable, "-X", "utf8", str(script)], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=300,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return "FAIL", "sealed_variant_checks.py did not finish in 300 seconds"
+    lines = [l for l in done.stdout.splitlines() if l.strip()]
+    last = lines[-1] if lines else "no output: " + (done.stderr or "").strip()[-300:]
+    ok = done.returncode == 0 and last.startswith("PASS sealed-set commit variants")
+    return ("PASS" if ok else "FAIL"), last
+
+
+def _neg_position_checks(number):
+    tools = str(Path(__file__).resolve().parents[1] / 'tools')
+    if tools not in sys.path:
+        sys.path.insert(0, tools)
+    from neg_position_checks_checks import run_group
+    return run_group(number)
+
+
+def check_838_the_advisor_position_checks_fire_on_their_faults_and_stay_silent_otherwise():
+    """D-1245 (new Shimmer, fixes 2 to 5; NEG-ADVISOR-A): benchmark/baselines/neg_position_checks.apply, run on a
+    synthetic item and replies built here, leaves a consistent reply as it is with every count 0, and each rule fires
+    on the reply built to trip it: a cut-off or comma-broken reply is repaired in form only (no object: unrepaired;
+    one retry through ask_again), an entry the internal check called unsupported is dropped (or replaced by its one
+    retry), a conflict with accept is flagged and kept, position ids of another article or proposal leave the reasons,
+    an on_record quote is filled from the advised party's latest position, on_record and a label with no own position
+    become inferred and not_stated, a draft-text or another proposal's quote is removed (a short quote never matches),
+    the advised party leaves its own alignment lists, an accept of a red-line proposal is withdrawn and a trade giving
+    it removed; neg_advisor.answers_from_texts applies them only with position_checks on. D-1249: neg_advisor.run,
+    through a mocked generate, asks one JSON retry for a reply no repair reads and one retry naming the entries its
+    audit called unsupported, audits each retried entry again and keeps it only when that audit is not unsupported,
+    writes the retry records under position_retries (the pass folder keeps one per prompt) and the per-answer counts
+    on each row, and answers() reads them again, held to their rendering; Reviews A and B: a JSON-retried reply is
+    judged by its own re-audit, the row's audit is the post-retry one, each answer counts its extra calls, and a
+    relabelled entry keeps the model's label as conflict_model. Group 838 of
+    tools/neg_position_checks_checks.py, neutralised (red lines emptied, every position taken as own, repair off,
+    unsupported drop off, retries never asked, JSON retry not re-audited, stale audit kept, alignment-self
+    removal off, quote refill off, reasons removal off), failed, restored, passed."""
+    return _neg_position_checks("838")
+
+
+def check_839_the_advisor_position_block_is_off_as_shipped_and_refused_when_unknown():
+    """D-1245 (new Shimmer, fix 1; NEG-ADVISOR-A): with position_checks absent or "off" the system advice prompt is
+    the shipped rendering byte for byte (B1 always); with it on (the shipped config plus the switch
+    and the texts of benchmark/baselines/neg_position_block.json, nothing else) the
+    instructions open with the Python-built block per proposal: the advised party's positions latest first with the
+    red line marked, or none, the other parties' positions, the whole article marked, the declared rule; a prompts
+    file built with it on loads; an unknown value, the key on another group, the key with the stepwise method and
+    missing block texts, or the switch with the system audit not deciding by choice, are refused when the config
+    is loaded. Group 839 of tools/neg_position_checks_checks.py,
+    neutralised (the block left empty, the load refusal off), failed, restored, passed."""
+    return _neg_position_checks("839")
 
 
 CHECKS = [
@@ -29314,6 +30593,236 @@ CHECKS = [
      check_709_storage_accrues_piecewise_at_each_budget_change_rate_never_below_the_old_reading),
     ("710 The generator and the labeller share the OLMo family only under the declared same-family rule; Granite 8B is the inactive fallback (D-955)",
      check_710_the_generator_and_the_labeller_share_the_olmo_family_under_the_same_family_rule),
+    ("712 The time study reads the split by phase and attributes only recorded factors (#202)",
+     check_712_the_time_study_reads_the_split_by_phase_and_attributes_only_recorded_factors),
+    ("713 The redaction matcher reads HTML-entity spans and other-script digits in either direction, in linear time (beta item 65, #190, bound)",
+     check_713_the_matcher_reads_entity_and_other_script_digit_forms),
+    ("714 The sensitive mode ships inactive with no default floor and scrubs an operator-declared span from a nested record (beta item 46, #313)",
+     check_714_the_sensitive_mode_ships_inactive_with_no_default_floor_and_scrubs_a_declared_span),
+    ("720 The counterfactual step computes acceptance in Python and shows the other tables and the rule (issue #312)",
+     check_720_the_counterfactual_step_computes_acceptance_in_python_and_shows_the_other_tables_and_the_rule),
+    ("721 The counterfactual answer is read against Python's figures and never promoted (issue #312)",
+     check_721_the_counterfactual_answer_is_read_against_pythons_figures_and_never_promoted),
+    ("722 The counterfactual step is off by default and takes the development split only (issue #312)",
+     check_722_the_counterfactual_step_is_off_by_default_and_takes_the_development_split_only),
+    ("730 The generator's sealed pass: briefs built on the laptop, one reply record a prompt, replies read into the files assemble accepts (D-955)",
+     check_730_the_generator_pass_rides_the_replay_pass_and_its_replies_assemble),
+    ("731 The generator sees structure only: briefs equal the cards' own, no hidden field or label at any depth, the pre-registration named by digest (D-955)",
+     check_731_the_generator_sees_structure_only_and_the_prereg_is_named),
+    ("732 The generator comes from the sealed cache by the family rule and decodes under the frozen policy read at call time (D-955, DECODING-A)",
+     check_732_the_generator_comes_from_the_sealed_cache_and_decodes_under_the_frozen_policy),
+    ("733 The 24-item generation trial is declared as its own development set with a fixed first-pass threshold, never the pilot or the validation set (D-955)",
+     check_733_the_generation_trial_set_is_declared_never_the_pilot_or_the_validation_set),
+    ("734 The first-pass validator rate is reported by reason beside the pre-registered threshold, counts only (D-955)",
+     check_734_the_first_pass_validator_rate_is_reported_by_reason_beside_the_threshold),
+    ("735 The PreCompact hook writes a compaction summary with Done, Open and Decisions taken, from the loop's own files, no model (open item 185, D-972)",
+     check_735_the_precompact_hook_writes_a_compaction_summary_with_three_sections),
+    ("757 Small-call mode builds one item from labelled-line calls, Python assembles it and the validator accepts it (D-999)",
+     check_757_small_calls_assemble_one_valid_item_from_labelled_lines),
+    ("736 Single mode (and an absent call_mode) keeps attempt 4's prompts and prompts file byte for byte (D-999)",
+     check_736_single_mode_stays_byte_identical_to_attempt_4),
+    ("737 A failed field is retried by a call that asks for it alone, counted by kind, within the declared limit (D-999)",
+     check_737_a_retry_per_field_is_recorded_by_kind_and_limited),
+    ("738 In small-call mode the option mark has a leading boundary and an optional plural ending (D-999, review defect 1)",
+     check_738_the_small_call_option_mark_has_boundaries_and_plurals),
+    ("739 The rented pass runs small calls, leaves one reply record per call and prints counts only (D-999)",
+     check_739_the_rented_pass_drives_small_calls_one_record_a_call),
+    ("740 A call whose prompt tokens plus allowance pass the declared limit is refused, never generated, counted as a failed field (D-999)",
+     check_740_a_call_over_the_token_budget_is_refused_and_counted),
+    ("741 Each call's new-token allowance comes from the declared bands, and a reply at the allowance fails its last field (D-999)",
+     check_741_each_call_gets_its_declared_allowance_and_the_cap_is_a_failed_field),
+    ("742 A call's answer is seeded with its first label and cut after the expected labelled lines (D-999)",
+     check_742_a_reply_is_seeded_with_its_first_label_and_cut_after_the_expected_lines),
+    ("743 A field sharing a run of five or more words with the call type's worked example fails and is retried (D-999)",
+     check_743_a_field_copying_the_worked_example_fails),
+    ("744 Before any generation the pass checks max_position_embeddings, the generation config, and one start marker per prompt (D-999)",
+     check_744_the_preflight_holds_the_model_the_marker_and_the_generation_config),
+    ("745 The staged smoke runs item 1, then the others, each stage into its own folder (D-999)",
+     check_745_the_staged_smoke_runs_item_one_then_the_rest),
+    ("746 The laptop reader checks each call against its digest and rebuilds the assembled reply per item (D-999)",
+     check_746_the_laptop_reader_holds_every_call_to_its_digest),
+    ("747 The reader computes the pre-registered field-level and item-assembly measures from the read folder alone (D-999)",
+     check_747_the_measures_are_the_pre_registered_field_level_and_item_assembly_ones),
+    ("748 The stop line is read off the pre-registered floor: stop, continue or pass, counts only (D-999)",
+     check_748_the_stop_line_reads_the_floor_and_the_continue_band),
+    ("749 Single mode rates replies with the scorer's own option pattern, identical to attempt 4's code on the same replies (D-999, review defect 1)",
+     check_749_single_mode_rates_with_the_scorer_pattern_as_attempt_4_did),
+    ("750 A missing WORDING or REVISION line fails its slot and shifts no later slot (D-999, review defect 2)",
+     check_750_an_article_reply_is_read_as_wording_revision_pairs_in_order),
+    ("751 A stray declared label uses no place, a bare label takes the next line, a parse loss is its own reason (D-999, review defect 3)",
+     check_751_only_expected_labels_use_a_place_and_a_bare_label_takes_the_next_line),
+    ("752 When a slot retry replaces a wording, the statements about it are asked again from the new text (D-999, review defect 4)",
+     check_752_a_statement_is_asked_again_when_its_wording_is_replaced),
+    ("753 The model's max_position_embeddings is held to limits.required_max_position_embeddings of the template (D-999, review defect 5)",
+     check_753_the_position_limit_is_the_declared_figure_not_a_typed_one),
+    ("754 A missing or unreadable generation_config.json fails the preflight, stops the run and is recorded (D-999, review defect 6)",
+     check_754_an_absent_or_unreadable_generation_config_stops_the_run_on_the_record),
+    ("755 The first call actually generated carries the prompt id once, a refused call writes no record, the item row names that call (D-999, review defect 7)",
+     check_755_the_first_generated_call_carries_the_prompt_id_once),
+    ("756 A small-call pass takes the stage argument, else the file's stage (the variable only if it agrees), and writes each stage to a new folder (D-999, review defect 8)",
+     check_756_a_small_pass_needs_an_explicit_stage_and_a_new_folder),
+    ("758 The sealed replay pass runs a small-call pass with no SHIMMER_ variable and no stage argument, taking the file's stage (D-999)",
+     check_758_the_sealed_replay_pass_takes_the_files_stage_with_no_variable),
+    ("759 An article answer with a gap or a swapped pair fails its slots and no line is placed on a guess (D-999)",
+     check_759_a_gap_or_a_swapped_pair_fails_its_slots),
+    ("760 A parse loss is counted on its own, never as a failed field, and a closing remark is not an empty last field's value (D-999)",
+     check_760_a_parse_loss_is_counted_on_its_own_and_a_closing_remark_is_no_value),
+    ("761 build-pass takes --call-mode small_calls|single, the default stays the config's (single) and byte-identical, the mode is recorded (D-999)",
+     check_761_build_pass_takes_a_call_mode_that_defaults_to_the_configs),
+    ("762 A stage's prompts file holds only its own items and the runner counts its small-call pass complete (D-999)",
+     check_762_each_stage_prompts_file_holds_only_its_items_and_the_runner_counts_it_complete),
+    ("763 The sealed rehearsal runs both small-call stage files with the fake model and passes (D-999)",
+     check_763_the_sealed_rehearsal_runs_both_small_call_stage_files),
+    ("764 The build summary digests exactly the cards of its prompts file beside the folder digest (D-999)",
+     check_764_the_build_summary_digests_exactly_the_cards_of_its_prompts_file),
+    ("765 Read folders pool only as one smoke: positions 1 to 6 once each, one pre-registration, set, template and card folder (D-999)",
+     check_765_read_folders_pool_only_as_one_smoke),
+    ("766 The small-call block is schema v2; v1 is refused by name (D-999)",
+     check_766_the_small_call_block_is_schema_v2),
+    ("767 In small_calls mode only a slot whose own wording or revision is empty skips the cross-field checks; single mode unchanged; the measure reads small_calls (D-1011)",
+     check_767_small_mode_masks_only_the_empty_slot),
+    ("768 A revision is its own small call that begins with a Python start of its wording, checked by Python, retried alone (D-1011)",
+     check_768_a_revision_is_its_own_call_from_a_python_start),
+    ("769 The Claude API generator guard (mode api) reads its roles from the registry, is not active, fails closed on annotators and passes through provenance and assemble (D-1011)",
+     check_769_the_api_generator_guard_reads_its_roles_from_the_registry),
+    ("770 The Claude API callable writes one reply record per call, sends no seed, costs from the pricing rows and never writes the key (mocked client; D-1011)",
+     check_770_the_api_callable_records_every_call_and_never_writes_the_key),
+    ("711 The standing delete planner computes classes A to D from records, keeps the never-delete list, splits sets over 15 GiB and writes only a decision file (report only; G-20261125-2220, D-956)",
+     check_711_standing_delete_plans_classes_a_to_d_report_only),
+    ("771 A red line from history needs two earlier rounds; the current round is never counted (D-1017, AM-5)",
+     check_771_a_history_red_line_needs_two_earlier_rounds_never_the_current),
+    ("772 Entered red lines come from the card's declared field and feed the operator red lines (D-1017, #278)",
+     check_772_entered_red_lines_come_from_the_card_and_feed_the_operator_red_lines),
+    ("773 One name per red-line source; old names read on old records only (D-1017)",
+     check_773_one_name_per_red_line_source_old_names_read_on_old_records),
+    ("774 Sampler v1 cards are unchanged beside sampler v2: dispatched by schema, v1 config its own file (D-1018)",
+     check_774_sampler_v1_cards_unchanged_beside_sampler_v2),
+    ("775 Sampler v2 fates depend on the readable class drawn first (D-1017, D-1018)",
+     check_775_sampler_v2_fates_depend_on_the_readable_class),
+    ("776 Sampler v2 brief and item texts are identical across hidden draws, next_articles excluded (D-1018, NEG-SYNTH-A)",
+     check_776_sampler_v2_brief_and_texts_identical_across_hidden_draws),
+    ("777 Sampler v2 selection and batch minimums read classes, never fates (D-1018)",
+     check_777_sampler_v2_selection_reads_classes_never_fates),
+    ("778 Sampler v2 key status is cannot_tell below the declared threshold; class and status stored on the card (D-1018)",
+     check_778_sampler_v2_key_status_from_the_declared_threshold),
+    ("779 A v2 card hashes the v2 config; the command line reaches v2 by --config (D-1018 review B)",
+     check_779_a_v2_card_hashes_the_v2_config_and_the_cli_reaches_it),
+    ("780 v2 red-line sources reach the scorer under their rule, an entered line is listed once, no status reaches the advisor (D-1018 review C, D, F)",
+     check_780_v2_red_line_sources_reach_the_scorer_once_and_no_status_reaches_the_advisor),
+    ("781 The v2 generator asks for the conditional offer it assembles; a missing form refuses a conditional share (D-1018 review G)",
+     check_781_the_v2_generator_asks_for_the_conditional_offer_it_assembles),
+    ("782 The v2 small calls ask the conditional offer, the rule on other rounds and the earlier version; a real-form reply assembles (D-1018)",
+     check_782_the_v2_small_calls_ask_the_conditional_offer_and_the_earlier_version),
+    ("783 The v2 statement-text screen permutes labels within class and reads the ceiling in macro-F1 (D-1018)",
+     check_783_the_statement_text_screen_permutes_within_class),
+    ("784 The siblings check names the cue flags that rest on the count of competing wordings alone (D-1018)",
+     check_784_the_siblings_check_names_cue_flags_resting_on_the_wording_count),
+    ("785 The red-line step asks an entered line once, as the operator's line; v1 items ask as before (D-1017)",
+     check_785_the_red_line_step_asks_an_entered_line_once),
+    ("786 The v2 labeller asks every statement the conditional offer and label-compare holds it to the card (D-1018)",
+     check_786_the_v2_labeller_asks_and_compares_the_conditional_offer),
+    ("787 Scorer v2 reads each proposal's key status into the key and reports decidable and cannot_tell rows apart; v1 reports byte for byte (D-1017)",
+     check_787_scorer_v2_reads_key_status_apart_and_v1_reports_byte_for_byte),
+    ("788 Key-status cells count only items with rows of that status toward MIN_CELL (D-1017 review)",
+     check_788_key_status_cells_count_only_items_with_rows_of_the_status),
+    ("789 The statement screen exits 3 when not assessable and reads its ceiling only on the declared mix; siblings-check exits on rests_on_siblings (D-1018 review)",
+     check_789_the_statement_screen_never_exits_silently_and_reads_the_ceiling_on_its_mix),
+    ("790 An earlier version copying the lead-in, another wording or its own revision is refused and asked again (D-1018 review)",
+     check_790_an_earlier_version_copying_the_lead_in_another_wording_or_its_revision_is_refused),
+    ("791 An entered red line the operator file lacks is still asked once, as a record line (D-1017 review)",
+     check_791_an_entered_line_the_operator_file_lacks_is_still_asked_once),
+    ("792 A D-748 reading of a conditional offer holds the item apart, never drops it; a missing conditional field is counted (D-1022)",
+     check_792_a_d748_reading_of_a_conditional_offer_is_held_not_dropped),
+    ("793 The v2 config runs small calls through the Claude API generator: a mocked 1-item dev card assembles, one record per call, cost under the cap (D-1025)",
+     check_793_the_v2_config_runs_small_calls_through_the_claude_api_generator),
+    ("794 The review desk shows English by default and Turkish on choice: one table, both languages for every text, no request on a switch (DESK-A, DESK-L)",
+     check_794_the_review_desk_shows_english_by_default_and_turkish_on_choice),
+    ("796 safe_delete counts hard-linked files from os.lstat and removes only the names inside the folder (#328)",
+     check_796_safe_delete_counts_hard_links_from_lstat_and_keeps_outside_copies),
+    ("797 The next batch entry is uploaded while the workload runs, placed and collected in one step each, off by default (v105:A1 rank 2)",
+     check_797_the_next_batch_entry_is_uploaded_while_the_workload_runs),
+    ("798 Image layers are sealed by default for an exposed bundle with the asset copy, off by default (v105:A1 rank 4)",
+     check_798_image_layers_are_sealed_by_default_for_an_exposed_bundle_with_the_copy),
+    ("799 The cached constraint mask admits the same set at every step, off by default (v105:A1 rank 5)",
+     check_799_the_cached_constraint_mask_admits_the_same_set_at_every_step),
+    ("800 The tuned producer is routed to vLLM with its adapter and constraint only under its decision (D-630 part B)",
+     check_800_the_tuned_producer_is_routed_with_its_adapter_and_constraint_only_under_its_decision),
+    ("801 The vLLM server batches the requests waiting together under the adapter (D-630 part B)",
+     check_801_the_vllm_server_batches_the_requests_waiting_together_under_the_adapter),
+    ("802 A wave link keeps calls in flight and matches each reply by its id (D-630 part B)",
+     check_802_a_wave_link_keeps_calls_in_flight_and_matches_each_reply_by_id),
+    ("803 vLLM-routed calls of a wave run in flight together and are recorded per wave (D-630 part B)",
+     check_803_vllm_routed_calls_of_a_wave_run_in_flight_together_and_are_recorded_per_wave),
+    ("804 The sealer seals vLLM part B only with its decision ids (D-630 part B)",
+     check_804_the_sealer_seals_vllm_part_b_only_with_its_decision_ids),
+    ("805 A statement retry asks only the failing versions and the new statement example is held to its rules; the v1 retry is unchanged (D-1079, D-1080)",
+     check_805_a_statement_retry_asks_only_the_failing_versions_and_the_new_example_is_held_to_its_rules),
+    ("806 The retry detail own_field asks each retry about its own field and shows the earlier call its revision; the v1 file is unchanged (D-1082)",
+     check_806_the_retry_detail_own_field_asks_each_retry_about_its_own_field_and_shows_the_earlier_call_its_revision),
+    ("807 The extra review round 1 findings are closed behind retry_detail own_field; the v1 file is unchanged (D-1082)",
+     check_807_the_extra_review_round_1_findings_are_closed_behind_retry_detail_own_field),
+    ("808 A table request refused on its first ask completes on its last asks, which decode without the refusal; LEGAL_ANALYST cannot close an item before its verdict (#321, D-947)",
+     check_808_a_refused_table_request_completes_and_legal_analyst_keeps_its_verdict),
+    ("809 The ontology switch off or absent is the passage pair step byte for byte (INFRA-058 draft, D-1096)",
+     check_809_the_ontology_switch_off_or_absent_is_the_passage_pair_step_byte_for_byte),
+    ("810 A refused ontology switch stops main with exit 9 before any model call; gnn is refused (INFRA-058 draft)",
+     check_810_a_refused_ontology_switch_stops_main_with_exit_9_before_any_model_call),
+    ("811 The run-scoped document graph is structural and deterministic (INFRA-058 draft)",
+     check_811_the_document_graph_is_structural_and_deterministic),
+    ("812 Graph proposals mix into the ranker's pairs inside the limit, at most graph_pairs, no duplicate (INFRA-058 draft)",
+     check_812_graph_proposals_mix_into_the_ranker_pairs_inside_the_limit),
+    ("813 The pair question never shows who proposed the pair (INFRA-058 draft)",
+     check_813_the_pair_question_never_shows_who_proposed_the_pair),
+    ("814 The passage pair step opens no ontology store in either mode (INFRA-058 draft)",
+     check_814_the_passage_pair_step_opens_no_ontology_store_in_either_mode),
+    ("815 The off and relations arms differ only in their pairs (INFRA-058 draft)",
+     check_815_the_two_arms_differ_only_in_their_pairs),
+    ("816 Empty and populated ontology stores give identical pair findings (INFRA-058 draft)",
+     check_816_empty_and_populated_ontology_stores_give_identical_pair_findings),
+    ("817 The beta readings' scorer composes the declared functions: BCa, cluster chance, coverage first, bars in words (D-1115)",
+     check_817_the_beta_readings_scorer_composes_the_declared_functions),
+    ("818 The shipped system is quote_checked; an unknown value, an extra key or a drifted rule source exits 9 at boot (QUOTE-CHECKED-A, D-1150)",
+     check_818_the_shipped_system_is_quote_checked_and_an_unknown_value_exits_9),
+    ("819 The system composes by quote_read's own rule on every case, no second copy (QUOTE-CHECKED-A)",
+     check_819_the_system_composes_by_quote_reads_own_rule),
+    ("820 light_run runs the declared system, refuses one arm unless named, plain Shimmer only at the frozen commit (QUOTE-CHECKED-A)",
+     check_820_light_run_runs_the_declared_system_and_refuses_one_arm),
+    ("821 system_read prints Shimmer (quote-checked) first, the pipeline alone and B1 beside (QUOTE-CHECKED-A)",
+     check_821_system_read_prints_the_composed_system_first),
+    ("822 The causal engine computes from fields or refuses (D-S78)", check_822_the_causal_engine_computes_or_refuses),
+    ("823 The causal probe's runner and decision (D-S78, D-362)", check_823_the_causal_probes_runner_and_decision),
+    ("824 A sealed set runs at another commit only as a declared variant of that set and commit, differing in allow-listed files alone, recorded with blob hashes (D-1162 L1)",
+     check_824_a_sealed_set_runs_at_a_declared_variant_commit_only),
+    ("825 The in-run step boots only under quote_checked with in_run_step on and its amendment; else exit 9 or off (phase B, D-1150)",
+     check_825_the_in_run_step_boots_only_under_quote_checked_with_its_amendment),
+    ("826 Resolved rules make no call; each unresolved rule makes exactly one, gated by quote_read's own code (phase B)",
+     check_826_resolved_rules_make_no_call_and_each_unresolved_rule_one),
+    ("827 Each unresolved rule makes one JUDGE call through the narrow call with one reply record (phase B)",
+     check_827_each_unresolved_rule_makes_one_judge_call_with_one_reply_record),
+    ("828 The bare outcome is marked as the bare model's and never promoted; quote_gate.json and the summary line (phase B)",
+     check_828_the_bare_outcome_is_marked_and_never_promoted),
+    ("829 frozen_baseline and the shipped step off run no in-run step (phase B)",
+     check_829_frozen_baseline_and_the_step_off_run_no_step),
+    ("830 The equality count reads in-run bare classes against recorded B1 classes on fixtures (phase B)",
+     check_830_the_equality_count_reads_classes_on_fixtures),
+    ("831 pipeline.main returns 9 with in_run_step on and no amendment, before any wrapper or call (phase B)",
+     check_831_pipeline_main_returns_9_before_any_wrapper_without_the_amendment),
+    ("832 Only the last operator-approved system_composition change naming all four ratifies the in-run step (phase B)",
+     check_832_only_the_last_approved_system_composition_ratifies_the_step),
+    ("833 With the step on, a bad step contract or question config refuses at boot (phase B)",
+     check_833_a_bad_step_contract_or_question_config_refuses_at_boot),
+    ("834 JUDGE resolves under the local profile to B1's model, base checkpoint, adapter observed off (phase B)",
+     check_834_judge_resolves_to_b1s_model_with_the_adapter_observed_off),
+    ("835 Unsafe document ids and duplicate rule ids are refused, never gated or asked (phase B)",
+     check_835_unsafe_document_ids_and_duplicate_rule_ids_are_refused),
+    ("836 The reviewed document shows each bare answer at its unit, marked, beside Shimmer's unpassed findings (phase B)",
+     check_836_the_reviewed_document_shows_the_bare_answer_at_its_unit),
+    ("837 The negotiation advice renders as a Word draft: checked counters tracked, unchecked advice apart and marked",
+     check_837_the_negotiation_advice_renders_as_a_word_draft_with_tracked_changes),
+    ("838 The advisor's position checks fire on their faults and stay silent otherwise (D-1245 fixes 2 to 5)",
+     check_838_the_advisor_position_checks_fire_on_their_faults_and_stay_silent_otherwise),
+    ("839 The advisor's position block is off as shipped, shown when on, refused when unknown (D-1245 fix 1)",
+     check_839_the_advisor_position_block_is_off_as_shipped_and_refused_when_unknown),
 ]
 
 

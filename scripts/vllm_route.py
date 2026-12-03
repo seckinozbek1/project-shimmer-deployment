@@ -15,7 +15,15 @@ fields and the one reply record per call. What differs: the record's `attention`
 (vllm, the protocol, the server's versions and load record, its start seconds and the request
 seconds) where a transformers call names its kernel, and the usage carries `engine: vllm`.
 
-Part A routes local_auditor agents only (no adapter); the producer with its adapter is part B.
+Part A routes local_auditor agents only (no adapter). Part B (D-630, v1.05 A2) is off unless the sealed
+job names its decisions: `producer_decision` (D-NNN) admits local_producer agents, the tuned producer
+in final mode served with its checkpoint-168 adapter as one LoRA (verified by final_models.verify, the
+same pins as the transformers load), in `producer_dtype` (bfloat16, the dtype final_models.load
+gives it), under the very DECODING-B constraint (the server rebuilds it from the rendered prompt's
+canonical payload; its digests must equal the runner's from the binding); `batch` above one with
+`batch_decision` keeps that many calls in flight on one server (vllm_link.WaveLink, the server's
+serve_waves), and the reply record names the wave each call ran in. PREFILL-E: both are engine
+settings that need the operator's decision ids; the code never supplies one.
 """
 from __future__ import annotations
 
@@ -32,12 +40,79 @@ import vllm_link
 ROOT = Path(__file__).resolve().parents[1]
 BASELINES = ROOT / "benchmark" / "baselines"
 BACKENDS = ("local_auditor",)
+PRODUCER_BACKEND = "local_producer"
+PRODUCER_DTYPE = "bfloat16"      # final_models.load passes torch_dtype bfloat16 to the producer's base
 _TOKENIZERS = {}
 _LOCK = threading.Lock()
 
 
 class RouteRefused(RuntimeError):
     """The call cannot be routed as declared; it is a failed call, never sent to transformers."""
+
+
+def producer_admitted(sealed):
+    """Part B: True when the sealed job admits local_producer agents, under the operator's decision id
+    (`producer_decision`, D-NNN; PREFILL-E: the producer on another engine is a setting that needs one).
+    Absent: part A, False. Present but not a decision id: refused, never read as absent."""
+    decision = sealed.get("producer_decision")
+    if decision is None:
+        return False
+    if not (isinstance(decision, str) and vllm_link.DECISION_ID.fullmatch(decision)):
+        raise RouteRefused("the sealed producer_decision is not a recorded decision id (D-NNN)")
+    if sealed.get("producer_dtype") != PRODUCER_DTYPE:
+        raise RouteRefused("the producer route is sealed in %s, the dtype its transformers load gives it"
+                           % PRODUCER_DTYPE)
+    return True
+
+
+def backends(sealed):
+    """The backends this sealed job routes: local_auditor (part A), and local_producer under part B."""
+    return BACKENDS + ((PRODUCER_BACKEND,) if producer_admitted(sealed) else ())
+
+
+def target_of(wrapper, model_id, sealed):
+    """What one routed call is served from: the checkpoint, the adapter (or None), its LoRA rank, the
+    sealed dtype, the model identity the reply record carries, and whether it is the tuned producer. The
+    tuned producer (local_producer in final mode) is final_models' own: the same frozen pins (verify), the
+    same base (base_path) and its checkpoint-168 adapter, so vLLM serves what transformers would load;
+    every other routed model is the base checkpoint, as in part A."""
+    import agent_wrapper as aw
+    import final_models
+    if wrapper.backend == PRODUCER_BACKEND and final_models.mode() == "final":
+        spec, paths = final_models.verify("producer")
+        final_models.require(model_id == spec["model_id"], "Tuned Producer base selection mismatch")
+        adapter = paths["adapter"].parent
+        try:
+            rank = int(json.loads(Path(paths["adapter_config"]).read_text(encoding="utf-8"))["r"])
+        except (OSError, ValueError, KeyError, TypeError):
+            raise RouteRefused("the producer adapter's rank cannot be read from its adapter_config") from None
+        return {"checkpoint": final_models.base_path("producer", spec), "adapter": str(adapter), "lora_rank": rank,
+                "adapter_bytes": Path(paths["adapter"]).stat().st_size, "dtype": sealed["producer_dtype"],
+                "identity": dict(final_models.identity("producer", spec), runtime_engine="vllm"), "tuned": True,
+                "backend": wrapper.backend}
+    return {"checkpoint": aw._local_checkpoint_path(model_id), "adapter": None, "lora_rank": None, "adapter_bytes": 0,
+            "dtype": sealed["dtype"], "tuned": False, "backend": wrapper.backend,
+            "identity": dict(model_mode="base", adapter_checkpoint=None, adapter_sha256=None, runtime_engine="vllm",
+                             model_revision=None,
+                             base_reason="explicit base mode" if final_models.mode() == "base"
+                             else "generative Auditor evidence/other task; not final classifier")}
+
+
+def tuned_dtype_plan(sealed_dtype, quant):
+    """The tuned producer's dtypes: transformers loads its base with torch_dtype bfloat16 over the NF4
+    weights (compute bfloat16, final_models.load requires it), so vLLM runs bfloat16. A stated difference
+    beside it: final_models.load runs prepare_model_for_kbit_training, which keeps the layers that are not
+    quantised (norms, embeddings, head) in float32 on transformers; vLLM keeps them in bfloat16. That is an
+    engine difference D-608 reads as a stability finding, never assumed away."""
+    if quant.get("compute_dtype") != PRODUCER_DTYPE:
+        raise RouteRefused("the producer's 4-bit compute dtype is %r, not the %s its transformers load requires"
+                           % (quant.get("compute_dtype"), PRODUCER_DTYPE))
+    if sealed_dtype != PRODUCER_DTYPE:
+        raise RouteRefused("the sealed producer dtype %s is not the %s the transformers load runs"
+                           % (sealed_dtype, PRODUCER_DTYPE))
+    return {"transformers_dtype": PRODUCER_DTYPE, "checkpoint_compute_dtype": quant.get("compute_dtype"),
+            "vllm_dtype": sealed_dtype, "transformers_unquantised_layers": "float32 (prepare_model_for_kbit_training)",
+            "vllm_unquantised_layers": sealed_dtype}
 
 
 def _replay():
@@ -119,16 +194,16 @@ REMAINDER_FLOOR_BYTES = 6 * 2 ** 30
 TRANSFORMERS_PREQUANTISED_DTYPE = "float16"
 
 
-def memory_plan(config, checkpoint_path, max_model_len, share, total_bytes):
+def memory_plan(config, checkpoint_path, max_model_len, share, total_bytes, adapter_bytes=0):
     """Whether the sealed card share holds the weights, one full-length sequence's KV cache and the
     overhead, from the model's own config (layers, KV heads, head size, at 2 bytes a value) and the
-    checkpoint's weight files: (plan, None) or (plan, why not)."""
+    checkpoint's weight files (part B: and the adapter's file): (plan, None) or (plan, why not)."""
     layers = int(config.num_hidden_layers)
     heads = int(config.num_attention_heads)
     kv_heads = int(getattr(config, "num_key_value_heads", None) or heads)
     head_dim = int(getattr(config, "head_dim", None) or config.hidden_size // heads)
     kv_bytes = 2 * layers * kv_heads * head_dim * 2 * int(max_model_len)
-    weights = weight_bytes(checkpoint_path)
+    weights = weight_bytes(checkpoint_path) + int(adapter_bytes)
     need = weights + kv_bytes + OVERHEAD_BYTES
     plan = dict(kv_bytes_per_token=2 * layers * kv_heads * head_dim * 2, kv_bytes=kv_bytes, weight_bytes=weights,
                 overhead_bytes=OVERHEAD_BYTES, need_bytes=need, share_bytes=int(share * total_bytes),
@@ -222,34 +297,46 @@ def loaded_refusal(hello, sealed):
     return None
 
 
-def job_for(model_id, checkpoint_path, tok):
-    """The server's job: the sealed fields (vllm_link.sealed_job) and what the runner reads itself."""
+def job_for(model_id, checkpoint_path, tok, target=None):
+    """The server's job: the sealed fields (vllm_link.sealed_job) and what the runner reads itself; with
+    a part B target, its adapter, LoRA rank and dtype."""
     sealed = vllm_link.sealed_job()
     replay = _replay()
+    target = target or {}
     return {"protocol": vllm_link.PROTOCOL, "model": str(checkpoint_path), "tokenizer": str(checkpoint_path),
-            "adapter": None, "lora_rank": None, "dtype": sealed["dtype"],
+            "adapter": target.get("adapter"), "lora_rank": target.get("lora_rank"),
+            "dtype": target.get("dtype") or sealed["dtype"],
             "max_model_len": int(sealed["max_model_len"]), "batch": int(sealed.get("batch", 1)),
             "gpu_memory_utilization": float(sealed["gpu_memory_utilization"]),
             "repetition_penalty": checkpoint_penalty(checkpoint_path),
             "observer": replay._observer(), "token_table_sha256": table_digest(tok)}
 
 
-def start(model_id, checkpoint_path, tok, log_dir=None, popen=None):
+def server_key(model_id, checkpoint_path, target=None):
+    """A server's key: the model and checkpoint, and part B's adapter when it has one (the tuned producer
+    and its base are two servers, never one)."""
+    adapter = (target or {}).get("adapter")
+    return (model_id, str(checkpoint_path)) + ((str(adapter),) if adapter else ())
+
+
+def start(model_id, checkpoint_path, tok, log_dir=None, popen=None, target=None):
     """The server of this model, started on first use and again after it gave the card back
-    (vllm_link.yield_card); the server of any other model is shut down first, so the card holds one."""
-    key = (model_id, str(checkpoint_path))
+    (vllm_link.yield_card); the server of any other model is shut down first, so the card holds one.
+    Part B: the link is vllm_link.link_class's (WaveLink under a sealed batch above one)."""
+    key = server_key(model_id, checkpoint_path, target)
 
     def make():
-        job = job_for(model_id, checkpoint_path, tok)
+        job = job_for(model_id, checkpoint_path, tok, target)
         free_gpu()
         python = os.environ[vllm_link.PYTHON_ENV]
-        env = _replay().child_env(python, bool(vllm_link.sealed_job().get("batch_invariant", True)))
+        sealed = vllm_link.sealed_job()
+        env = _replay().child_env(python, bool(sealed.get("batch_invariant", True)))
         if log_dir is not None:      # the server's network log (child_network.jsonl), in the run's logs
             Path(log_dir).mkdir(parents=True, exist_ok=True)
             env["SHIMMER_VLLM_LOG_DIR"] = str(log_dir)
         extra = {} if popen is None else {"popen": popen}
         stderr_path = None if log_dir is None else Path(log_dir) / "server.stderr.log"
-        return vllm_link.Link(python, job, env=env, stderr_path=stderr_path, **extra)
+        return vllm_link.link_class(sealed)(python, job, env=env, stderr_path=stderr_path, **extra)
     with vllm_link.CARD_LOCK:      # the hand-back and the start, with no load between them
         vllm_link.yield_card("server_start", model_id, keep=key)
         return vllm_link.link_for(key, make)
@@ -311,20 +398,23 @@ YIELD_RESTARTS = 1
 
 
 def live_link(model_id, checkpoint_path, tok, log_dir, sealed, server_length, plan, dtypes, config, sent,
-              run_context=None):
+              run_context=None, target=None):
     """The started server of this model, refused unless it loaded the sealed engine; the reply record's
     attention field names it (the field names the kernel and backend a call ran under; here the engine)."""
-    link = start(model_id, checkpoint_path, tok, log_dir)
+    adapter = (target or {}).get("adapter")
+    link = start(model_id, checkpoint_path, tok, log_dir, target=target) if adapter else \
+        start(model_id, checkpoint_path, tok, log_dir)
     if getattr(link, "run_context", None) is None:      # where its hand-back events are written
         link.run_context = run_context
-    why = loaded_refusal(link.hello, sealed)
+    dtype = (target or {}).get("dtype") or sealed["dtype"]
+    why = loaded_refusal(link.hello, dict(sealed, dtype=dtype))
     if why:
-        vllm_link.retire((model_id, str(checkpoint_path)), why)
+        vllm_link.retire(server_key(model_id, checkpoint_path, target), why)
         raise RouteRefused(why)
     sent["attention"] = {"engine": "vllm", "protocol": vllm_link.PROTOCOL, "versions": link.hello.get("versions"),
                          "loaded": link.hello.get("loaded"), "start_seconds": link.hello.get("start_seconds"),
                          "server_start": getattr(link, "start_number", None),
-                         "dtype": sealed["dtype"], "dtypes": dtypes, "bnb_compute_dtype": "bfloat16",
+                         "dtype": dtype, "dtypes": dtypes, "bnb_compute_dtype": "bfloat16",
                          "max_model_len": server_length,
                          "gpu_memory_utilization": sealed["gpu_memory_utilization"], "memory_plan": plan,
                          # Phi-3.5's LongRoPE switches factors at its original positions; the two engines'
@@ -332,7 +422,27 @@ def live_link(model_id, checkpoint_path, tok, log_dir, sealed, server_length, pl
                          "rope_scaling": (getattr(config, "rope_scaling", None) or {}).get("type")
                          if isinstance(getattr(config, "rope_scaling", None), dict) else None,
                          "original_max_position_embeddings": getattr(config, "original_max_position_embeddings", None)}
+    part_b = part_b_attention(sealed, target)
+    if part_b:
+        sent["attention"].update(part_b)
     return link
+
+
+def part_b_attention(sealed, target):
+    """Part B's fields of the reply record's attention, only when part B is sealed (a part A record is
+    unchanged): the decisions the settings ran under, the adapter served, the in-flight bound."""
+    found = {}
+    if target and target.get("adapter"):
+        identity = target.get("identity") or {}
+        found["adapter"] = {"checkpoint": identity.get("adapter_checkpoint"), "sha256": identity.get("adapter_sha256"),
+                            "lora_rank": target.get("lora_rank")}
+    if target and target.get("backend") == PRODUCER_BACKEND:
+        found["engine_decision"] = sealed["producer_decision"]
+    bound = vllm_link.wave_job(sealed)
+    if bound > 1:
+        found["in_flight_bound"] = bound
+        found["batch_decision"] = sealed["batch_decision"]
+    return found
 
 
 def call(wrapper, prompt, system, max_new_tokens, decoding, template_applied, sent):
@@ -345,33 +455,31 @@ def call(wrapper, prompt, system, max_new_tokens, decoding, template_applied, se
     import generation_observation
     import model_telemetry
     model_id = wrapper.model
-    if wrapper.backend not in BACKENDS:
+    sealed = vllm_link.sealed_job()
+    if wrapper.backend not in backends(sealed):
         raise RouteRefused("part A routes %s only; %s is on %s" % (", ".join(BACKENDS), wrapper.name, wrapper.backend))
     eos = policy_stops(decoding)
-    checkpoint_path = aw._local_checkpoint_path(model_id)
+    target = target_of(wrapper, model_id, sealed)
+    checkpoint_path = target["checkpoint"]
     quant = quant_of(checkpoint_path)
     why = generation_refusal(checkpoint_path)
     if why:
         raise RouteRefused(why)
-    sealed = vllm_link.sealed_job()
-    dtypes = dtype_plan(sealed["dtype"], quant)
+    dtypes = tuned_dtype_plan(target["dtype"], quant) if target["tuned"] else dtype_plan(sealed["dtype"], quant)
     tok, config = tokenizer(model_id, checkpoint_path)
     plan, why = memory_plan(config, checkpoint_path, sealed["max_model_len"], float(sealed["gpu_memory_utilization"]),
-                            card_bytes())
+                            card_bytes(), target["adapter_bytes"])
     sent["memory_plan"] = plan
     if why:
         raise RouteRefused(why)
-    wrapper._model_identity = dict(model_mode="base", adapter_checkpoint=None, adapter_sha256=None,
-                                   runtime_engine="vllm", model_revision=None,
-                                   base_reason="explicit base mode" if final_models.mode() == "base"
-                                   else "generative Auditor evidence/other task; not final classifier")
+    wrapper._model_identity = target["identity"]
     if template_applied:
         if not getattr(tok, "chat_template", None):
             raise ValueError("Configured local tokenizer has no chat template")
         messages = ([{"role": "system", "content": system}] if system is not None else []) + \
                    [{"role": "user", "content": prompt}]
         prompt = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-    sent.update(payload=prompt, form="rendered_prompt", model_mode="base",
+    sent.update(payload=prompt, form="rendered_prompt", model_mode=target["identity"].get("model_mode", "base"),
                 decoding=dict(decoding_policy.usage_fields(decoding), max_new_tokens=max_new_tokens))
     # The same tokenizer call as call_local's, so both engines read the same ids.
     ids = [int(i) for i in tok(prompt, return_tensors="pt",
@@ -404,12 +512,12 @@ def call(wrapper, prompt, system, max_new_tokens, decoding, template_applied, se
     run_dir = getattr(run_context, "run_dir", None)
     log_dir = None if run_dir is None else Path(run_dir) / "logs" / "vllm_server"
     link = live_link(model_id, checkpoint_path, tok, log_dir, sealed, server_length, plan, dtypes, config, sent,
-                     run_context)
+                     run_context, target)
     try:
         for restart in range(YIELD_RESTARTS + 1):
             if restart:
                 link = live_link(model_id, checkpoint_path, tok, log_dir, sealed, server_length, plan, dtypes, config,
-                                 sent, run_context)
+                                 sent, run_context, target)
             started = time.perf_counter()
             try:
                 reply = link.generate(ids, int(max_new_tokens), eos, request, seconds=int(sealed["request_seconds"]))
@@ -438,6 +546,9 @@ def call(wrapper, prompt, system, max_new_tokens, decoding, template_applied, se
     if local is not None:
         sent["decoding_constraint"] = dict(reply["constraint"], runner_source=local.get("source"))
     sent["attention"]["request_seconds"] = reply["seconds"]
+    if vllm_link.WAVE_FIELD in reply:      # part B: the engine batch this call ran in, and the calls in flight at its send
+        sent["attention"]["engine_wave"] = reply[vllm_link.WAVE_FIELD]
+        sent["attention"]["in_flight_at_send"] = reply.get("in_flight_at_send")
     model_telemetry.emit(wrapper.run_context, "generation_interval", call_id=getattr(wrapper, "_cost_call_id", None),
                          start_monotonic_s=started, end_monotonic_s=ended)
     out = list(reply["token_ids"])

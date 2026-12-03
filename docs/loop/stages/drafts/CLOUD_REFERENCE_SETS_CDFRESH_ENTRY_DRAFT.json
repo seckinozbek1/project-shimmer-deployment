@@ -1,0 +1,27 @@
+{
+ "_draft_note": "DRAFT, not in config/ (written 2 Dec 2026 17:12 +0300 by a lead helper for CONTRADOC_FRESH_PREREG_20261202.md TO_FILL 4). One entry for the 'sets' array of config/cloud_reference_sets.json, modelled on newpools_cd_fresh60 (D-1124) and CLOUD_REFERENCE_SETS_SEMTAB_ENTRY_DRAFT.json (D-1135). NOT added to the config because three things are not determined by the prereg text or the conventions: (1) the set file. gate_score.declared_set refuses a set file whose item and document counts differ from the entry, and cloud_reference.py run sends every prompt of the set file's documents, so the cloud arm on the first N of the sealed order (9.1, D-1195 'N calls') needs a set file of exactly those N documents. Role B's set_ids.json db9f030b holds all 60. A first-N subset file (cd_fresh_60_01 to _N mapped to their opaque ids through role B's bundle-to-id map, which only role B holds), its held layout and its b1_prompts.json must be built by role B, or the lead decides to declare all 60 and run the cloud arm on 60 (2 x the calls of 9.3, against D-1195). (2) The four pins: gate_score.id_list_digest over the opaque ids of that set file, in both forms; role B's manifest gives them (as NEWPOOLS_CLOUD MANIFEST_CLOUD.json did); this helper may not read the role folders and the main checkout holds no copy of the set file. (3) N itself (20 or 40) is fixed only at launch by 9.1. Two candidate entries follow; paste exactly one, with every TO_FILL replaced by its 64-hex pin (one TO_FILL left makes gate_score.cloud_sets refuse the whole file), append the new decision id to the file's 'decisions' list, remove the '_draft_note' and '_alt' keys, and update cloud_reference_checks.py proof_gate_declared_sets' expected name set (line 1545, as cd05a567 did) in the same commit, then run benchmark/baselines/cloud_reference_checks.py (check 339) on its own. If the lead declares all 60 instead: name cd_fresh_60, documents 60, items 60, pins over db9f030b's ids.",
+ "name": "cd_fresh_60_first20",
+ "benchmark": "contradoc",
+ "documents": 20,
+ "items": 20,
+ "source": "CONTRADOC_FRESH_PREREG_20261202.md sections 2, 3, 9.1 and 9.3: ContraDoc near-copies (tier 1 group siblings, tier 2 leakage-flagged), the first 20 of the sealed order cd_fresh_60_01 to _20 of role B's draw (manifest b5720276, set_ids db9f030b), pilot, not a held-out claim, cloud arm judge_reason only, N calls (TO_FILL decision id)",
+ "pins": [
+  {"over": "document_ids", "forms": ["joined"], "sha256": "TO_FILL document_ids_joined"},
+  {"over": "document_ids", "forms": ["lines"], "sha256": "TO_FILL document_ids_lines"},
+  {"over": "item_ids", "forms": ["joined"], "sha256": "TO_FILL item_ids_joined"},
+  {"over": "item_ids", "forms": ["lines"], "sha256": "TO_FILL item_ids_lines"}
+ ],
+ "_alt": {
+  "name": "cd_fresh_60_first40",
+  "benchmark": "contradoc",
+  "documents": 40,
+  "items": 40,
+  "source": "CONTRADOC_FRESH_PREREG_20261202.md sections 2, 3, 9.1 and 9.3: ContraDoc near-copies (tier 1 group siblings, tier 2 leakage-flagged), the first 40 of the sealed order cd_fresh_60_01 to _40 of role B's draw (manifest b5720276, set_ids db9f030b), pilot, not a held-out claim, cloud arm judge_reason only, N calls (TO_FILL decision id)",
+  "pins": [
+   {"over": "document_ids", "forms": ["joined"], "sha256": "TO_FILL document_ids_joined"},
+   {"over": "document_ids", "forms": ["lines"], "sha256": "TO_FILL document_ids_lines"},
+   {"over": "item_ids", "forms": ["joined"], "sha256": "TO_FILL item_ids_joined"},
+   {"over": "item_ids", "forms": ["lines"], "sha256": "TO_FILL item_ids_lines"}
+  ]
+ }
+}

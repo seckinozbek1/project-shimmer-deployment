@@ -1,5 +1,7 @@
 # Shimmer user guide
 
+This guide is also in Turkish: [GUIDE_TR.md](GUIDE_TR.md).
+
 Shimmer reads a document and a set of rules you write, and reports where the document breaks them. Python works out everything that can be worked out from the document's own figures. A language model is asked only about what is left, and anything it writes is marked as a model's.
 
 This guide takes you from a clean install to reading your first results. The [runbook](RUNBOOK.md) covers each screen in detail, the [input format](INPUT_FORMAT.md) covers how to write rules, and the [output format](OUTPUT_FORMAT.md) covers every file a run writes.
@@ -33,9 +35,13 @@ The starter window's **Local** and **Cloud** choices are something else again, a
 
 ## Start the console
 
-On Windows, run `start_shimmer.bat`. A small window opens. Choose Local (models inside Shimmer's own run, nothing sent to the internet; on your own computer it needs a strong graphics card) or Cloud (provider models), click **Check and start**, and read anything it reports as missing. It opens the console in your browser. Click **Copy access token** and paste the token into the console. Keep the small window open, and use **Stop Shimmer** to stop: closing the browser leaves the server running.
+On Windows, run `start_shimmer.bat`. A small window opens. Choose Local (models inside Shimmer's own run, nothing sent to the internet; on your own computer it needs a strong graphics card) or Cloud (provider models), click **Check and start**, and read anything it reports as missing. It opens the plain review page in your browser (the review desk), where you can start a single review and read its results. The full console is linked from that page. If you close the page, **Open review desk** opens it again. Keep the small window open, and use **Stop Shimmer** to stop: closing the browser leaves the server running.
 
-On Linux or macOS, run `./shimmer.sh` and choose option 3. It first asks which backend to use: press Enter for Local, or C for Cloud. It shows the token once, and then starts the server. Wherever no backend is chosen (a command-line run, or the server with `SHIMMER_BACKEND_PROFILE` unset), Shimmer uses Local.
+In this version (v1.0-alpha) the starter runs the server so that only this computer can connect, in the keyless local trial mode: the page connects by itself and you do not paste an access token. While this mode is on, every route the access token normally protects is open without it, not only the desk: the full console's data, starting runs, answering a run's questions, logs and downloads. Any program or user on this computer can use them, and other computers are refused. If you try to start the server on an address other computers can reach while this mode is on, it does not start. To make the page ask for the token, set `SHIMMER_KEYLESS_LOCAL=0` before starting Shimmer; then click **Copy access token**, paste it into the **Token** field and click **Connect**.
+
+On Linux or macOS, run `./shimmer.sh` and choose option 3. It first asks which backend to use: press Enter for Local, or C for Cloud. It shows the token once, and then starts the server. To open the review desk, add `?view=desk` to the end of the console address. Wherever no backend is chosen (a command-line run, or the server with `SHIMMER_BACKEND_PROFILE` unset), Shimmer uses Local.
+
+The review desk is in English by default and in Turkish when you choose it in the **Language** field at the top of the page; the choice is kept in your browser only. Its short guide is [DESK_GUIDE.md](DESK_GUIDE.md), with a Turkish version in [DESK_GUIDE_TR.md](DESK_GUIDE_TR.md). The rest of this guide describes the full console.
 
 The console has four pages: **Runs**, **Submit**, **Agents** and **Test changes**. Its language is set by **Output language** at the top of the page.
 

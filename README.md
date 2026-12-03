@@ -1,252 +1,228 @@
 # Project Shimmer
 
-Shimmer reviews documents against rules that a person writes down. It reads the
-documents and compares their figures and fields with those rules and with reference
-material. It proposes changes, with citations, for a person to accept or reject. It
-never edits a source document, and every step leaves a record a reader can inspect.
-It also advises on drafts in a negotiation with several rounds.
-
-- Several agents (separate model-driven programs) built on models from different
-  families check each other.
-- Plain code decides every check that arithmetic or a field can settle. A model is
-  asked only when code cannot decide.
-- A finding written by a model stays visible and is marked as not checked by code. It
-  never becomes a proposed change.
-- The institution finder maps the institutions that a document names. It is optional,
-  off by default, and under development.
+Shimmer reviews documents against rules that a person writes down, and advises on
+drafts across the rounds of a negotiation. It runs on open-weight models, on a rented
+GPU or your own machine. Every figure it can check, it checks in plain code. Proposed
+changes come back as a Word file with tracked changes, each one cited, for a person to
+accept or reject. It never edits a source document, and every step leaves a record
+that a reader can inspect.
 
 How a review runs and how the agents are governed: [docs/METHOD.md](docs/METHOD.md).
 
-## Current state (alpha, 22 November 2026)
+## What Shimmer offers
 
-"Alpha" means the code as it is today. It is not a finished release, and it fell
-short of its targets. These are first results. The final test set has not been run
-yet.
+- **Open-weight models; review needs no model provider.** Every measured Shimmer run so far
+  used open-weight models on a rented GPU. The local profile means no call to a model provider
+  and no web access from inside the run, wherever the run takes place. Only drafting
+  under the cloud profile calls a provider model.
+- **A traceable record.** Every model call (embedding calls aside) saves its reply,
+  the payload sent and the decoding settings; when redaction is on, only hashes and
+  lengths of the texts are kept. The layers read from each document (tracked insertions and
+  deletions with their authors, comments, footnotes) are listed, and anything that
+  could not be read is recorded, never skipped.
+- **Changes verified in Python.** Sums, bands, missing fields and changes from an
+  earlier version are computed in code. A proposed change is written only from a
+  finding that code computed. A finding a model wrote stays visible, marked as not
+  checked by code, and never becomes a proposed change.
+- **Word output with tracked changes.** Alongside a JSON review record and Markdown
+  summaries, a review produces a Word file with real tracked changes. The review
+  findings summary and the negotiation draft can also be written in Turkish
+  (`--output-language tr`).
+- **Several agents that check each other.** The agents run on models from different
+  families, under a constitution read at run time that only the operator can amend.
+- **Measurement discipline.** Pass marks are written down before a figure is read,
+  each test set is scored once (one recorded exception, listed in the results), a coverage rule refuses a figure when more than 5
+  percent of answers are missing, and a chance test is reported where one applies.
+  The rules and where they come from: [docs/LESSONS.md](docs/LESSONS.md).
+- **Built for negotiation.** Shimmer reads each party's recorded positions, works out
+  which proposals clash with them, and gives advice on each proposal: accept, change
+  or reject. The operator can add red lines of their own. It is measured on a
+  benchmark of its own, built for drafts that go through several rounds (see
+  [The negotiation benchmark](#the-negotiation-benchmark)).
 
-### Scores at a glance
+## Which Shimmer
 
-Every measured set, one row each. "Untouched" items were not used to build or tune
-the system; "seen" items were. Figures are those of [docs/RESULTS.md](docs/RESULTS.md).
+Every result names the version it was taken with:
 
-Advice matches the next round means whether the stance the system advised for an article (accept, change, reject) matches what actually happened to that article in the next round.
+- **Plain Shimmer** (frozen at commit e9cccd28): the review pipeline alone, kept as a
+  baseline for reproducing earlier figures. Figures taken before that freeze name
+  their own code.
+- **Quote-checked Shimmer** (from 2 December 2026, defined at commit 206c8891): the
+  pipeline, a Python check that each finding's quotes appear word for word in the
+  document, and the bare model's answer where no finding passes that check. The bare
+  model is an open model asked directly, with nothing around it: Phi-4 on document
+  review, and Qwen2.5-7B-Instruct, the open model Shimmer's negotiation advice builds
+  on, on negotiation. One setting selects this version (`system` in
+  `config/shimmer_system.json`). For now the two parts are combined after both have
+  run, so a single review from the launcher or the review desk gives the pipeline part
+  only. The operator has approved the amendment for combining inside a run (INFRA-059);
+  that step is built and ships switched off. This version was chosen on test sets whose
+  results had already been seen, where it scores level with the bare model. It will be
+  confirmed on items not used yet.
+- **New Shimmer** (its first development run uses commit 814ce7f8): the pipeline as it
+  stood for the third negotiation development attempt (commit 02269d72) with the
+  negotiation advisor's fixes (a block stating each party's own position for each
+  proposal, red lines as a hard rule, a check that reasoning and quotes rest on the
+  right party, article and proposal). The fixes are built and ship switched off until
+  measured.
 
-| Measure | Set | Items | Answered | Score |
+Figures are never compared across versions. Version 1.0 will measure the finished
+system again on every test, in one pass.
+
+## First results
+
+On 21 November 2026 Shimmer was scored for the first time on untouched items: items
+the project had not used to build or tune it. The pass marks were written down before
+any score was read, and each set was scored once. The one exception is SciTab: after
+a fault in the code that reads the answers was fixed, it was read a second time on the
+same outputs.
+
+| Task | Untouched items | Result | Conditions | Version |
 |---|---|---|---|---|
-| Contradictions (ContraDoc), system | untouched | 8 documents | 8 | accuracy 0.875 (range 0.625 to 1.0, chance test p 0.249) |
-| Table claims (SciTab), system | untouched | 15 claims | 13 | accuracy 11 of 13 answered = 0.846 (range 0.769 to 1.0, 4 tables, chance test p 0.026); 2 of 15 unanswered (13.3 percent); unanswered counted wrong: 11 of 15 = 0.733; coverage rule loosened by the project owner's decision for this set, after the result was seen |
-| Negotiation, conflict, system | untouched | 31 synthetic items, 197 proposals | 192 | 0.955 (range 0.924 to 0.980, p 0.0001) |
-| Negotiation, code checks, system | untouched | 31 synthetic items, 197 proposals | 192 | 1.0, with 2.5 percent of pieces dropped |
-| Negotiation, open point, system | untouched | 31 synthetic items, 197 proposals | 192 | 0.393 (range 0.342 to 0.452, p 0.753) |
-| Negotiation, advice matches the next round, system | untouched | 31 synthetic items, 197 proposals | 192 | 0.299 (range 0.219 to 0.389, p 0.938) |
-| Negotiation, approach, system | untouched | 31 synthetic items | too few | no score: too few answers for the coverage rule |
-| Negotiation, open point, cloud model | untouched | 20 synthetic items, 132 proposals | 132 | 0.381 (range 0.334 to 0.449); system on the same items 0.407 (range 0.348 to 0.480) |
-| Negotiation, advice matches the next round, cloud model | untouched | 20 synthetic items, 132 proposals | 132 | 0.295 (range 0.221 to 0.364); system on the same items 0.330 (range 0.244 to 0.435) |
-| Negotiation, open point and advice matches the next round, bare model | untouched | 31 synthetic items, 197 proposals | 77 | no score: more than 5 percent of answers missing (120 of 197) |
-| Table claims (SciTab), system | seen | 78 claims, 13 tables | not given here | three-class macro-F1 0.598 (range 0.444 to 0.656, chance p 0.0001) |
-| Contradictions (ContraDoc), system | seen | 15 documents | not given here | accuracy 0.533 |
-| Negotiation, conflict, earlier system | seen | 18 items, 179 proposals | not given here | three-class macro-F1 0.629 |
-| Negotiation, open point and advice matches the next round, earlier system | seen | 18 items, 179 proposals | not given here | 0.435 and 0.330 |
+| Contradictions in documents (ContraDoc) | 8 documents | accuracy 0.875 (range 0.625 to 1.0), 7 of 8 right, no false alarms | chance test p 0.249; answering "no contradiction" every time scores 0.75 on this set | plain Shimmer, alpha (commit f1d58f93) |
+| Claims about scientific tables (SciTab) | 15 claims, 4 tables | accuracy 0.846 on the 13 answered (range 0.769 to 1.0), chance test p 0.026 | read a second time on the same outputs after a reader fault was fixed; 0.733 if the 2 unanswered count as wrong; the coverage rule was loosened for this set by the project owner after the result was seen | plain Shimmer, alpha (commit f1d58f93) |
+| Negotiation, conflict with the advised party's position | 31 synthetic items, 197 proposals | conflict detection 0.955 (range 0.924 to 0.980, chance test p 0.0001) | synthetic items written by a program | plain Shimmer, alpha (commit f1d58f93) |
+| Negotiation, code checks on the advice | same | 1.0, with 2.5 percent of advice entries dropped | the pass mark allows at most 10 percent dropped | plain Shimmer, alpha (commit f1d58f93) |
+| Negotiation, coverage | same | 192 of 197 proposals answered | the bare model left 120 of 197 without an answer | plain Shimmer, alpha (commit f1d58f93) |
 
-The coverage rule (at most 5 percent of answers missing) still holds for every
-other measurement, ContraDoc included. The project owner loosened it for this one
-SciTab set on 22 November 2026, after the result had been seen.
+Range: the 95 percent interval, from a bootstrap that draws the items again many
+times and recomputes the score each time.
 
-### Three-way comparison: Shimmer, the bare model and the cloud model
+**Development figures.** Version: plain Shimmer, code of 18 and 19 November, before
+the e9cccd28 freeze. These were taken on material seen while the system was being
+built. On 15 ContraDoc documents, contradiction F1 was 0.615 (precision 0.667, recall
+0.571). Counting only items the model actually decided, accuracy is 0.267 (overall
+0.667, 9 of 15 by silence). On 47
+SciTab claims, macro F1 was 0.776 on the two classes the set holds and 0.517 on the
+declared three classes. On an 18-item negotiation pilot (179 proposals), within plain
+Shimmer, the conflict measure rose from 0.419 to 0.629, a paired gain of 0.210
+(range 0.103 to 0.322), and dropped answers fell from 11.2 percent to 0; the
+conflict class itself scored F1 0 (none of the 12 conflicts found).
 
-The bare model is Qwen2.5-7B-Instruct, the same open model Shimmer builds on, asked directly with no Shimmer steps around it.
-The cloud model is claude-opus-4-8, a large model run by an outside provider. Written by hand from
-docs/RESULTS.md and the decision records (no tool produces this table); the same figures appear in the README,
-docs/RESULTS.md and the progress page.
+Sources, dates, versions and conditions for every figure, with the references and the
+earlier runs: [docs/RESULTS.md](docs/RESULTS.md).
 
-| Measure and items | Shimmer | Bare model | Cloud model | What this row is |
-|---|---|---|---|---|
-| Negotiation, open point detection: untouched, the same 20 synthetic items (132 proposals) | 0.407 (0.348 to 0.480) | no score: 81 of 132 proposals have no answer piece | 0.381 (0.334 to 0.449) | Untouched items, current code, the same 20 items for all three. The intervals overlap, so the two are about equal; neither is ahead of the other. |
-| Negotiation, advice matches the next round: same 20 items | 0.330 (0.244 to 0.435) | no score: same reason | 0.295 (0.221 to 0.364) | Same items and code as the row above. The intervals overlap: about equal. |
-| Contradictions (ContraDoc): untouched, 8 documents | 0.875 (0.625 to 1.0) | not measured | not measured | No bare or cloud run exists on these untouched items, so there is nothing to put beside the Shimmer figure. |
-| Table claims (SciTab): untouched, 15 claims | 0.846 on 13 answered (coverage rule loosened by the project owner after the result was seen) | not measured | not measured | No bare or cloud run exists on these untouched items. |
-| Contradictions (ContraDoc): seen, 40-document steering subset, older code | 55.0 percent; does not count: 26 of 40 undecided | 52.5 percent | 90.0 percent | Seen items, code from before the 18 to 19 November fixes; the same 40 documents for all three, but the Shimmer run is void, so this is no comparison. |
-| Table claims (SciTab): seen, 78-claim steering subset, older code | 0.190; does not count: every claim undecided | 55.8 | 81.7 | Seen items, the same older code and the same 78 claims; the Shimmer run is void. Figures as recorded in docs/RESULTS.md. |
-| Negotiation, conflict detection: seen, development pilot | 0.629 (18 items) | 0.217 (18 items) | 0.648 (14 of the 18 items) | Seen items. The bare figure comes from older saved answers without the Python step, and the cloud figure from a 14-item subset, so the three are not on equal footing. |
+## The negotiation benchmark
 
-- The cloud target moved from at most 5 to at most 10 points below the cloud model on 20 November 2026 (D-842),
-  before anyone looked at an untouched item and after every earlier check on seen items had missed 5. The project
-  owner's reason: 5 points would be an unfair comparison against a large cloud model.
-- "No score" for the bare model means its answers were too incomplete to score under the coverage rule. It does
-  not mean that Shimmer did better.
-- Rows are not comparable with each other: they differ in items, code version and measure. Compare within a row only.
-- The bare and cloud figures are references only.
-- The 0.987 on 24 seen pilot items is left out of this table: those are development items, and the fix was made
-  with them. See "Seen against untouched" below.
+Shimmer has its own benchmark for drafts that go through several rounds. It measures
+one thing: given the history of a negotiation, can a system predict what happens to
+each proposal in the next round? Each item is built from a seeded card, checked in
+Python, and labelled blind, by labellers who do not see how it was generated.
+Two untouched sets have been scored: 31 synthetic items with 197 proposals in
+November, written by a program, and 40 synthetic items in the final measurement of the
+beta in December, written by a Claude model (claude-sonnet-4-6) and labelled by two
+other Claude models (claude-opus-4-8 and claude-haiku-4-5).
+The measures:
 
-### Seen against untouched
+- **Conflict** (M1): does a proposal clash with the position of the party being
+  advised? Scored with macro F1, which weighs each answer class equally.
+- **Open point** (M10): is a proposal still open to change, or already settled?
+- **Advice matches the next round** (M4): does the advised stance match what happened
+  to the proposal next (accept when it was kept, change when it was changed, reject
+  when it was removed)?
+- **Budgeted accuracy**: correct answers over all entries, where a blank or malformed
+  answer counts as wrong and a system may set aside at most 5 percent as not sure.
 
-"Seen" items were used to build or tune the system; "untouched" items were not. A figure on seen items is
-often higher, because fixes were made with those items in view. So no seen figure counts toward a target.
-Each negotiation line below gives the seen figure, the bare and cloud figures where they exist (with the set
-and version they ran on), the untouched figure, and the 0.60 mark. Figures are from the decision records and
-[docs/RESULTS.md](docs/RESULTS.md).
+**Beside a large cloud model.** Shimmer, running a 7B open-weight main model and a
+small checking model, was
+compared with a cloud model (claude-opus-4-8) on the 20 synthetic items the cloud
+model was scored on. Version: plain Shimmer, alpha (commit f1d58f93); the cloud model
+is a reference, not Shimmer.
 
-| Line | Seen, system | Seen, bare model | Seen, cloud model | Untouched, system | Mark |
-|---|---|---|---|---|---|
-| Conflict | 0.987 (0.964 to 0.998) on the 24 development pilot items, round 2 with the fix, from saved answers; 0.629 on the older 18 seen items (179 proposals), earlier system | 0.217 on the 18 items, from older saved answers without the Python step | 0.648 on 14 of the 18 items | 0.955 on 31 items | 0.60, target kept |
-| Open point | 0.473 (0.403 to 0.561) on the 24 items with the adopted setting (round 2 with the fix); 0.538 (0.468 to 0.607) with round 3, which was not adopted | no figure: the scorer refused it, too many answers missing | 0.507 (0.425 to 0.612) on its 14-item subset of the 24, from the answers of the 15 November pilot | 0.393 on 31 items; 0.407 on the cloud's 20 | 0.60, original bar (D-709), retired 26 November 2026 |
-| Advice matches the next round | 0.429 (0.344 to 0.533) on the 24 items, adopted setting; 0.276 on the same answers read with a different scoring switch (open_stance_m4) | no figure: the scorer refused it | 0.396 (0.292 to 0.537) on its 14-item subset of the 24 | 0.299 on 31 items; 0.330 on the cloud's 20 | 0.60, original bar (D-709), retired 26 November 2026 |
-
-- Why the seen figures do not count: the 24 pilot items are development items, and the fix was made and
-  chosen with them. The older 18 items were seen in the same way. The untouched items were scored once, with
-  the marks written first.
-- Fixed answers on the older 18 seen items (179 proposals): giving the same answer to every proposal scores
-  0.444 on open point (always "accept" or always "reject"), and on advice matches the next round 0.480 for always "reject" and 0.318
-  for always "accept". They show how far a fixed answer gets on that set; they were not computed on the 24 or
-  the 31 items.
-- On seen items too, the cloud model is below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) on open point and advice matches the next round.
-
-On 21 November we scored the system for the first time on untouched items: items the
-project had not used to build or tune it. We did not check what the models saw in
-their own original training. ContraDoc and SciTab are public sets. We wrote the
-marks before we looked at any score, and we scored each set once.
-
-### The three targets
-
-- **Cloud model.** The system should score at most 10 points below the cloud model.
-  The cloud model is claude-opus-4-8, a large model run by an outside provider.
-  This target was 5 points until 20
-  November. Before we looked at any untouched item, the project owner changed it to 10,
-  after every earlier check on items we had already seen had missed 5. His reason: 5
-  points would be an unfair comparison against a large cloud model. No result changed
-  because of this: every earlier check still fell short of 10. No cloud run exists on
-  the untouched ContraDoc and SciTab items, so the target was not read there.
-- **Bare model.** The system should score at least 10 points above the bare model.
-  The bare model is Qwen2.5-7B-Instruct, the same open model Shimmer builds on, used
-  on its own with nothing around it. On negotiation it got no figure, so this target
-  could not be read.
-- **Negotiation.** Each of the five lines of the negotiation score has its own
-  mark. Three of them are 0.60. The table below shows each line.
-
-### Results
-
-A range is where the true score probably lies. The chance test p tells how often luck
-alone would give a score this good or better. A high p means luck alone often scores
-this well.
-
-| Task | Untouched items | Result |
+| Measure (20 items, 132 proposals) | Shimmer | Cloud model |
 |---|---|---|
-| Finding contradictions in documents (ContraDoc) | 8 documents, 6 groups | accuracy 0.875 (range 0.625 to 1.0); chance test p 0.249 |
-| Checking claims about tables (SciTab) | 3 papers, 4 tables, 15 claims | accuracy 0.846 on the 13 answered claims (range 0.769 to 1.0); chance test p 0.026; coverage rule loosened by the project owner, after the result was seen |
-| Advising on negotiation drafts | 31 synthetic items, 197 proposals | five lines, below |
+| Open point: is a proposal still open to change? | 0.407 (range 0.348 to 0.480) | 0.381 (range 0.334 to 0.449) |
+| Advice matches the next round | 0.330 (range 0.244 to 0.435) | 0.295 (range 0.221 to 0.364) |
 
-**ContraDoc.** The score is accuracy: 7 of the 8 documents were judged right. Two
-documents hold a contradiction. The system found 1 of them and raised no false alarm.
-Answering "no contradiction" every time would score 0.75 on this set. The chance test
-cannot tell 0.875 from luck. The set is small.
+The ranges overlap, so there is no measurable difference between the two. On all 31
+items, with the same version, Shimmer scores 0.393 on "open point" and 0.299 on "advice
+matches the next round".
 
-**SciTab.** 11 of the 13 answered claims were judged right: accuracy 0.846 (range
-0.769 to 1.0, 4 tables, chance test p 0.026). 2 of the 15 claims were left
-unanswered (13.3 percent). Counting the unanswered ones as wrong gives 11 of 15 =
-0.733. Our coverage rule allows at most 5 percent of answers missing, held back, or
-filled in by the scoring code, so it refused this score at first. On 22 November
-2026, after seeing the result, the project owner loosened the rule for this set
-only; it still holds everywhere else. The set is small. This figure was read after
-we fixed a fault in the code that reads the system's answers. The answers did not
-change.
+**The final negotiation measurement of the beta.** On 3 December 2026 four arms were
+scored on 40 synthetic items not used before: the bare model (Qwen2.5-7B-Instruct,
+asked directly), quote-checked Shimmer, quote-checked Shimmer with retrieval (a short
+record of the relevant passages, built in Python for each proposal), and a cloud model
+as a reference, reading the bare model's prompts word for word. Every arm had the same
+instructions and the same "not sure" option, and every arm answered within the 5
+percent coverage rule. Version: quote-checked Shimmer (before the fix), commit
+87541262. Quote-checked Shimmer was chosen as the default on public test sets whose
+results had already been seen; this is its first use on negotiation. The cloud
+reference is a Claude model, of the same family as the model that wrote the items and
+the models that labelled them, so its agreement with the labels may be inflated.
 
-**Negotiation.** The 31 items are synthetic: a program wrote them. They are not
-taken from real negotiations. A proposal is one bracketed option in an article of a
-draft text. Its fate is what happened to it in the next round: still open, kept,
-changed, or removed.
+| Measure (40 items) | Bare model | Quote-checked Shimmer | Quote-checked Shimmer with retrieval | Cloud model (reference) |
+|---|---|---|---|---|
+| Conflict (M1) | 0.480 | 0.643 | 0.667 | 0.923 |
+| Advice matches the next round (M4) | 0.404 | 0.462 | 0.481 | 0.532 |
+| Open point (M10) | 0.332 | 0.322 | 0.314 | 0.518 |
 
-| Line | What it asks | Result | Against its mark |
-|---|---|---|---|
-| Conflict | Does a proposal clash with the position of the party being advised? | 0.955 (range 0.924 to 0.980, p 0.0001) | target 0.60, kept |
-| Code checks | Do the advice pieces satisfy the code's own checks, such as "cited items exist"? | 1.0, with 2.5 percent of pieces dropped (the mark allows at most 10 percent) | at its mark of 1.0 |
-| Open point | Is a proposal still open to change, or already settled? | 0.393 (range 0.342 to 0.452, p 0.753) | below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) |
-| Advice matches the next round | Does the advice (accept, counter, reject) match what the parties did next? | 0.299 (range 0.219 to 0.389, p 0.938) | below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) |
-| Approach | Whom does the advice say to approach? | no figure, too few answers | refused |
+Against the bare model it is built on, quote-checked Shimmer scores higher on conflict,
+by 0.163 (range 0.101 to 0.224), and on "advice matches the next round", by 0.058
+(range 0.007 to 0.124). With retrieval the gains are 0.186 (range 0.125 to 0.265) and
+0.077 (range 0.019 to 0.125). On open point it is level with the bare model: 0.010
+lower (range 0.036 lower to 0.002 higher), and 0.019 lower with retrieval (range 0.054
+lower to 0.001 higher).
 
-### The cloud model on negotiation
+Part of each quote-checked answer is the bare model's, taken where no finding passed
+the quote check. Quote-checked Shimmer took the bare model's answer for 0.157 of 254
+entries on conflict, 0.135 of 156 on "advice matches the next round" and 0.134 of 253
+on open point; with retrieval, 0.224, 0.096 and 0.118.
 
-The cloud model answered all 31 items. By a rule fixed in advance to limit cost, its
-answers are scored on a set of 20 items (132 proposals). We also scored the system on
-those same 20 items, from its saved answers.
+The conflict figures need one more caveat. The scorer applies a Python step that marks
+a proposal "not stated" to the two Shimmer arms only, not to the bare model or the
+cloud reference, so the conflict gap between the arms is not yet a reading of advice
+quality. A symmetric side measure, written down before these results were read, is
+still to be read.
 
-| Measure | System (31 items) | System (same 20 items) | Cloud model (20 items) |
-|---|---|---|---|
-| Open point | 0.393 | 0.407 (range 0.348 to 0.480) | 0.381 (range 0.334 to 0.449) |
-| Advice matches the next round | 0.299 | 0.330 (range 0.244 to 0.435) | 0.295 (range 0.221 to 0.364) |
+The pass marks, written down before the run, set two conditions for each measure. For
+quote-checked Shimmer, one condition holds and the other does not on all three
+measures, so each reading is an indicator only, not a claim; the retrieval arm is
+reported as an indicator only by design. The cloud reference stays ahead on conflict and open
+point. The items are synthetic and the set is small. The project's own code check at
+commit 87541262 had 15 failing checks: the 11 known failures and 4 more (checks 292,
+339, 395 and 530), listed in the results record beside the figures
+([docs/RESULTS.md](docs/RESULTS.md#final-negotiation-measurement-of-the-beta-3-december-2026)).
+Version 1.0 will measure these again with the finished Shimmer.
 
-On the same items the system is slightly higher, but the ranges overlap, so the two
-are about equal. On those 20 items the bare model had no answer for 81 of the 132
-proposals. Over the whole set it had none for 120 of 197. More than 5 percent were
-missing, so it gets no figure. We checked that the answers are really absent, not
-misread.
+## Roadmap and current limits
 
-### What the findings show
-
-- **Level with the cloud model on two hard measures.** On open point and advice matches the next round, on
-  20 synthetic items, the system and the cloud model we tested are about equal. Even
-  the cloud model we tested is far below the original 0.60 bar (D-709, not reached; retired on 26 November 2026, now an indicator) on them, so the measures are hard. The
-  system's figures for open point and advice matches the next round cannot be told from chance, so being level
-  tells us little yet. On synthetic items, what the parties did next was chosen by a
-  program.
-- **Conflict.** On synthetic items Shimmer found clashes well: 0.955. We have no
-  baseline for this line yet.
-- **Coverage.** Shimmer answered nearly all proposals (192 of 197). The bare model
-  left 120 of 197 empty. This is coverage, not accuracy.
-- **Test discipline.** The marks were written first, each figure was scored once, and
-  a coverage rule refuses a score when too many answers are missing.
-
-The 0.60 mark was set for our own benchmark, with no outside source for a normal level.
-Together with the chance test results, that means the target needs to be reconsidered. On 26 November 2026 the project owner retired it for open point detection and advice matches the next round; it stays on record as the original bar, not reached, and new targets will be written before any new run. The beta will make the benchmark
-more reasonable, and it will review the chance test.
-
-### Tests of the code
-
-The frozen alpha code ran its own 502 checks. 485 of 502 checks were green, 6 were
-skipped, and 11 known failures are carried as known.
-
-### Left for the beta
-
-- A refused extraction on some tables: the step that pulls facts out of a table
-  sometimes refuses, and it is not asked again.
-- A limit on how long one reasoning step may write.
-- Two known faults.
-- A larger set of table claims.
-- A summary file the system writes when a long session has to be compacted. Planned for beta.
-
-### Switched off in the alpha
-
-Some parts of Shimmer are built or planned but are not used in the alpha. Each line says why, and what happens instead. The scores were measured with these parts off, unless a line says otherwise.
-
-- Institution finder: off by default since 13 November 2026, because its job has no use yet and no other part reads its output. Nothing takes its place. The operator can switch it on for one run. The 54 alpha development items ran with it off.
-- Fact-checker: withheld from every run since 19 September 2026, because every item it returned in three test runs was wrong. Nothing takes its place. It stays registered, so it can be switched back on.
-- Masking of personal data: built but off. Switching it on needs the operator's approval, and its tests are planned for v1.1. Instead, a run marked sensitive is refused. A run starts only if the operator declares it not sensitive, and that choice is logged.
-- Table tool: the alpha code still has it switched on, although a test on 38 tables did not meet its 90 percent bar (4 ended incomplete). It is used only for rules that compare table cells. The SciTab score was measured with this code, so it is not proof that the tool works.
-- Operator red lines: in the alpha, the operator can give them. They were tried only on practice items, with sample red lines we wrote. Finding red lines inside texts without the operator is planned for the beta. Until then nothing does it.
-- Difference check: built but off as shipped, and the pipeline does not call it, so a run does not show these changes. Wiring it into the run needs a re-seal, which comes after the alpha. Its threshold was set on its own small practice set.
-- "What if" step in the negotiation game: not in the alpha. It was placed in the beta on 20 November 2026, and the alpha scope was frozen the same day. Nothing takes its place.
-- Graph network (GNN): off, because two attempts failed bars written before any figure. Instead, the ontology uses the plain knowledge graph. Any further attempt is for the full release.
-- ContraDoc low-confidence rule: not in the headline score. Adding it to the headline is planned for the full release. A separate line, with unsure pairs counted and labelled, is shown beside the headline.
-- Speed measurement: not done yet. It is planned for the beta, and no speed claim is made.
-- Review desk: no key is needed, but only on this computer. This is a free local trial; the access key, credentials and security work come in v1.1. Keyless mode opens every protected route of the server to this computer, not only the desk. Other computers need the token.
-- Review desk language: the desk and its guide are in English only in the alpha. A short Turkish guide to a first review already exists ([docs/GUIDE_TR.md](docs/GUIDE_TR.md)).
-- Local drafting without a provider: built, but not yet proven end to end. Under Cloud, drafting uses a provider model instead.
-
-Sources, dates and conditions for every figure, and the rules for testing:
-[docs/RESULTS.md](docs/RESULTS.md), [docs/LESSONS.md](docs/LESSONS.md). Limits and
-privacy: [docs/LIMITATIONS.md](docs/LIMITATIONS.md), [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+The final test set is still to be run, and the first results rest on small sets. The
+two measures "open point" and "advice matches the next round" score a prediction of
+what the parties did next, not the quality of the advice, and are not yet
+distinguishable from chance (p 0.753 and p 0.938 on the 31 items; plain Shimmer,
+alpha, commit f1d58f93). Operator red lines have so far been tried only with sample red
+lines the project wrote, on development items. The work not yet measured will run
+next, with the new Shimmer. Masking of sensitive content is built but off, so for now
+a run marked sensitive is refused. Each installation serves a single operator for now, and
+local drafting without a provider is not yet proven end to end. Some parts are built
+but switched off (the institution finder, the fact-checker, the graph network), each
+with its reason. The full list: [docs/LIMITATIONS.md](docs/LIMITATIONS.md) and
+[docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
 
 ## Future directions
 
-The negotiation scorer will also score the reasoning behind each piece of advice (whether it rests on the advised party's own recorded position and red lines, and on the right article and proposal), not only the label, with the same scoring rule for every model compared. The measure "advice matches the next round" scores a prediction of what happened next, not the quality of the advice itself.
+The negotiation scorer will also score the reasoning behind each piece of advice
+(whether it rests on the advised party's own recorded position and red lines, and on
+the right article and proposal), not only the label, with the same scoring rule for
+every model compared.
+
+Negotiation advice can already be turned into a Word draft with tracked changes, with the
+reasoning and quotes as margin comments; it is built from saved answers, not inside a
+run, and sample outputs will be published with the new Shimmer. The knowledge graph
+stays off by default; a graph of entities and events that grows as documents arrive
+is planned for version 1.0, measured with the graph on and off.
 
 ## How to start
 
 - Install, hardware and cost: [docs/INSTALL.md](docs/INSTALL.md)
 - First review, step by step: [English](docs/GUIDE_EN.md), [Turkish](docs/GUIDE_TR.md); every task: [docs/USER_GUIDE.md](docs/USER_GUIDE.md)
-- The review desk, one plain page for a single review: [docs/DESK_GUIDE.md](docs/DESK_GUIDE.md).
-  The review desk was built for v1.0-alpha (the current state of the code, not a release that reached its targets) and was fixed after the alpha freeze, on 22 November 2026. The alpha snapshot, public commit ce8854a on main, stays as it was; the desk fixes are in tags code-2026-11-22-f and code-2026-11-22-g. English only in the alpha. Keyless local mode (the desktop starter's default) opens every protected route of the server, not only the desk, to any program or user on this computer; other computers are refused.
-  Keyless for local trial only (loopback); a non-local address needs the token.
+- The review desk, one plain page for a single review: [docs/DESK_GUIDE.md](docs/DESK_GUIDE.md), in Turkish [docs/DESK_GUIDE_TR.md](docs/DESK_GUIDE_TR.md).
+  English by default, Turkish selectable on the page.
+- Keyless local mode, the desktop starter's default, is for local trial only: any
+  program or user on this computer can reach every protected route. Other computers
+  are refused, and a non-local address needs the token.
 - Agents, output files, server routes and settings: [docs/RUNTIME_REFERENCE.md](docs/RUNTIME_REFERENCE.md)
+- Results and testing rules: [docs/RESULTS.md](docs/RESULTS.md), [docs/LESSONS.md](docs/LESSONS.md)
 - Contributing: [CLAUDE.md](CLAUDE.md) and the founding design, [genesis.md](genesis.md)
 
 ## Citation and licence

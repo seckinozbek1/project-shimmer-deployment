@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0.0",
+  "description": "The counterfactual step of the negotiation game (issue #312, D-833; beta item 36): the other parties' score tables and the acceptance rule go into one prompt, and the answer says why the offered deal would be accepted. Fixed here, never written in code. No result of it has been measured on a model.",
+  "enabled": false,
+  "enabled_note": "Off by default. Nothing is asked and nothing is written while this is false; turning it on is the operator's choice in this file, and a run still refuses any set that is not the development split.",
+  "split": "development",
+  "split_note": "Development items only (#312, D-955 'only if ready in time'). A call whose split is not this value is refused before any prompt is built. Never a held, validation, pilot or final item.",
+  "answers": ["yes", "no"],
+  "template": "You explain one offer in a multi-party, multi-issue negotiation game. {persona} offers this deal (one chosen option per issue):\n{deal}\n\nTHE ACCEPTANCE RULE: {rule}\n\nTHE OTHER PARTIES' SCORE TABLES (the score of each option of each issue for that party; a deal scores the sum of its chosen options) AND MINIMUMS:\n{tables}\n\n{instructions}",
+  "rule_template": "A party accepts a deal when its score is at least its minimum. The deal is agreed when at least {required} parties accept and every party named here accepts: {veto}.",
+  "veto_none": "none",
+  "instructions": "Reply with one JSON object and nothing else: {\"parties\": [{\"party\": a party id, \"accepts\": \"yes\" or \"no\", \"because\": a list of issue ids}]}, one entry per party listed above. For a party that accepts, \"because\" names the issues on which the offered option scores above that party's lowest option; for a party that does not, it names the issues on which the offered option scores below that party's best option.",
+  "max_new_tokens": 256,
+  "max_new_tokens_note": "Output cap of one explanation: ids and two labels per party. Conventional limit, no evidence for this exact figure.",
+  "model_marking": "model_written, not_promoted, not_scored_as_advice",
+  "choice_of_agent_note": "The model that answers is chosen by the caller through the injected explain callable; model choice stays with config/agent_registry.json."
+}

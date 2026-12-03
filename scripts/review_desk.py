@@ -160,6 +160,36 @@ def progress_reading(job, run_dir, now=None):
     }
 
 
+# At most this many of the newest finished runs enter the measured time per document.
+DURATION_RUNS = 20
+
+
+def duration_basis(finished):
+    """The measured minutes per document before a run starts (beta row 48, #338, fault 6).
+
+    `finished` is a list of (job, run_dir) pairs, oldest first. A run counts only when its job
+    status is "completed", at least one document has deliverables and its elapsed time is
+    measured (progress_reading); its figure is elapsed minutes over documents done. The basis
+    is the median of the newest DURATION_RUNS such figures. No run counts: minutes_per_document
+    is None with the reason, never a typed-in or default figure."""
+    figures = []
+    for job, run_dir in finished:
+        if not isinstance(job, dict) or job.get("status") != "completed":
+            continue
+        reading = progress_reading(job, run_dir)
+        done, elapsed = reading["documents_done"], reading["elapsed_seconds"]
+        if done and elapsed:
+            figures.append(elapsed / 60.0 / done)
+    figures = figures[-DURATION_RUNS:]
+    if not figures:
+        return {"runs_used": 0, "minutes_per_document": None,
+                "not_measurable": "no earlier run has finished with a measured time per document"}
+    ordered = sorted(figures)
+    mid = len(ordered) // 2
+    median = ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2.0
+    return {"runs_used": len(figures), "minutes_per_document": round(median, 2), "not_measurable": None}
+
+
 def reviewed_document(run_dir, doc_id):
     """The text of deliverables/<doc_id>/reviewed_document.md. doc_id must be the exact name
     of one of the run's deliverables folders; LookupError otherwise, and when the file is

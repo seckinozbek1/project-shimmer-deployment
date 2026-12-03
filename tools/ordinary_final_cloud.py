@@ -218,7 +218,41 @@ def park_command(remote,index):
 # collection into its own run folder (its pack and hash; the download is a transfer, which the
 # soft budget never refused), so an entry finishing past the soft budget keeps its own evidence.
 SOFT_BUDGET_EXEMPT=frozenset({'stop_workload','pack_evidence','evidence_hash','final_gpu_state',
-                              'batch_pack_evidence','batch_evidence_hash'})
+                              'batch_pack_evidence','batch_evidence_hash',
+                              # v105:A1 rank 2: the pack and the hash as one step.
+                              'evidence_pack_hash','batch_evidence_pack_hash'})
+
+
+# v105:A1, SPEED_PLAN_V1 rank 2: less controller time between entries, off unless the sealed manifest
+# carries speed.controller_overlap (the sealer writes it from config/speed_switches.json). On, the next
+# batch entry's sealed files are sent into its stage folder while the current workload runs (its upload
+# is a transfer started right after the workload's detached start, before its first poll); the entry is
+# then parked, placed, checked and extracted in one remote step (batch_place), and the evidence packed
+# and hashed in one (evidence_pack_hash) before its download. An entry whose upload failed, or whose
+# project archive is held in the store, takes the steps it took before. Off, every phase is as before.
+def controller_overlap(manifest):
+    return bool((manifest.get('speed') or {}).get('controller_overlap'))
+
+
+def stage_dir(remote,index):
+    """Batch entry `index`'s stage folder: a sibling of the run root, never inside it."""
+    return remote.rstrip('/')+'-stage/'+str(index)
+
+
+def place_command(remote,index,source_sha256):
+    """Entry `index` in one remote step: park entry index-1, move the staged files into the run root,
+    check the project archive against its sealed digest and extract it."""
+    return (park_command(remote,index-1)+' && mv -- '+shlex.quote(stage_dir(remote,index))+'/* '
+            +shlex.quote(remote.rstrip('/')+'/')+' && cd '+shlex.quote(remote)+" && printf '%s\\n' "
+            +shlex.quote(source_sha256+'  project.tar.gz')+' | sha256sum -c - && tar -xzf project.tar.gz -C project')
+
+
+def packed_digest(stdout):
+    """The digest sha256sum printed last for the collected archive in a pack-and-hash step's output."""
+    lines=[x.split() for x in stdout.decode('utf8',errors='replace').splitlines()]
+    found=[x[0] for x in lines if len(x)==2 and x[1].endswith('/collected_evidence.tar.gz')]
+    require(found,'No evidence digest in the pack-and-hash output')
+    return found[-1]
 
 
 def soft_budget_exempt(label):
@@ -419,10 +453,18 @@ def retried_launch_command(remote,label,command,nonce):
 
 
 def detached_poll_command(remote,label,progress=None):
-    """One short remote command reporting RC=<code>, RUNNING or DEAD, then an optional progress tail."""
+    """One short remote command reporting RC=<code>, RUNNING or DEAD, then an optional progress tail.
+
+    D-990: the exit-code file is read again after the liveness test. A wrapper that writes its
+    exit code and exits between the first test and `kill -0` was read DEAD although the phase
+    ended well (attempt 3's seal lost create_environment so; a tight local poll of the old command
+    read DEAD for a phase that ended well in 23 of 40 trials). DEAD now means the wrapper is gone
+    and no exit code was written, as the docstring of poll_outcome says."""
     base=phases_dir(remote)+'/'+label
-    line=('if [ -f '+shlex.quote(base+'.rc')+' ]; then printf "RC=%s\\n" "$(cat '+shlex.quote(base+'.rc')+')"; '
-          'elif kill -0 "$(cat '+shlex.quote(base+'.pid')+' 2>/dev/null)" 2>/dev/null; then echo RUNNING; else echo DEAD; fi')
+    rc=shlex.quote(base+'.rc')
+    line=('if [ -f '+rc+' ]; then printf "RC=%s\\n" "$(cat '+rc+')"; '
+          'elif kill -0 "$(cat '+shlex.quote(base+'.pid')+' 2>/dev/null)" 2>/dev/null; then echo RUNNING; '
+          'elif [ -f '+rc+' ]; then printf "RC=%s\\n" "$(cat '+rc+')"; else echo DEAD; fi')
     if progress:
         # The tail is informational: a progress file not yet written must not turn
         # a successful status poll into an unreachable one.
@@ -511,7 +553,7 @@ AUX_REFUSAL='An auxiliary environment is an exposed measurement from its sealed 
 # the salvage answer stays inside SALVAGE_ANSWER_SECONDS.
 COLLECT_ATTEMPTS=3
 TRANSPORT_DEADLINE='Transport deadline exceeded'
-OUTPUT_READ_PHASES=('evidence_hash','asset_copy_probe','asset_copy_seed',
+OUTPUT_READ_PHASES=('evidence_hash','evidence_pack_hash','asset_copy_probe','asset_copy_seed',
                     'image_check','image_build','image_recheck','image_bind','image_release','image_measure',
                     'stop_image_phase')
 
@@ -1002,6 +1044,9 @@ def execute():
     batch=batch_entries(plan,m,assets,sealed)
     # The arm the session bundle runs as: the first batch entry's, else its own sealed arm.
     session_arm=batch[0]['arm'] if batch else runner.arm_of(m)
+    # v105:A1 rank 2: the session manifest's sealed speed block; staged[k] is True once entry k's files are staged.
+    overlap=controller_overlap(m)
+    staged={}
     soft,hard=m['soft_budget_usd'],m['hard_ceiling_usd']
     # The controller's own margins follow from the sealed reserves: it stops issuing remote
     # work a minute before the watchdog's termination reserve, and starts the workload only
@@ -1146,7 +1191,7 @@ def execute():
             salvage['saved']=True
             save('salvage_request_seen.json',dict(epoch=salvage['epoch'],phase=salvage['phase'],request=salvage['request']))
         return stop
-    def detached(label,command,timeout,required,tag=None,into=None):
+    def detached(label,command,timeout,required,tag=None,into=None,while_running=None):
         """Run a remote phase detached from any one connection and poll for its exit code.
 
         The work runs under setsid/nohup on the instance and writes its output and
@@ -1175,6 +1220,10 @@ def execute():
                     connection='ok',remote_work='running',last_poll_epoch=time.time(),exit_code=None)
         write(folder/(key+'_status.json'),status);save('phase_status.json',status)
         wait=FIRST_POLL
+        if while_running is not None:
+            # v105:A1 rank 2: laptop-side work while the remote work runs detached (the next entry's
+            # upload); it never fails this phase, and the polls below keep this phase's own deadline.
+            while_running()
         while True:
             now=time.time()
             if now>=deadline:
@@ -1214,7 +1263,7 @@ def execute():
         write(folder/(key+'_timing.json'),timing)
         require(not required or code==0,'Execution phase failed: '+label)
         return subprocess.CompletedProcess(args=[label],returncode=-1 if code is None else code,stdout=r.stdout,stderr=b'')
-    def remote(label,command,timeout=60,required=True,tag=None,into=None):
+    def remote(label,command,timeout=60,required=True,tag=None,into=None,while_running=None):
         require(ssh is not None,'SSH unavailable')
         if time.time()>start+soft/rate*3600 and not soft_budget_exempt(label):
             save('soft_budget_assessment.json',dict(phase=label,epoch=time.time(),continued=False,
@@ -1222,7 +1271,7 @@ def execute():
             raise RuntimeError('Soft budget reached before next phase')
         if salvage_check(label,True):
             raise RuntimeError('Salvage requested: no new phase is started')
-        return detached(label,command,timeout,required,tag,into)
+        return detached(label,command,timeout,required,tag,into,while_running)
     def send_receipt(tag=None):
         receipt=None
         for _ in range(5):
@@ -1246,16 +1295,45 @@ pathlib.Path('remote_collection_manifest.json').write_text(json.dumps(manifest,i
 """+DISK_AFTER_PACK
     def collect(label_prefix,into,tag=None):
         """Pack, hash and download the instance's current evidence into `into`, verified."""
-        r=remote(label_prefix+'pack_evidence','cd '+REMOTE+' && /usr/bin/python3.12 -c '+shlex.quote(pack),180,tag=tag,into=into)
-        save_disk_after_evidence(into,r.stdout)
-        r=remote(label_prefix+'evidence_hash','sha256sum '+REMOTE+'/collected_evidence.tar.gz',60,tag=tag,into=into)
-        digest=r.stdout.decode().split()[0]
+        if overlap:
+            # v105:A1 rank 2: the pack and the hash in one remote step, the digest read from its last line.
+            r=remote(label_prefix+'evidence_pack_hash','cd '+REMOTE+' && /usr/bin/python3.12 -c '+shlex.quote(pack)
+                     +' && sha256sum '+REMOTE+'/collected_evidence.tar.gz',240,tag=tag,into=into)
+            save_disk_after_evidence(into,r.stdout)
+            digest=packed_digest(r.stdout)
+        else:
+            r=remote(label_prefix+'pack_evidence','cd '+REMOTE+' && /usr/bin/python3.12 -c '+shlex.quote(pack),180,tag=tag,into=into)
+            save_disk_after_evidence(into,r.stdout)
+            r=remote(label_prefix+'evidence_hash','sha256sum '+REMOTE+'/collected_evidence.tar.gz',60,tag=tag,into=into)
+            digest=r.stdout.decode().split()[0]
         transport(label_prefix+'evidence_download',['scp',*options,host+':'+REMOTE+'/collected_evidence.tar.gz',
                   host+':'+REMOTE+'/remote_collection_manifest.json',str(into)+'/'],600,tag=tag,into=into)
         require(sha(into/'collected_evidence.tar.gz')==digest,'Collected archive hash mismatch')
         write(into/'collection_integrity.json',dict(sha256=digest,bytes=(into/'collected_evidence.tar.gz').stat().st_size,
               verified_epoch=time.time()))
-    def run_entry(entry,permit,exe,prefix):
+    def entry_files(entry,b):
+        """The entry's sealed files the instance needs (its authorization is sent apart)."""
+        files=[str(b/'project.tar.gz'),str(b/'execution_manifest.json'),str(b/'seal.json'),
+               *[str(b/n) for n in entry['manifest']['support_files']]]
+        return files[1:] if entry['stored'] else files
+    def prestage(nxt,folder):
+        """v105:A1 rank 2: send entry `nxt`'s sealed files into its stage folder, recorded in `folder`.
+        A failure is recorded and leaves the entry to the steps it took before; it never stops the run."""
+        def send():
+            k=nxt['index']
+            try:
+                transport('batch_prestage',['scp',*options,*entry_files(nxt,nxt['base']),host+':'+stage_dir(REMOTE,k)+'/'],
+                          300,announce=False,tag=str(k),into=folder)
+                staged[k]=True
+            except RuntimeError as exc:
+                # Only the upload's own failure or deadline is absorbed; a credential stop or the
+                # termination reserve stops the run as anywhere else.
+                # The lead's TransportFailure (beta item 28) is that upload's own failure after its retries too.
+                if not isinstance(exc,TransportFailure) and str(exc) not in ('Execution phase failed: batch_prestage',TRANSPORT_DEADLINE):raise
+                staged[k]=False
+                write(folder/('batch_prestage_%d_failure.json'%k),dict(error_type=type(exc).__name__))
+        return send
+    def run_entry(entry,permit,exe,prefix,nxt=None):
         """One batch entry: its own run folder, seal entry, authorization, workload and evidence."""
         k=entry['index'];tag=str(k);folder=entry['folder'];b=entry['base']
         folder.mkdir(parents=True,exist_ok=False)
@@ -1268,7 +1346,13 @@ pathlib.Path('remote_collection_manifest.json').write_text(json.dumps(manifest,i
         write(folder/'operator_authorization.json',dict(permit,execution_manifest_sha256=entry['manifest_sha256'],
               seal_sha256=entry['seal_sha256'],source_commit=entry['manifest']['source_commit'],arm=entry['arm'],
               multi_round=entry['manifest']['multi_round'],protected_data=entry['manifest']['protected_test']))
-        if k>0:
+        if k>0 and staged.get(k):
+            # v105:A1 rank 2: the sealed files are staged; the authorization joins them, then one step.
+            transport('batch_authorization_transfer',['scp',*options,str(folder/'operator_authorization.json'),
+                      host+':'+stage_dir(REMOTE,k)+'/'],60,tag=tag,into=folder)
+            remote('batch_place',place_command(REMOTE,k,entry['manifest']['source_archive_sha256']),1200,tag=tag,into=folder)
+            send_receipt(tag)
+        elif k>0:
             remote('batch_park',park_command(REMOTE,k-1),120,tag=tag,into=folder)
             files=[str(b/'project.tar.gz'),str(b/'execution_manifest.json'),str(b/'seal.json'),
                    str(folder/'operator_authorization.json'),*[str(b/n) for n in entry['manifest']['support_files']]]
@@ -1286,8 +1370,10 @@ pathlib.Path('remote_collection_manifest.json').write_text(json.dumps(manifest,i
             json.dump(dict(epoch=time.time(),maximum_runs=1,index=k),stream)
         remaining=int(start+hard/rate*3600-workload_reserve-time.time())
         require(remaining>0,'Workload budget exhausted')
+        upload=prestage(nxt,folder) if overlap and nxt is not None and not nxt['stored'] else None
         r=remote('batch_workload',prefix+exe+' -B '+REMOTE+'/'+entry['runner']+' --bundle '+REMOTE+
-                 ' --execute > workload.stdout.log 2> workload.stderr.log',remaining,False,tag=tag,into=folder)
+                 ' --execute > workload.stdout.log 2> workload.stderr.log',remaining,False,tag=tag,into=folder,
+                 while_running=upload)
         write(folder/'workload_return.json',dict(exit_code=r.returncode,epoch=time.time(),full_run_retried=False))
         collect('batch_',folder,tag)
     try:
@@ -1569,7 +1655,12 @@ pathlib.Path('remote_collection_manifest.json').write_text(json.dumps(manifest,i
                 r=transport(key+'_poll',ssh+[detached_poll_command(REMOTE,key)],30,False,announce=False,record=False,
                             tolerate_timeout=True)
                 return poll_outcome(r.returncode,r.stdout)[0]=='dead'
-            run_batch(batch,lambda entry:run_entry(entry,permit,exe,prefix),entry_failed,start_dead)
+            if overlap and len(batch)>1:
+                # v105:A1 rank 2: every later entry's stage folder, made once, beside the run root.
+                remote('batch_stage_dirs','mkdir -p '+' '.join(shlex.quote(stage_dir(REMOTE,e['index'])) for e in batch[1:]),30)
+            # v105:A1 rank 2: each entry is given the entry after it, whose upload runs beside its workload.
+            following={e['index']:(batch[n+1] if n+1<len(batch) else None) for n,e in enumerate(batch)}
+            run_batch(batch,lambda entry:run_entry(entry,permit,exe,prefix,following[entry['index']]),entry_failed,start_dead)
         else:
             # Exactly one entry-point invocation. A nonzero return is evidence, never
             # permission to patch the sealed source, remove RUN_CLAIMED or try again.

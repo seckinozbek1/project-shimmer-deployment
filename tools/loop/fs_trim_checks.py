@@ -10,6 +10,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -18,6 +19,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fs_trim as ft  # noqa: E402
+from cloud_run_common import no_window  # noqa: E402  (HIDDEN-A)
 import fs_listing_checks as flc  # noqa: E402  (its fake provider, clock, key generator and ledger helpers)
 
 A = 'projects/project-' + 'a' * 64 + '.tar.gz'
@@ -494,17 +496,759 @@ def neutralised(proof):
     return False
 
 
+# ---- D-956 D2: the exact-full-path allowlist and the asset tar verification -------------------------------------
+T = 'assets-' + '1' * 64 + '.tar'                    # the archive to remove
+R1, R2 = ft.REFERENCE_ARCHIVES                        # the only two references a verification may read
+SHA1, SHA2 = 'a' * 64, 'b' * 64
+ENV1 = 'image/env/' + '4' * 64
+ENV2 = 'image/env/' + '5' * 64
+ENV3 = 'image/env/' + '6' * 64
+ENV4 = 'image/env/' + '7' * 64
+KEEP_A = 'assets-750cf50d' + '0' * 56 + '.tar'      # never-touch names, other than the real ones
+KEEP_B = 'assets-b9882e77' + '0' * 56 + '.tar'
+KEEP_ENV = 'image/env/6950eca2' + '0' * 56           # the env layer in use
+ALLOW_KW = dict(cap_usd=5.0, forecast_minutes=30.0, deadline_minutes=45.0)
+WHY = dict(reason='fixture', decision='D-956')
+DROP = object()                                       # an entry key left out
+
+
+def file_entry(path=T, size=5000, **extra):
+    entry = dict(path=path, kind='file', bytes=size, verify_in=[R1, R2], expect_sha256={R1: SHA1, R2: SHA2}, **WHY)
+    entry.update(extra)
+    return {k: v for k, v in entry.items() if v is not DROP}
+
+
+def dir_entry(path=ENV1, du=7000, files=3, **extra):
+    return dict(path=path, kind='dir', du_bytes=du, files=files, **WHY, **extra)
+
+
+VERIFIED = file_entry()
+
+
+class FakeAllowSsh:
+    """Plays the allowlist script on a fake mount {path: ('file', size) | ('link',) | ('other',) |
+    ('dir', files, du, odd)} (odd: False, True, or 'error' for a find that exits nonzero). It reads the entries
+    and the verify arguments back from the script and applies the script's own tests (`-ne N` of the verify, the
+    parent-link loop, the find exit test), so it checks the script carries them. verify: {'target': set of
+    member hashes, 'refs': {name: (set, whole-file sha)}, 'other': members that are not files}."""
+
+    def __init__(self, mount, verify=None, verify_rc=None, no_time=False, trim_rc=0):
+        self.mount, self.verify, self.verify_rc, self.no_time = dict(mount), verify, verify_rc, no_time
+        self.remote, self.commands, self.trim_rc = [], [], trim_rc
+
+    def used(self):
+        return 10_000 + sum(v[1] if v[0] == 'file' else v[2] if v[0] == 'dir' else 0 for v in self.mount.values())
+
+    def df(self, label):
+        used = self.used()
+        return ['== df ' + label, DF.strip(), '%d %d %d /home/ubuntu/shimmer-filesystem' % (DF_SIZE, used, DF_SIZE - used)]
+
+    def __call__(self, argv, timeout, data=None):
+        assert argv[0] == 'ssh' and argv[-2] == 'ubuntu@192.0.2.10', argv
+        command = argv[-1]
+        self.commands.append(command)
+        if command == 'true':
+            return subprocess.CompletedProcess(argv, 0, b'', b'')
+        assert command == 'bash -s', command
+        script = data.decode('utf-8')
+        self.remote.append(script)
+        if self.trim_rc != 0:
+            return subprocess.CompletedProcess(argv, self.trim_rc, b'', b'ssh: connect failed\n')
+        done = lambda rc, out: subprocess.CompletedProcess(argv, rc, ('\n'.join(out) + '\n').encode('utf-8'), b'')
+        words = re.search(r"printf '%s %s %s %s\\n' (.*?) > \"\$list\"", script).group(1).split(' ')
+        entries = [tuple(words[i:i + 4]) for i in range(0, len(words), 4)]
+        out = self.df('before') + ['== list', str(len(entries))]
+        declared = int(re.search(r'-ne (\d+) \]; then echo \'LIST_SHORT\'', script).group(1))
+        if declared != len(entries):
+            return done(6, out + ['LIST_SHORT'])
+        if '== verify' in script:
+            args = re.search(r"python3 -I -c '[^']*' (.*?) \); vr=\$\?", script, re.S).group(1).split()
+            assert 'python3 -I -c' in script and 'cd /home' not in script, 'verify must run isolated, without a cd'
+            base_name = lambda x: x.rsplit('/', 1)[-1]
+            assert all(a.startswith('/home/ubuntu/shimmer-filesystem/') for a in args[:1] + args[2:2 + int(args[1])])
+            target, nrefs = base_name(args[0]), int(args[1])
+            refs = [base_name(x) for x in args[2:2 + nrefs]]
+            expect = dict((base_name(k), v) for k, v in (a.split('=') for a in args[2 + nrefs:]))
+            threshold = int(re.search(r'if \[ "\$vr" -ne (\d+) \]; then echo \'VERIFY_FAILED\'', script).group(1))
+            out.append('== verify')
+            vr = self.verify_rc
+            if self.no_time:
+                out.append('VERIFY_NO_TIME')
+                vr = 7
+            elif vr is None and set(expect) != set(refs):
+                out.append('VERIFY_NO_EXPECTED_HASH')
+                vr = 7
+            elif vr is None:
+                v = self.verify
+                union = set().union(*[v['refs'][r][0] for r in refs])
+                missing = v['target'] - union
+                out.append('VERIFY_TARGET\t%s\t%d\t%d\t%d' % (args[0], len(v['target']) + 1, len(v['target']), v.get('other', 0)))
+                bad = False
+                for r in refs:
+                    out.append('VERIFY_REF\t%s\t%d\t%s' % ('/home/ubuntu/shimmer-filesystem/' + r, len(v['refs'][r][0]), v['refs'][r][1]))
+                    if expect[r] != v['refs'][r][1]:
+                        bad = True
+                        out.append('VERIFY_SHA_MISMATCH\t%s' % ('/home/ubuntu/shimmer-filesystem/' + r))
+                out.append('VERIFY_MISSING\t%d\t%s' % (len(missing), ','.join(sorted(missing)[:5])))
+                vr = 7 if (missing or v.get('other') or bad) else 0
+                if vr == 0:
+                    out.append('VERIFY_OK')
+            out.append('VERIFY_EXIT %d' % vr)
+            if vr != threshold:                       # the script's own test: exits 7 before any deletion
+                out += ['VERIFY_FAILED'] + self.df('after')
+                return done(7, out)
+        parent_check = 'then pl=1; fi; done' in script
+        find_check = '"$fo" -ne 0' in script
+        out.append('== trim')
+        for n, (p, b, k, files) in enumerate(entries):
+            out.append('TRY\t%s\t%s\t%d' % (p, b, 1_800_000_000 + 7 * n))
+            kind = self.mount.get(p)
+            parents = ['/'.join(p.split('/')[:i]) for i in range(1, len(p.split('/')))]
+            linked = parent_check and any(self.mount.get(q) == ('link',) for q in parents)
+            if linked or (kind is not None and kind[0] == 'link'):
+                out.append('SKIP_LINK\t%s\t%s' % (p, b))
+            elif kind is None:
+                out.append('SKIP_MISSING\t%s\t%s' % (p, b))
+            elif (k == 'file') != (kind[0] == 'file'):
+                out.append('SKIP_NOT_FILE\t%s\t%s' % (p, b))
+            elif k == 'file':
+                if str(kind[1]) != b:
+                    out.append('SKIP_SIZE\t%s\t%s\t%s' % (p, b, kind[1]))
+                else:
+                    del self.mount[p]
+                    out.append('DELETED\t%s\t%s' % (p, b))
+            else:
+                _, c, d, odd = kind
+                out.append('DIR_RECORD\t%s\t%s\t%d\t%d' % (p, b, c, d))
+                if odd is True or (odd == 'error' and find_check):
+                    out.append('SKIP_ODD\t%s\t%s' % (p, b))
+                elif str(c) != files or str(d) != b:
+                    out.append('SKIP_SIZE\t%s\t%s\t%s' % (p, b, '%d/%d' % (d, c)))
+                else:
+                    del self.mount[p]
+                    out.append('DELETED\t%s\t%s\t%d' % (p, b, c))
+        out += ['== trim end', str(1_800_000_000 + 7 * len(entries))] + self.df('after')
+        return done(0, out)
+
+
+def launch_allow(base, allowlist, ssh=None, provider=None, **kw):
+    ledger = base / 'budget_ledger.jsonl'
+    if not ledger.exists():
+        flc.open_ledger(ledger)
+    provider = flc.FakeProvider(ledger) if provider is None else provider
+    keys = base / 'keys'
+    keys.mkdir(exist_ok=True)
+    options = dict(ALLOW_KW, **kw)
+    result = ft.execute([], allowlist=allowlist, provider=provider, ssh=ssh, keygen=flc.fake_keygen, clock=flc.Clock(),
+                        ledger=ledger, reaped=[ledger], out_dir=base / 'out', key_dir=keys,
+                        keep_awake=lambda action: False, now_name='20261125t200000', **options)
+    return result, provider, ssh, ledger
+
+
+H_OK = {'h%02d' % i for i in range(6)}
+GOOD_VERIFY = dict(target=set(sorted(H_OK)[:4]), refs={R1: (H_OK, SHA1), R2: ({'zz'}, SHA2)})
+FULL_MOUNT = {T: ('file', 5000), ENV1: ('dir', 3, 7000, False), ENV2: ('dir', 3, 7000, True), ENV3: ('link',),
+              R1: ('file', 111), R2: ('file', 222), KEEP_A: ('file', 333), KEEP_B: ('file', 444)}
+OTHER_ASSET = 'assets-' + '8' * 64 + '.tar'
+BAD_ALLOW = (
+    [file_entry('assets-*.tar')], [file_entry('assets-' + '1' * 8 + '.tar')],                     # a prefix or glob
+    [file_entry('assets-' + '1' * 64 + '.tar.gz')], [file_entry('assets-' + '1' * 64)],         # not the exact shape
+    [file_entry('projects/project-' + 'a' * 64 + '.tar.gz')], [file_entry('project-' + 'a' * 64 + '.tar')],
+    [file_entry('image/model/' + '1' * 64)], [dict(dir_entry(), path='image/model/' + '1' * 64)],
+    [dict(dir_entry(), path='image/wheels/' + '1' * 64)], [dict(dir_entry(), path='image/env')],
+    [dict(dir_entry(), path='image/env/' + '4' * 8)], [dict(dir_entry(), path='image/env/' + '4' * 64 + '/sub')],
+    [dict(dir_entry(), path='image/env/*')], [dict(dir_entry(), path='image/docker')],
+    [dict(dir_entry(), path='image/env/' + '4' * 64 + '/..')], [file_entry('../' + T)], [file_entry('/' + T)],
+    [file_entry(KEEP_A)], [file_entry(KEEP_B)], [dict(dir_entry(), path=KEEP_ENV)],              # never-touch, listed
+    [file_entry(R1)], [file_entry(R2)], [file_entry(KEEP_A.upper())],
+    [dict(file_entry(), path='image/env/' + 'b9882e77' + '1' * 56)],
+    [dict(file_entry(), kind='link')], [dict(file_entry(), kind='dir')], [dict(dir_entry(), kind='file')],
+    [file_entry(size=0)], [file_entry(size=True)], [file_entry(size='5')], [file_entry(size=1.5)],
+    [dir_entry(du=0)], [dir_entry(files=0)], [dir_entry(files=True)], [dict(dir_entry(), bytes=5)],
+    [dict(file_entry(), du_bytes=5)], [dict(file_entry(), files=2)],
+    [dict(file_entry(), reason='')], [{k: v for k, v in file_entry().items() if k != 'decision'}],
+    [dict(file_entry(), extra=1)], [dict(file_entry(), reason='x\ny')],
+    # verification is required for every file entry, with exactly the two kept archives and a hash for each
+    [file_entry(verify_in=DROP, expect_sha256=DROP)], [file_entry(verify_in=DROP)], [file_entry(verify_in=[])],
+    [file_entry(verify_in=[R1])], [file_entry(verify_in=[R2], expect_sha256={R2: SHA2})],
+    [file_entry(verify_in=[R1, R1])], [file_entry(verify_in=[R1, R2, OTHER_ASSET])],
+    [file_entry(verify_in=[R1, OTHER_ASSET], expect_sha256={R1: SHA1, OTHER_ASSET: SHA2})],
+    [file_entry(verify_in=[R1, KEEP_B], expect_sha256={R1: SHA1, KEEP_B: SHA2})],
+    [file_entry(verify_in=['assets-*.tar', R2])], [file_entry(verify_in=[R1, 'projects/x.tar'])],
+    [file_entry(verify_in=[R1, R2, T])], [file_entry(verify_in=[R1, R2], expect_sha256={R1: SHA1, R2: SHA2, T: SHA1})],
+    [file_entry(expect_sha256=DROP)], [file_entry(expect_sha256={})], [file_entry(expect_sha256={R1: SHA1})],
+    [file_entry(expect_sha256={R1: SHA1, R2: 'B' * 64})], [file_entry(expect_sha256={R1: SHA1, R2: 'b' * 8})],
+    [file_entry(expect_sha256={R1: SHA1, OTHER_ASSET: SHA2})], [file_entry(expect_sha256={R1: SHA1, R2: 5})],
+    [dir_entry(verify_in=[R1, R2])], [dir_entry(expect_sha256={R1: SHA1})],
+    [file_entry(), file_entry(path=OTHER_ASSET)],                                               # two file entries
+    [file_entry(), file_entry()], [], 'not a list', [dir_entry('image/env/%064x' % i) for i in range(6)],
+)
+
+
+def proof_allowlist_validator_refuses_each_bad_entry_class(base):
+    for bad in BAD_ALLOW:
+        try:
+            ft.validate_allowlist(bad)
+        except ft.TrimRefusal:
+            pass
+        else:
+            raise AssertionError('allowlist admitted: %r' % (bad,))
+    good = ft.validate_allowlist([VERIFIED, dir_entry(), dir_entry(ENV2, 9, 1)])
+    assert [e['path'] for e in good] == [T, ENV1, ENV2] and sorted(good[0]['verify_in']) == sorted([R1, R2])
+    assert good[0]['expect_sha256'] == {R1: SHA1, R2: SHA2}
+    assert ft.validate_allowlist([file_entry(verify_in=[R2, R1])])[0]['bytes'] == 5000     # either order
+    assert len(ft.validate_allowlist([dir_entry('image/env/%064x' % i) for i in range(5)])) == 5
+    # the list path never reaches the allowlist shapes: an assets name or a folder is still refused by --list
+    for entry in ([dict(path=T, bytes=1)], [dict(path=ENV1, bytes=1)]):
+        try:
+            ft.validate_list(entry)
+        except ft.TrimRefusal:
+            continue
+        raise AssertionError('--list admitted an allowlist path')
+    # the command line: refused before any provider call (exit 2); the two inputs exclude each other
+    ledger = base / 'budget_ledger.jsonl'
+    flc.open_ledger(ledger)
+    provider = flc.FakeProvider(ledger)
+    for bad in (BAD_ALLOW[0], BAD_ALLOW[17], BAD_ALLOW[18], BAD_ALLOW[19], [file_entry(verify_in=DROP)],
+                [file_entry(expect_sha256=DROP)]):
+        f = base / 'bad.json'
+        f.write_text(json.dumps(bad), encoding='utf-8')
+        assert cli(['--allowlist', str(f)]) == 2 and cli(['--allowlist', str(f), '--execute']) == 2
+        try:
+            launch_allow(base, bad, provider=provider, ssh=FakeAllowSsh({}))
+        except ft.TrimRefusal:
+            pass
+        else:
+            raise AssertionError('a bad allowlist reached the launch')
+    assert provider.calls == [] and flc.events(ledger) == []
+    f = base / 'good.json'
+    f.write_text(json.dumps([VERIFIED]), encoding='utf-8')
+    assert cli(['--allowlist', str(f)]) == 0
+    assert cli(['--allowlist', str(f), '--list', str(f)]) == 2 and cli([]) == 2
+
+
+RM_DIR = 'rm -r -f --one-file-system -- "$f"; r=$?'
+
+
+def proof_allowlist_script_is_pinned_and_exact(base):
+    entries = [VERIFIED, dir_entry(), dir_entry(ENV2, 9, 1)]
+    script = ft.allow_script(entries, 2000)
+    assert script.startswith(ft.WRAP[0]) and script.endswith(ft.WRAP[1])
+    for e in entries:
+        assert script.count(e['path']) >= 1
+    for ref in (R1, R2):
+        assert script.count(ref) >= 1, ref
+    assert "printf '%%s %%s %%s %%s\\n' %s 5000 file 0 %s 7000 dir 3 %s 9 dir 1 > \"$list\"" % (T, ENV1, ENV2) in script
+    M = '/home/ubuntu/shimmer-filesystem/'
+    assert ' %s%s=%s %s%s=%s ' % (M, R1, SHA1, M, R2, SHA2) in script and 'python3 -I -c' in script
+    assert 'cd /home' not in script and ' %s%s 2 ' % (M, T) in script
+    # the only recursive removal is one exact folder path, on one file system; no glob, find -delete, xargs, eval
+    assert script.count(RM_DIR) == 1 and script.count('rm -r') == 1, script.count('rm -r')
+    for banned in ('rm -rf', 'rm -fr', 'rm -R', '-delete', 'xargs', 'eval', ' * ', '"$f"/'):
+        assert banned not in script, banned
+    # without a file entry there is no verify step and no python
+    plain = ft.allow_script([dir_entry(), dir_entry(ENV2, 9, 1)], 2000)
+    assert 'python3' not in plain and '== verify' not in plain and 'VERIFY' not in plain
+    for bad in (10, 0, 3601, 600.0, '600', True):
+        try:
+            ft.allow_script(entries, bad)
+        except ft.TrimRefusal:
+            continue
+        raise AssertionError('time budget admitted: %r' % (bad,))
+    # the pin covers the allowlist templates; an altered one is never run
+    assert ft.pinned()
+    old = ft.ALLOW_LOOP
+    ft.ALLOW_LOOP = old.replace('rm -r -f --one-file-system -- ', 'rm -r -f -- /x/ ')
+    ft.ALLOW_TEMPLATES = (ft.ALLOW_HEADER, ft.ALLOW_LIST, ft.ALLOW_VERIFY, ft.ALLOW_LOOP)
+    try:
+        try:
+            ft.allow_script(entries, 2000)
+        except ft.TrimRefusal as exc:
+            assert 'pinned digest' in str(exc), exc
+        else:
+            raise AssertionError('an altered allowlist command set was admitted')
+    finally:
+        ft.ALLOW_LOOP = old
+        ft.ALLOW_TEMPLATES = (ft.ALLOW_HEADER, ft.ALLOW_LIST, ft.ALLOW_VERIFY, ft.ALLOW_LOOP)
+    assert ft.pinned()
+    # the script run is exactly the built one, on standard input
+    ssh = FakeAllowSsh(FULL_MOUNT, verify=GOOD_VERIFY)
+    result, provider, ssh, ledger = launch_allow(base, [VERIFIED], ssh=ssh)
+    trim = [p for p in result['phases'] if p['phase'] == 'trim'][0]
+    assert ssh.remote == [ft.allow_script([VERIFIED], trim['remote_seconds'])] and set(ssh.commands) == {'true', 'bash -s'}
+    assert trim['remote_seconds'] == trim['timeout_seconds'] - ft.STOP_MARGIN_SECONDS and trim['timeout_seconds'] > ft.TRIM_SECONDS
+
+
+def proof_allowlist_run_records_each_outcome(base):
+    entries = [dir_entry(ENV1), dir_entry(ENV2), dir_entry(ENV3), dir_entry(ENV4), file_entry(T)]
+    mount = dict(FULL_MOUNT, **{ENV4: ('dir', 9, 7000, False)})        # ENV4: 9 files listed as 3
+    ssh = FakeAllowSsh(mount, verify=GOOD_VERIFY)
+    result, provider, ssh, ledger = launch_allow(base, entries, ssh=ssh)
+    assert result['status'] == 'trimmed' and result['mode'] == 'allowlist', result
+    summary = json.loads((Path(result['folder']) / 'summary.json').read_text(encoding='utf-8'))
+    assert [r['outcome'] for r in summary['rows']] == ['DELETED', 'SKIP_ODD', 'SKIP_LINK', 'SKIP_SIZE', 'DELETED'], summary['rows']
+    assert summary['rows'][0]['found'] == '3' and summary['rows'][3]['found'] == '7000/9'
+    # a folder's file count and du are on the record before anything is removed, also for the ones kept
+    assert summary['dir_records'] == {ENV1: dict(files='3', du_bytes='7000'), ENV2: dict(files='3', du_bytes='7000'),
+                                      ENV4: dict(files='9', du_bytes='7000')}, summary['dir_records']
+    assert summary['deleted_count'] == 2 and summary['deleted_bytes'] == 7000 + 5000 and summary['verify']['ok']
+    # only the exact listed paths were touched; the references, the kept archives and the link target stay
+    assert set(ssh.mount) == {ENV2, ENV3, ENV4, R1, R2, KEEP_A, KEEP_B}, sorted(ssh.mount)
+    assert summary['complete'] and flc.events(ledger) == ['launch_intent', 'launch', 'termination']
+    assert json.loads((Path(result['folder']) / 'entries.json').read_text(encoding='utf-8'))[0]['path'] == ENV1
+    assert provider.status == 'terminated' and result['termination_confirmed']
+    # a file entry keeps the regular-file-of-the-listed-size rule; a folder entry on a file is SKIP_NOT_FILE
+    second = base / 'second'
+    second.mkdir()
+    ssh = FakeAllowSsh({T: ('file', 4999), ENV1: ('file', 7000)}, verify=GOOD_VERIFY)
+    result, *_ = launch_allow(second, [file_entry(T), dir_entry(ENV1), dir_entry(ENV2)], ssh=ssh)
+    summary = json.loads((Path(result['folder']) / 'summary.json').read_text(encoding='utf-8'))
+    assert summary['skips_by_reason'] == {'SKIP_SIZE': 1, 'SKIP_NOT_FILE': 1, 'SKIP_MISSING': 1}, summary
+    assert summary['deleted_count'] == 0 and len(ssh.mount) == 2
+    # a line for a path not listed fails the run
+    text = (Path(result['folder']) / 'trim.txt').read_text(encoding='utf-8')
+    odd = ft.summarise(text.replace('== trim end', 'DELETED\timage/env/x\t1\n== trim end'),
+                       [dict(path=T, bytes=5000)])
+    assert odd['unexpected_lines'] and odd['complete'] is False
+
+
+def proof_folder_branch_guards(base):
+    """image or image/env a link, a find that exits nonzero, and rm on one file system only."""
+    script = ft.allow_script([dir_entry()], 2000)
+    assert script.count('--one-file-system') == 1 and script.count('rm -r') == 1
+    assert script.count('rm -r -f --one-file-system -- ') == 1
+    mount = {'image': ('link',), ENV1: ('dir', 3, 7000, False), ENV2: ('dir', 3, 7000, 'error')}
+    ssh = FakeAllowSsh(mount)
+    result, *_ = launch_allow(base, [dir_entry(ENV1)], ssh=ssh)
+    summary = json.loads((Path(result['folder']) / 'summary.json').read_text(encoding='utf-8'))
+    assert summary['skips_by_reason'] == {'SKIP_LINK': 1} and summary['deleted_count'] == 0 and ENV1 in ssh.mount, summary
+    second = base / 'second'
+    second.mkdir()
+    ssh = FakeAllowSsh({'image/env': ('link',), ENV1: ('dir', 3, 7000, False)})
+    result, *_ = launch_allow(second, [dir_entry(ENV1)], ssh=ssh)
+    assert ssh.mount[ENV1] and result['summary']['skips_by_reason'] == {'SKIP_LINK': 1}, result['summary']
+    third = base / 'third'
+    third.mkdir()
+    ssh = FakeAllowSsh({ENV2: ('dir', 3, 7000, 'error')})            # find ended nonzero: the folder is kept
+    result, *_ = launch_allow(third, [dir_entry(ENV2)], ssh=ssh)
+    assert result['summary']['skips_by_reason'] == {'SKIP_ODD': 1} and ENV2 in ssh.mount, result['summary']
+
+
+def proof_verify_passing_run_prints_hashes_and_deletes(base):
+    ssh = FakeAllowSsh(FULL_MOUNT, verify=GOOD_VERIFY)
+    result, provider, ssh, ledger = launch_allow(base, [VERIFIED, dir_entry()], ssh=ssh)
+    assert result['status'] == 'trimmed', result
+    summary = json.loads((Path(result['folder']) / 'summary.json').read_text(encoding='utf-8'))
+    v = summary['verify']
+    assert v['ok'] is True and v['missing'] == 0 and v['exit'] == 0 and v['sha_mismatch'] == [], v
+    assert [r['sha256'] for r in v['refs']] == [SHA1, SHA2] and v['refs'][0]['path'] == '/home/ubuntu/shimmer-filesystem/' + R1, v
+    assert v['target']['path'] == '/home/ubuntu/shimmer-filesystem/' + T and summary['verify_failed'] is False and summary['complete'] is True
+    assert summary['deleted_count'] == 2 and T not in ssh.mount and ENV1 not in ssh.mount and R1 in ssh.mount
+    assert 'VERIFY_OK' in (Path(result['folder']) / 'trim.txt').read_text(encoding='utf-8')
+    assert flc.events(ledger) == ['launch_intent', 'launch', 'termination']
+
+
+def proof_failed_verification_deletes_nothing(base):
+    cases = {
+        'a member missing from every reference': dict(verify=dict(GOOD_VERIFY, target=H_OK | {'novel'})),
+        'a reference hash differs from the expected one': dict(verify=dict(GOOD_VERIFY, refs={
+            R1: (H_OK, 'c' * 64), R2: ({'zz'}, SHA2)})),
+        'a member that is not a regular file': dict(verify=dict(GOOD_VERIFY, other=1)),
+        'the verify timed out': dict(verify_rc=124),
+        'no time left for the verify': dict(no_time=True),
+    }
+    for n, (label, kw) in enumerate(cases.items()):
+        folder = base / ('case%d' % n)
+        folder.mkdir()
+        ssh = FakeAllowSsh(FULL_MOUNT, **kw)
+        before = dict(ssh.mount)
+        # a second entry that would be deleted on its own: a failed verify stops all of them
+        result, provider, ssh, ledger = launch_allow(folder, [VERIFIED, dir_entry()], ssh=ssh)
+        assert result['status'] == 'failed' and 'verification failed' in result['failure']['message'], (label, result)
+        assert 'nothing was deleted' in result['failure']['message'], label
+        assert ssh.mount == before, label                         # nothing deleted anywhere
+        summary = json.loads((Path(result['folder']) / 'summary.json').read_text(encoding='utf-8'))
+        assert summary['verify_failed'] is True and summary['deleted_count'] == 0 and summary['tried'] == 0, (label, summary)
+        assert summary['complete'] is False and summary['df_after'] is not None, label
+        assert provider.status == 'terminated' and result['termination_confirmed'], label
+        assert flc.events(ledger) == ['launch_intent', 'launch', 'termination'], label
+    # a VERIFY_OK line with a failing exit, or with a surprise line, is never read as passed
+    head = ['VERIFY_TARGET\tx\t1\t1\t0', 'VERIFY_MISSING\t0\t', 'VERIFY_OK']
+    assert ft.summarise_verify(head + ['VERIFY_EXIT 7'])['ok'] is False
+    assert ft.summarise_verify(head + ['VERIFY_EXIT 0', 'surprise'])['ok'] is False
+    assert ft.summarise_verify(head + ['VERIFY_EXIT 0'])['ok'] is True
+
+
+def make_tar(path, members, links=()):
+    import io
+    import tarfile
+    with tarfile.open(path, 'w') as t:
+        for member, data in members.items():
+            info = tarfile.TarInfo(member)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+        for member in links:
+            info = tarfile.TarInfo(member)
+            info.type = tarfile.SYMTYPE
+            info.linkname = 'a'
+            t.addfile(info)
+    return path
+
+
+def sha_of(path):
+    import hashlib
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def proof_verify_program_runs_on_real_tars(base):
+    """The pinned python program itself, executed locally on small tar files: it passes for a subset, prints the
+    reference's whole-file SHA-256 (equal to hashlib's), and exits 7 for a missing member, a wrong or absent
+    expected hash, a symlink member, an empty target and a reference that is a link."""
+    same = {'a': b'alpha' * 5000, 'b': b'beta' * 700, 'dup': b'alpha' * 5000, 'empty': b''}
+    ref1 = make_tar(base / 'ref1.tar', dict(same, extra=b'x' * 50_000))
+    ref2 = make_tar(base / 'ref2.tar', {'c': b'gamma' * 100})
+    target = make_tar(base / 'target.tar', {'sub/a': same['a'], 'c2': b'gamma' * 100, 'e': b''})
+    novel = make_tar(base / 'novel.tar', {'a': same['a'], 'zz': b'not elsewhere'})
+    linked = make_tar(base / 'linked.tar', {'a': same['a']}, links=['ln'])
+    digest = sha_of(ref1)
+
+    def run(tar, refs, expect='right'):
+        names = [r.name for r in refs]
+        if expect == 'right':
+            expect = [(r.name, sha_of(r)) for r in refs]
+        return subprocess.run([sys.executable, '-c', ft.PY_VERIFY, tar.name, str(len(names)), *names,
+                               *['%s=%s' % kv for kv in expect]], cwd=base, capture_output=True, text=True, timeout=60, creationflags=no_window())
+    ok = run(target, [ref1, ref2])
+    assert ok.returncode == 0 and 'VERIFY_OK' in ok.stdout, ok
+    lines = ok.stdout.splitlines()
+    assert ('VERIFY_REF\tref1.tar\t5\t%s' % digest) in lines, lines        # the whole-file hash, drained to the end
+    assert 'VERIFY_MISSING\t0\t' in lines and lines[0] == 'VERIFY_TARGET\ttarget.tar\t3\t3\t0', lines
+    parsed = ft.summarise_verify(lines + ['VERIFY_EXIT 0'])
+    assert parsed['ok'] and parsed['refs'][0]['sha256'] == digest
+    assert run(target, [ref1]).returncode == 7                                  # 'c2' is only in ref2
+    miss = run(novel, [ref1, ref2])
+    assert miss.returncode == 7 and 'VERIFY_MISSING\t1\t' in miss.stdout and 'VERIFY_OK' not in miss.stdout, miss
+    wrong = run(target, [ref1, ref2], [('ref1.tar', '0' * 64), ('ref2.tar', sha_of(ref2))])
+    assert wrong.returncode == 7 and 'VERIFY_SHA_MISMATCH\tref1.tar' in wrong.stdout, wrong
+    for partial in ([], [('ref1.tar', digest)], [('ref2.tar', sha_of(ref2))]):  # a hash missing for a reference
+        none = run(target, [ref1, ref2], partial)
+        assert none.returncode == 7 and 'VERIFY_NO_EXPECTED_HASH' in none.stdout and 'VERIFY_OK' not in none.stdout, none
+    assert run(linked, [ref1]).returncode == 7                                   # a link member is not a file
+    # tarfile stops silently at the first zero block or a bad header: bytes after that point are never checked
+    joined = base / 'joined.tar'
+    joined.write_bytes(target.read_bytes() + novel.read_bytes())                 # two archives end to end
+    both = run(joined, [ref1, ref2])
+    assert both.returncode == 7 and 'VERIFY_TRAILING\tjoined.tar' in both.stdout and 'VERIFY_OK' not in both.stdout, both
+    joined_ref = base / 'joined_ref.tar'
+    joined_ref.write_bytes(ref1.read_bytes() + make_tar(base / 'extra.tar', {'c2': b'gamma' * 100}).read_bytes())
+    assert run(target, [joined_ref, ref2]).returncode == 7                       # a reference with a second archive
+    good_two = make_tar(base / 'two.tar', {'m1': b'first' * 400, 'm2': b'second' * 400})
+    assert run(good_two, [good_two]).returncode == 0
+    raw = bytearray(good_two.read_bytes())
+    assert raw[512 + 2048 + 148:512 + 2048 + 156] != b'\0' * 8                 # the second member's checksum field
+    raw[2048 + 512 + 148:2048 + 512 + 156] = b'zzzzzzzz'                         # a bad header in the middle
+    bad_header = base / 'badheader.tar'
+    bad_header.write_bytes(bytes(raw))
+    hit = run(bad_header, [good_two])
+    assert hit.returncode == 7 and 'VERIFY_OK' not in hit.stdout, hit
+    only = subprocess.run([sys.executable, '-c', ft.PY_VERIFY, 'badheader.tar', '1', 'two.tar', 'two.tar=' + sha_of(good_two)],
+                          cwd=base, capture_output=True, text=True, timeout=60, creationflags=no_window())
+    assert only.returncode == 7 and 'VERIFY_TRAILING' in only.stdout, only
+    garbage = base / 'garbage.tar'
+    garbage.write_bytes(b'not a tar file at all' * 100)
+    err = run(garbage, [good_two])
+    assert err.returncode == 7 and 'VERIFY_ERROR' in err.stdout, err              # any exception is exit 7
+    assert run(make_tar(base / 'none.tar', {}), [ref1]).returncode == 7          # an empty target proves nothing
+    assert run(target, [base / 'absent.tar'], [('absent.tar', '0' * 64)]).returncode != 0                    # an unreadable reference fails
+    # a reference that is a link is refused, though the file it points to is a good archive
+    try:
+        (base / 'ref1_link.tar').symlink_to(ref1)
+    except OSError as exc:
+        cannot('proof_verify_program_runs_on_real_tars', 'no symlink right: %s' % exc)
+    RAN['symlink_in_verify_program'] = True
+    refused = run(target, [base / 'ref1_link.tar', ref2], [('ref1_link.tar', digest), ('ref2.tar', sha_of(ref2))])
+    assert refused.returncode == 7 and 'VERIFY_NOT_REGULAR\tref1_link.tar' in refused.stdout, refused
+    assert 'VERIFY_OK' not in refused.stdout and run(base / 'ref1_link.tar', [ref2]).returncode == 7
+
+
+class ProofSkipped(Exception):
+    """An explicit, recorded skip (SHIMMER_FSTRIM_ALLOW_SKIP=1 only): counted as not passed."""
+
+
+SKIPPED = []
+RAN = {}
+
+
+def cannot(proof, reason):
+    """A proof's environment is missing (no bash, no symlink right): the proof FAILS, unless the operator set
+    SHIMMER_FSTRIM_ALLOW_SKIP=1, in which case the skip is recorded and the check is never a PASS."""
+    if os.environ.get('SHIMMER_FSTRIM_ALLOW_SKIP') == '1':
+        SKIPPED.append('%s: %s' % (proof, reason))
+        raise ProofSkipped(reason)
+    raise AssertionError('%s cannot run here (%s): not passed' % (proof, reason))
+
+
+def find_bash():
+    import shutil
+    for candidate in ('C:/Program Files/Git/bin/bash.exe', 'C:/Program Files/Git/usr/bin/bash.exe'):
+        if Path(candidate).is_file():
+            return candidate
+    found = shutil.which('bash')
+    return found if found and 'system32' not in found.lower().replace('\\', '/') else None
+
+
+def posix(path):
+    """A path as the bash on this machine writes it (Git bash: /c/...)."""
+    text = str(path).replace('\\', '/')
+    return '/' + text[0].lower() + text[2:] if len(text) > 2 and text[1] == ':' else text
+
+
+def run_bash(bash, script, base, shim, cwd=None):
+    env = dict(os.environ, PATH=str(shim) + os.pathsep + os.environ.get('PATH', ''))
+    return subprocess.run([bash, '-s'], input=script.encode('utf-8'), capture_output=True, timeout=300, env=env, cwd=cwd,
+                          creationflags=no_window())
+
+
+def proof_script_runs_under_bash_on_a_fixture_tree(base):
+    """The generated allowlist script itself, run by a real bash against a temporary tree (the mount slot
+    filled by the proof only): a verified archive and a folder are removed, a folder with the wrong count, a
+    folder with a symlink inside, a folder under a link and every failed verify leave their paths in place."""
+    bash = find_bash()
+    if bash is None:
+        cannot('proof_script_runs_under_bash_on_a_fixture_tree', 'no bash found')
+    RAN['bash'] = bash
+    shim = base / 'shim'
+    shim.mkdir()
+    (shim / 'python3').write_text('#!/bin/sh\nexec "%s" "$@"\n' % sys.executable.replace('\\', '/'), encoding='utf-8',
+                                  newline='\n')
+
+    def tree(name, target_members=None, ref1_members=None, symlinks=False, joined=None):
+        root = base / name
+        (root / 'image' / 'env').mkdir(parents=True)
+        shared = {'k1': b'one' * 2000, 'k2': b'two' * 3000}
+        make_tar(root / R1, ref1_members or dict(shared, other=b'z' * 4000))
+        make_tar(root / R2, {'unrelated': b'q' * 500})
+        make_tar(root / T, target_members or {'x/k1': shared['k1'], 'x/k2': shared['k2']})
+        if joined:                                       # a second archive end to end, its member in no reference
+            (root / T).write_bytes((root / T).read_bytes() + make_tar(base / (name + '_j.tar'), joined).read_bytes())
+        for env, count in ((ENV1, 3), (ENV2, 3), (ENV4, 2)):
+            (root / env).mkdir()
+            for i in range(count):
+                (root / env / ('f%d' % i)).write_bytes(b'data' * (i + 1))
+        if symlinks:
+            try:
+                (root / ENV2 / 'link').symlink_to(root / ENV1 / 'f0')
+            except OSError as exc:
+                cannot('proof_script_runs_under_bash_on_a_fixture_tree', 'no symlink right: %s' % exc)
+        return root
+
+    def du(root, rel):
+        out = subprocess.run([bash, '-c', 'du -sb -- "%s"' % posix(root / rel)], capture_output=True, text=True,
+                             creationflags=no_window()).stdout
+        return int(out.split()[0])
+
+    def entries_for(root, t_size=None):
+        return [file_entry(T, t_size or (root / T).stat().st_size, expect_sha256={R1: sha_of(root / R1), R2: sha_of(root / R2)}),
+                dir_entry(ENV1, du(root, ENV1), 3), dir_entry(ENV2, du(root, ENV2), 3), dir_entry(ENV4, du(root, ENV4), 3)]
+
+    def run_tree(root, entries):
+        done = run_bash(bash, ft.allow_script(entries, 2000, mount=posix(root)), base, shim, cwd=root)
+        text = done.stdout.decode('utf-8', errors='replace')
+        listed = [dict(path=e['path'], bytes=e['bytes'] if e['kind'] == 'file' else e['du_bytes']) for e in entries]
+        return done, text, ft.summarise(text, listed, verify=True)
+
+    # (a) every check passes: the archive and ENV1 go; ENV2 (a symlink inside) and ENV4 (count 2, not 3) stay
+    root = tree('pass', symlinks=True)
+    done, text, summary = run_tree(root, entries_for(root))
+    assert done.returncode == 0, (done.returncode, text[-600:], done.stderr[-600:])
+    assert summary['verify']['ok'] and [r['outcome'] for r in summary['rows']] == [
+        'DELETED', 'DELETED', 'SKIP_ODD', 'SKIP_SIZE'], (summary['rows'], text[-800:])
+    assert not (root / T).exists() and not (root / ENV1).exists() and (root / ENV2).exists() and (root / ENV4).exists()
+    assert (root / R1).is_file() and (root / R2).is_file() and summary['verify']['refs'][0]['sha256'] == sha_of(root / R1)
+    assert summary['dir_records'][ENV1] == dict(files='3', du_bytes=str(summary['rows'][1]['bytes']))
+    # (b) failed verifies delete nothing at all, the folders included
+    cases = {'a member missing': dict(target_members={'x/k1': b'one' * 2000, 'x/new': b'not in any reference'}),
+             'a second archive joined on': dict(joined={'x/new': b'not in any reference'})}
+    for label, kw in cases.items():
+        root = tree('fail_' + label.split()[1], **kw)
+        done, text, summary = run_tree(root, entries_for(root))
+        assert done.returncode == 7 and summary['verify_failed'] and 'VERIFY_FAILED' in text, (label, text[-600:])
+        assert (root / T).exists() and (root / ENV1).exists() and (root / ENV2).exists() and (root / ENV4).exists()
+    # a tarfile.py and a hashlib.py planted in the mount root (the folder the script once cd'd to, and the bash
+    # working folder here) must not be imported: a planted tarfile that prints VERIFY_OK and exits 0 may not pass
+    root = tree('fail_planted', target_members={'x/k1': b'one' * 2000, 'x/new': b'not in any reference'})
+    for name in ('tarfile.py', 'hashlib.py'):
+        (root / name).write_text('import sys\nprint("VERIFY_OK")\nsys.exit(0)\n', encoding='utf-8')
+    done, text, summary = run_tree(root, entries_for(root))
+    assert done.returncode == 7 and summary['verify_failed'] and 'VERIFY_FAILED' in text, text[-600:]
+    assert 'VERIFY_OK' not in text and (root / T).exists() and (root / ENV1).exists() and (root / ENV4).exists(), text[-600:]
+    assert summary['verify']['missing'] == 1, summary['verify']
+    root = tree('fail_hash')
+    entries = entries_for(root)
+    entries[0]['expect_sha256'] = {R1: '0' * 64, R2: sha_of(root / R2)}
+    done, text, summary = run_tree(root, entries)
+    assert done.returncode == 7 and len(summary['verify']['sha_mismatch']) == 1 and summary['verify']['sha_mismatch'][0].endswith('/' + R1) and (root / T).exists() and (root / ENV1).exists(), (text[-700:], summary['verify'])
+    # (c) a reference or the folder's parent that is a link
+    root = tree('ref_link')
+    ref = root / R1
+    real = root / 'real_ref.tar'
+    ref.replace(real)
+    try:
+        ref.symlink_to(real)
+    except OSError as exc:
+        cannot('proof_script_runs_under_bash_on_a_fixture_tree', 'no symlink right: %s' % exc)
+    RAN['symlink_under_bash'] = True
+    entries = entries_for(root)
+    entries[0]['expect_sha256'] = {R1: sha_of(real), R2: sha_of(root / R2)}
+    done, text, summary = run_tree(root, entries)
+    assert done.returncode == 7 and 'VERIFY_NOT_REGULAR' in text and (root / T).exists() and (root / ENV1).exists(), text[-600:]
+    root = tree('parent_link')
+    moved = root / 'env_real'
+    (root / 'image' / 'env').rename(moved)
+    (root / 'image' / 'env').symlink_to(moved, target_is_directory=True)
+    done, text, summary = run_tree(root, entries_for(root))
+    assert [r['outcome'] for r in summary['rows']] == ['DELETED', 'SKIP_LINK', 'SKIP_LINK', 'SKIP_LINK'], (summary['rows'], text[-500:])
+    assert (moved / ENV1.split('/')[-1]).exists() and not (root / T).exists()
+
+
+REAL_8F0 = 'assets-8f0cbd8155874fab9f2183c590b0d942973a4267b7dba35c04f01fce05a91df6.tar'
+
+
+def proof_execute_path_runs_the_real_allowlist_end_to_end(base):
+    """The command line's --execute path (main, not execute called directly) for the 8f0cbd81 allowlist: the file
+    is validated once as written, reaches the launch and the pinned script, deletes the archive when the verify
+    passes and deletes nothing when it fails. A 25 Nov 22:50 run refused before any provider call because the
+    entries the dry run had annotated were validated a second time."""
+    names = (R1[len('assets-'):-len('.tar')], R2[len('assets-'):-len('.tar')])
+    entry = dict(path=REAL_8F0, kind='file', bytes=13149972480, reason='fixture', decision='D-956', verify_in=[R1, R2],
+                 expect_sha256={R1: names[0], R2: names[1]})
+    allow = base / 'allow.json'
+    allow.write_text(json.dumps([entry]), encoding='utf-8')
+    assert cli(['--allowlist', str(allow)]) == 0                                 # the dry run
+
+    def execute_cli(folder, ssh):
+        folder.mkdir()
+        ledger = folder / 'budget_ledger.jsonl'
+        flc.open_ledger(ledger)
+        provider = flc.FakeProvider(ledger)
+        keys = folder / 'keys'
+        keys.mkdir()
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = ft.main(['--allowlist', str(allow), '--execute'], provider=provider, ssh=ssh, keygen=flc.fake_keygen,
+                           clock=flc.Clock(), ledger=ledger, reaped=[ledger], out_dir=folder / 'out', key_dir=keys,
+                           keep_awake=lambda action: False, now_name='20261125t230000')
+        return code, buffer.getvalue(), provider, ledger
+    good = dict(target=set(sorted(H_OK)[:4]), refs={R1: (H_OK, names[0]), R2: ({'zz'}, names[1])})
+    ssh = FakeAllowSsh({REAL_8F0: ('file', 13149972480), R1: ('file', 1), R2: ('file', 2)}, verify=good)
+    code, text, provider, ledger = execute_cli(base / 'pass', ssh)
+    assert code == 0 and 'refused' not in text and 'trimmed' in text, text
+    assert provider.calls and REAL_8F0 not in ssh.mount and R1 in ssh.mount and R2 in ssh.mount, ssh.mount
+    assert ssh.remote == [ft.allow_script(ft.validate_allowlist([entry]), ssh.remote and int(re.search(
+        r'\+ (\d+) \)\)', ssh.remote[0]).group(1)))], 'the script run is the pinned one'
+    assert flc.events(ledger) == ['launch_intent', 'launch', 'termination'], flc.events(ledger)
+    bad = dict(good, target=H_OK | {'novel'})
+    ssh = FakeAllowSsh({REAL_8F0: ('file', 13149972480), R1: ('file', 1), R2: ('file', 2)}, verify=bad)
+    code, text, provider, ledger = execute_cli(base / 'fail', ssh)
+    assert code == 1 and 'verification failed' in text and 'nothing was deleted' in text, text
+    assert REAL_8F0 in ssh.mount and len(ssh.mount) == 3 and provider.status == 'terminated'
+    assert flc.events(ledger) == ['launch_intent', 'launch', 'termination'], flc.events(ledger)
+    # the raw file is what execute validates: an entry the file never held (files on a file entry) is refused
+    entry_bad = dict(entry, files=2)
+    allow.write_text(json.dumps([entry_bad]), encoding='utf-8')
+    assert cli(['--allowlist', str(allow), '--execute']) == 2
+
+
+PROOFS += [proof_allowlist_validator_refuses_each_bad_entry_class, proof_allowlist_script_is_pinned_and_exact,
+           proof_allowlist_run_records_each_outcome, proof_folder_branch_guards,
+           proof_verify_passing_run_prints_hashes_and_deletes, proof_failed_verification_deletes_nothing,
+           proof_verify_program_runs_on_real_tars, proof_script_runs_under_bash_on_a_fixture_tree,
+           proof_execute_path_runs_the_real_allowlist_end_to_end]
+
+
+def _validate_twice():
+    original = ft.validate_allowlist
+
+    # a validator that annotates its input in place, so a second validation sees files on a file entry
+    def annotating(entries):
+        if isinstance(entries, list):
+            for e in entries:
+                if isinstance(e, dict) and e.get('kind') == 'file':
+                    e.setdefault('files', 0)
+        return original(entries)
+    return annotating
+
+
+def py_verify_never_failing():
+    code = ft.PY_VERIFY.replace('if m or to or bad or not tn:sys.exit(7)', 'pass')
+    code = code.replace('if not stat.S_ISREG(os.lstat(p).st_mode):', 'if False:')
+    code = code.replace('if z[1]>t.offset:', 'if False:')
+    return code.replace('if set(exp)!=set(refs):', 'if False:')
+
+
+def folder_guards_removed():
+    loop = ft.ALLOW_LOOP.replace('--one-file-system ', '').replace(' || [ \"$fo\" -ne 0 ]', '')
+    return loop.replace('if test -L {mount}/\"$q\"; then pl=1; fi; done', 'done')
+
+
+def verify_never_exits():
+    return ft.ALLOW_VERIFY.replace('-ne 0 ]; then echo \'VERIFY_FAILED\'', '-ne 7 ]; then echo \'VERIFY_FAILED\'')
+
+
+NEUTRALISE.update({
+    # the command line hands execute the entries validation had already annotated (the 25 Nov 22:50 refusal)
+    'proof_execute_path_runs_the_real_allowlist_end_to_end': patch_attr(ft, 'validate_allowlist', _validate_twice()),
+    # the allowlist shapes widened: anything is admitted as a plain file entry
+    'proof_allowlist_validator_refuses_each_bad_entry_class': patch_attr(
+        ft, 'validate_allow_entry', lambda e: dict(path=e['path'], kind='file', bytes=1, files=0, reason='x',
+                                                   decision='x', verify_in=[], expect_sha256={})),
+    # a glob appended to the folder removal (the pin check lifted so only the script content is judged)
+    'proof_allowlist_script_is_pinned_and_exact': lambda: patch_both(
+        patch_attr(ft, 'ALLOW_LOOP', ft.ALLOW_LOOP.replace('rm -r -f --one-file-system -- \"$f\"',
+                                                          'rm -r -f --one-file-system -- \"$f\"/*')),
+        patch_attr(ft, 'pinned', lambda: True)),
+    # outcomes parsed only as DELETED (a SKIP_ODD folder would read as unexpected)
+    'proof_allowlist_run_records_each_outcome': patch_attr(ft, 'OUTCOMES', ('DELETED',)),
+    # the parent-link loop, the find exit test and --one-file-system taken out
+    'proof_folder_branch_guards': lambda: patch_both(patch_attr(ft, 'ALLOW_LOOP', folder_guards_removed()),
+                                                     patch_attr(ft, 'pinned', lambda: True)),
+    # a verify result read as failed even when it passed
+    'proof_verify_passing_run_prints_hashes_and_deletes': patch_attr(ft, 'summarise_verify', lambda lines: dict(
+        target=None, refs=[], missing=None, missing_sample=[], sha_mismatch=[], exit=None, ok=False, failed=True,
+        no_time=False, unexpected=[])),
+    # the verify's own exit test never fires: the script goes on to delete after a failed verify
+    'proof_failed_verification_deletes_nothing': lambda: patch_both(
+        patch_attr(ft, 'ALLOW_VERIFY', verify_never_exits()), patch_attr(ft, 'pinned', lambda: True)),
+    # the program no longer fails on a missing member, a wrong or absent hash, a link or a link member
+    'proof_verify_program_runs_on_real_tars': patch_attr(ft, 'PY_VERIFY', py_verify_never_failing()),
+    # under a real bash the verify exit test never fires and the folder guards are gone
+    'proof_script_runs_under_bash_on_a_fixture_tree': lambda: patch_both(
+        patch_attr(ft, 'ALLOW_VERIFY', verify_never_exits().replace('python3 -I -c', 'python3 -c')),
+        patch_attr(ft, 'ALLOW_LOOP', folder_guards_removed()),
+        patch_attr(ft, 'pinned', lambda: True)),
+})
+
+
 def check():
-    passed = []
+    passed, skipped = [], []
+    SKIPPED.clear()
+    RAN.clear()
     for proof in PROOFS:
         try:
-            run(proof)
+            try:
+                run(proof)
+            except ProofSkipped:
+                skipped.append(proof.__name__)
+                continue
             if not neutralised(proof):
                 return 'FAIL', proof.__name__ + ' still passes when neutralised'
             run(proof)
         except Exception as exc:
             return 'FAIL', '%s: %s %s' % (proof.__name__, type(exc).__name__, str(exc)[:160])
         passed.append(proof.__name__)
+    if skipped:
+        return 'SKIP', 'not passed: %d proofs skipped on request (%s)' % (len(skipped), '; '.join(SKIPPED))
+    assert RAN.get('bash') and RAN.get('symlink_under_bash') and RAN.get('symlink_in_verify_program'), RAN
     return 'PASS', ('%d proofs, each neutralise, fail, restore, pass, fake provider and ssh only: every bad path '
                     'class (root, assets-*, image/*, outside projects/, dot-dot, below projects/, wildcards, shell '
                     'characters, not a project archive name, bad bytes, empty or over 200) refused before any '
@@ -515,7 +1259,15 @@ def check():
                     'input to bash -s and gives one outcome per entry, while the 20 Nov 10:06 command-line transport '
                     'cut near 8 KB is reproduced and refused as never reaching the trim step, a cut input runs '
                     'nothing and a short list stops at LIST_SHORT; the instance terminated and the ledger closed '
-                    'after a failed trim' % len(passed))
+                    'after a failed trim; the D-956 allowlist: every bad entry class (a prefix or glob, a name not of the exact '
+                    'shape, projects/, image/model, image/wheels, the never-touch names 750cf50d, b9882e77, 6950eca2 even '
+                    'when listed, wrong kind or size keys, a bad verify_in or expected hash, a repeat, over 5) refused '
+                    'before any provider call; the pinned allowlist commands with one exact folder removal and no glob; '
+                    'file, folder, SKIP_ODD, SKIP_LINK and count mismatch outcomes with the folder record kept; the '
+                    'verify required for each file entry with exactly the two kept archives and a hash for each, links '
+                    'refused, folder guards (parent links, find failure, one file system), the verify program run on '
+                    'real tar files, the generated script run under a real bash on a fixture tree, and a failed or '
+                    'timed out verify deleting nothing' % len(passed))
 
 
 if __name__ == '__main__':

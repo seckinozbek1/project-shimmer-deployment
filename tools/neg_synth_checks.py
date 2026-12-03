@@ -142,6 +142,59 @@ class Determinism(NegSynthChecks):
                    lambda: patch.object(ns, "seeds_for", lambda cfg, name, base: list(range(base, base + 3))))
 
 
+class RedLineRuleWiring(NegSynthChecks):
+    def _one_round_card(self):
+        for seed in range(500000, 500400):
+            try:
+                card = ns.sample_card(seed, CFG, version="fixture")
+            except ns.SeedRefused:
+                continue
+            if card["structure"]["round"] == 1 and not card["hidden"].get("entered"):
+                # D-1017: a card with entered red lines has red lines in any round; this proof is the
+                # one-round card with nothing entered.
+                return card
+        self.fail("no one-round card in the scanned seeds")
+
+    def test_991_new_one_round_card_is_cannot_tell(self):
+        card = self._one_round_card()
+
+        def observe():
+            c = ns.sample_card(card["seed"], CFG, version="fixture")
+            h = c["hidden"]
+            return {"rule": h.get("red_line_rule"), "red_lines": h["red_lines"],
+                    "statuses": sorted(set(h.get("red_line_status", {}).values()))}
+
+        self.assertEqual(observe()["rule"], "neg-red-line-sources-v2")
+        self.assertTrue(set(observe()["statuses"]) <= {"claimed_unconfirmed", "cannot_tell"})
+        self.assertEqual(observe()["red_lines"], [])
+
+        def observe_card():
+            h = ns.sample_card(card["seed"], CFG, version="fixture")["hidden"]
+            return [h["red_line_rule"], h["red_lines"]]
+        self.prove("new_one_round_card_has_no_red_line", observe_card, ["neg-red-line-sources-v2", []],
+                   lambda: patch.object(ns.na, "classify_red_line", lambda *a, **k: (True, "entered")))
+
+    def test_991_cannot_tell_when_nothing_entered_and_no_wording(self):
+        def observe():
+            return ns.na.classify_red_line("neg-red-line-sources-v2")
+        self.prove("nothing_entered_reads_cannot_tell", observe, (False, "cannot_tell"),
+                   lambda: patch.object(ns.na, "classify_red_line", lambda *a, **k: (True, "entered")))
+
+    def test_991_record_without_rule_reads_v1(self):
+        old_cfg = {k: v for k, v in CFG.items() if k != "red_line_rule"}
+
+        def observe():
+            h = ns.sample_card(SEEDS[0], old_cfg, version="fixture")["hidden"]
+            return [ns.na.record_red_line_rule({}), ns.na.record_red_line_rule({"red_lines": ["POS-1"]}),
+                    ns.na.record_red_line_rule(h), "red_line_status" in h,
+                    ns.na.record_red_line_rule({"red_line_rule": "neg-red-line-sources-v2"})]
+        want = ["neg-red-line-sources-v1", "neg-red-line-sources-v1", "neg-red-line-sources-v1", False,
+                "neg-red-line-sources-v2"]
+        self.assertEqual(observe(), want)
+        self.prove("record_without_rule_reads_v1", observe, want,
+                   lambda: patch.object(ns.na, "RED_LINE_RULE_V1", "neg-red-line-sources-v2"))
+
+
 class BriefHoldsNoKey(NegSynthChecks):
     def _variants(self, card):
         """The same structure under other hidden draws, and under a hand-flipped hidden part."""
@@ -733,7 +786,8 @@ def _truthful(builds, wrong=None):
     `wrong` names a quote whose stance it gets wrong. Replies wrap the object in a fence and prose."""
     truth = {}
     for b in builds:
-        red = set(b["red_lines"])
+        # A red line is a position id, or {position, source} under red-line rule v2 (D-1017).
+        red = {r["position"] if isinstance(r, dict) else r for r in b["red_lines"]}
         for p in b["positions"]:
             truth[p["quote"]] = {"article": p["article"], "wording": "whole" if p["proposal"] is None else p["proposal"],
                                  "stance": p["stance"], "firm_limit": "yes" if p["id"] in red else "no"}
@@ -1050,7 +1104,7 @@ class CardFolder(NegSynthChecks):
                    lambda: patch.object(ns, "coverage", leaky))
 
 
-GROUPS = {"455": (Determinism,), "456": (BriefHoldsNoKey,), "457": (Validator,), "458": (Provenance,),
+GROUPS = {"455": (Determinism, RedLineRuleWiring), "456": (BriefHoldsNoKey,), "457": (Validator,), "458": (Provenance,),
           "459": (Screens,), "466": (RecordKinds,),
           "467": (LabellerRunner,), "468": (SyntheticRow,), "510": (CardFolder,)}
 

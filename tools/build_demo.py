@@ -2,7 +2,12 @@
 
     py -3.12 -X utf8 tools/build_demo.py --out <folder> \
         --rounds synthetic=<run> --review synthetic=<run> --documents synthetic=<folder> \
-        --rounds public=<run>    --review public=<run>    --documents public=<folder>
+        --rounds public=<run>    --review public=<run>    --documents public=<folder> \
+        [--advice synthetic=<negotiation_advice.docx>]
+
+`--advice` is a negotiation advice draft rendered by scripts/neg_advice_docx.py from a saved advice answer
+(NEG-ADVICE-DOCX-A), offered on the downloads screen byte for byte as negotiation_advice.docx; refused unless
+its source record (<file>.docx.source.json) describes those bytes and names a declared development case.
 
 `--rounds` is a multi-round run folder (audit/multi_round.json, round_reuse.json, version_changes.json,
 case_questions.json); `--review` an ordinary two-version review (deliverables/<document>/review_data.json
@@ -55,6 +60,9 @@ KINDS = ("synthetic", "public")
 DOWNLOADS = ("tracked_changes.docx", "review_findings.md", "document_summary.md",
              "version_changes.md", "case_positions.md")
 DOCUMENT_SUFFIXES = (".md", ".txt", ".docx")
+# NEG-ADVICE-DOCX-A: the negotiation advice draft scripts/neg_advice_docx.py rendered from a saved advice answer,
+# given with --advice KIND=<file>.docx and offered as a download byte for byte, under this name.
+ADVICE_FILE = "negotiation_advice.docx"
 REFUSED_ROOTS = ("benchmark", "external")   # for --documents
 RUN_REFUSED_ROOTS = ("benchmark",)          # for a run or its evidence
 ALLOWED_UNDER_REFUSED = (("benchmark", "dev_cases"),)
@@ -114,6 +122,7 @@ STRINGS = [
     "No other party's position is recorded on this issue to compare with, so this question was not asked.",
     "No suggestion was asked: the case declares no party whose position the wording should support.",
     "No suggestion was asked. Python's record says:",
+    "Negotiation advice draft (Word)", "Negotiation advice",
 ]
 for _mark in (MODEL_MARK, PYTHON_MARK, SELECTED_MARK, CHANGES_MARK):
     STRINGS.append(_mark)
@@ -121,7 +130,8 @@ for _mark in (MODEL_MARK, PYTHON_MARK, SELECTED_MARK, CHANGES_MARK):
 DOWNLOAD_LABELS = {"tracked_changes.docx": "Tracked changes (Word)", "review_findings.md": "Findings (text)",
                    "document_summary.md": "Document summary (text)",
                    "version_changes.md": "What changed between versions (text)",
-                   "case_positions.md": "Positions and suggested wording (text)"}
+                   "case_positions.md": "Positions and suggested wording (text)",
+                   ADVICE_FILE: "Negotiation advice draft (Word)"}
 
 
 class Refused(SystemExit):
@@ -382,7 +392,43 @@ def _copy_downloads(run, source_label, files_dir, case_key):
     return out
 
 
-def build_case(kind, rounds, review, documents, out):
+DEV_CASES = ROOT / "benchmark" / "dev_cases"
+
+
+def dev_case_ids(root=DEV_CASES):
+    """The declared development cases: the case_id of each benchmark/dev_cases/*/workload/case_manifest.json."""
+    ids = set()
+    for manifest in sorted(Path(root).glob("*/workload/case_manifest.json")):
+        case_id = (_json(manifest) or {}).get("case_id")
+        if isinstance(case_id, str) and case_id:
+            ids.add(case_id)
+    return ids
+
+
+def _copy_advice(advice, files_dir, case_key):
+    """The negotiation advice draft given for a case, a byte copy under files/<case>/advice/ (NEG-ADVICE-DOCX-A).
+    Refused unless the source record the renderer wrote beside it (scripts/neg_advice_docx.py) describes these very
+    bytes and names a declared development case; the document id is that record's item id, never the file name."""
+    import neg_advice_docx
+    advice = Path(advice)
+    if not advice.is_file() or advice.suffix.lower() != ".docx":
+        raise Refused("refused: --advice takes a .docx file, not %s" % advice.name)
+    try:
+        record = neg_advice_docx.read_sidecar(advice)
+    except neg_advice_docx.Refused as e:
+        raise Refused(str(e))
+    if record["item_id"] not in dev_case_ids():
+        raise Refused("refused: the draft's item %s is not a declared development case (%s)"
+                      % (record["item_id"], ", ".join(sorted(dev_case_ids())) or "none"))
+    rel = Path("files") / case_key / "advice" / ADVICE_FILE
+    dest = files_dir.parent / rel
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(advice.read_bytes())
+    return [{"document_id": record["item_id"], "file": ADVICE_FILE, "label": DOWNLOAD_LABELS[ADVICE_FILE],
+             "source": "advice", "href": rel.as_posix(), "bytes": advice.stat().st_size}]
+
+
+def build_case(kind, rounds, review, documents, out, advice=None):
     case ={"key": kind, "kind": kind}
     files_dir = out / "files"
     downloads = []
@@ -402,6 +448,8 @@ def build_case(kind, rounds, review, documents, out):
         case["review"] = _review(review)
         case.setdefault("status", {})["review"] = _run_status(review)
         downloads += _copy_downloads(review, "review", files_dir, kind)
+    if advice is not None:
+        downloads += _copy_advice(advice, files_dir, kind)
     case["documents"] = _documents(documents, record)
     case["downloads"] = downloads
     return case
@@ -455,7 +503,7 @@ def build(out, cases, *, test_material=False):
     if unknown:
         raise Refused("refused: case kinds are %s, not %s" % (", ".join(KINDS), unknown))
     for given in cases.values():
-        for name in ("rounds", "review", "documents"):
+        for name in ("rounds", "review", "documents", "advice"):
             if given.get(name) is not None:
                 _refuse_location(given[name], REFUSED_ROOTS if name == "documents" else RUN_REFUSED_ROOTS)
     with contextlib.ExitStack() as stack:
@@ -567,7 +615,8 @@ def _write(out, cases, test_material):
     out.mkdir(parents=True)
     data = {"schema_version": 1, "test_material": bool(test_material),
             "cases": [build_case(kind, cases[kind].get("rounds"), cases[kind].get("review"),
-                                 cases[kind].get("documents"), out) for kind in KINDS if kind in cases]}
+                                 cases[kind].get("documents"), out, cases[kind].get("advice"))
+                      for kind in KINDS if kind in cases]}
     template = TEMPLATE.read_text(encoding="utf-8")
     if template.count(DATA_MARKER) != 1:
         raise Refused("refused: %s must hold %s exactly once" % (TEMPLATE.name, DATA_MARKER))
@@ -595,11 +644,13 @@ def main(argv=None):
                         help="the demo folder (default demo/ at the repository root, where console.html links to it)")
     for name in ("rounds", "review", "documents"):
         parser.add_argument("--" + name, action="append", default=[], metavar="KIND=FOLDER")
+    parser.add_argument("--advice", action="append", default=[], metavar="KIND=FILE",
+                        help="a negotiation advice draft (.docx) from scripts/neg_advice_docx.py, offered as a download")
     parser.add_argument("--test-material", action="store_true",
                         help="say on every screen that the build is of invented test material")
     args = parser.parse_args(argv)
     cases = {}
-    for name in ("rounds", "review", "documents"):
+    for name in ("rounds", "review", "documents", "advice"):
         for kind, path in _pairs(getattr(args, name), name).items():
             cases.setdefault(kind, {})[name] = path
     data = build(args.out, cases, test_material=args.test_material)

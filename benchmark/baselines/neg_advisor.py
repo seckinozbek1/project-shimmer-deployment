@@ -63,6 +63,18 @@ FORMS = ("advice", "audit", "judge", "validate")
 GROUPS = ("b1", "system_advice", "system_audit", "judge", "validate")
 CONFLICT = ("conflict", "no_conflict", "not_stated")
 STANCES = ("accept", "reject", "counter")
+# Attempt 4 (NEG_DEV_ATTEMPT4_PREREG.md B2 change 3, rule 21): one shared "not sure" answer for the conflict and the
+# stance of an advice entry, the same words for every arm. It is a readable advice answer (parse_advice keeps it, the
+# advice schema allows it); CONFLICT and STANCES stay the step-wise chain's own sets, whose declared answers must map
+# onto them one to one (room_fate_answers, compare_answers), so the chain asks exactly what it asked before.
+NOT_SURE = "not sure"
+ADVICE_CONFLICT = CONFLICT + (NOT_SURE,)
+ADVICE_STANCES = STANCES + (NOT_SURE,)
+# The optional `cites` key of an advice entry: the id of a retrieved passage (`R<proposal id>.<n>`, neg_retrieval).
+CITES_MAX_CHARS = 64
+# A model group that declares `retrieval: true` (the system's advice alone, plain method) has the retrieval record of
+# benchmark/baselines/neg_retrieval.py filled into its advice prompt's {retrieved} slot; every other prompt gets "".
+RETRIEVAL_KEY = "retrieval"
 STATES = ("closed", "dropped", "bracketed", "new", "binding")
 AUDIT = ("supported", "unsupported", "cannot_tell")
 POSITION_STANCES = ("support", "oppose", "accept")
@@ -82,6 +94,10 @@ PHASE = "NEG_ADVISOR"
 # template, at most this many tokens, so the 2,048-token allowance fits inside its 32,768 positions.
 TOKEN_LIMIT = 24000
 TOKENIZER = "Qwen/Qwen2.5-7B-Instruct"
+# The B1 model's positions (its config.json max_position_embeddings, read on 2 Dec 2026 from the cached snapshot
+# a09a3545 of TOKENIZER): every advice allowance plus TOKEN_LIMIT must fit inside them (check_config; attempt 4's
+# 6,144 for every arm: 24,000 + 6,144 = 30,144).
+MODEL_POSITIONS = 32768
 # What the judge must never see (plan section 6.3): a citation id of the item, in any wording it grades.
 CITATION_ID = re.compile(r"\b(?:PAR|POS|LAY)-\d+\b|\bP-[A-Za-z0-9.]+-\d+\b")
 # The fields load_prompts holds each prompt to (its rendering, its digest, no system turn, its allowance).
@@ -95,6 +111,14 @@ ATTRIBUTION_FIELD = "attribution"
 # D-664 item 2: every red line carries its source. For now only the document (v1.1 adds the operator's mandate);
 # a build may give a red line as a position id (from the document) or as {"position", "source"}.
 RED_LINE_SOURCES = ("from the document",)
+# D-991, D-992 (AM-5): a versioned red-line rule. v1 is the D-664 reading above (RED_LINE_SOURCES, unchanged, so
+# every past score reproduces); v2 has two sources, entered and earlier_rounds. The declared rule is read from
+# config/neg_synth.json "red_line_rule" by red_line_rule(); callers that name no rule keep v1 (old runs).
+RED_LINE_RULE_V1 = "neg-red-line-sources-v1"
+RED_LINE_RULE_V2 = "neg-red-line-sources-v2"
+RED_LINE_SOURCES_V2 = ("entered", "earlier_rounds")
+CLAIMED_UNCONFIRMED = "claimed_unconfirmed"
+CANNOT_TELL = "cannot_tell"
 OPERATOR_SOURCE = "given by the operator"      # #278 (D-848): red lines the operator declares for the advised party
 OPERATOR_SCHEMA = "neg-operator-red-lines-v1"
 # D-666 item 2: the document layers the advisor takes in, as the reader returns them apart (scripts/docx_layers.py,
@@ -163,7 +187,8 @@ def check_config(value):
     if not isinstance(value, dict) or value.get("schema") != CONFIG_SCHEMA:
         raise ValueError("not a negotiation advisor prompt config (%s)" % CONFIG_SCHEMA)
     slots = {"advice": ("{persona}", "{round}", "{process}", "{mandate}", "{positions}", "{parties}", "{articles}",
-                        "{round_index}", "{previous_index}", "{trades}", "{instructions}"),
+                        "{round_index}", "{previous_index}", "{trades}", "{retrieved}", "{instructions}",
+                        "{proposal_checklist}"),
              "audit": ("{proposal_id}", "{proposal}", "{stance}", "{conflict}", "{wording}", "{cited}"),
              "judge": ("{proposal}", "{mandate}", "{wording}", "{next}"),
              "validate": ("{articles}", "{party}", "{round}", "{quote}", "{article}", "{proposal}", "{stance}")
@@ -183,6 +208,18 @@ def check_config(value):
             continue
         if not isinstance(block, dict) or type(block.get("max_new_tokens")) is not int or block["max_new_tokens"] <= 0:
             raise ValueError("the %s method declares a positive max_new_tokens (D-725, D-740)" % method)
+    # Attempt 4 B2 change 1: the proposal-id checklist, a template with {ids} once and {count}; no item value typed in.
+    checklist = value["advice"].get("proposal_checklist")
+    if not isinstance(checklist, str) or checklist.count("{ids}") != 1 or "{count}" not in checklist:
+        raise ValueError("the advice form declares proposal_checklist, holding {ids} once and {count}")
+    # B2 change 4: every advice allowance fits the B1 model's positions beside the prompt budget.
+    allowances = [value["advice"]["max_new_tokens"]] + [
+        b["max_new_tokens"] for m, b in (value["advice"].get("methods") or {}).items()
+        if m in ALLOWANCE_METHODS and isinstance(b, dict) and type(b.get("max_new_tokens")) is int]
+    if max(allowances) + TOKEN_LIMIT > MODEL_POSITIONS:
+        raise ValueError("an advice allowance of %d with the %d-token prompt budget exceeds the model's %d positions"
+                         % (max(allowances), TOKEN_LIMIT, MODEL_POSITIONS))
+    check_retrieval_block(value["advice"].get("retrieval"))
     for slot in ("{persona}", "{round}", "{table}", "{threshold}", "{parties}", "{issues}", "{instructions}"):
         if str(value["advice"].get("game_template")).count(slot) != 1:
             raise ValueError("the game template fills %s once" % slot)
@@ -212,6 +249,44 @@ def check_config(value):
 
 def load_config(path=CONFIG_PATH):
     return check_decoding(check_config(json.loads(Path(path).read_text(encoding="utf-8"))))
+
+
+RETRIEVAL_LABELS = {"earlier_draft": ("{round}",), "red_line": ("{position}", "{round}"),
+                    "red_line_source": ("{position}", "{round}")}
+
+
+def check_retrieval_block(block):
+    """`advice.retrieval` (attempt 4, D-1151): the block's head and none texts, its three passage labels with their
+    slots, and the caps (at most 3 passages a proposal, at most 1,200 characters a passage, as the pre-registration
+    declares). Refused unless whole."""
+    if not isinstance(block, dict) or not all(isinstance(block.get(k), str) and block[k].strip() for k in ("head", "none")):
+        raise ValueError("the advice form declares retrieval with its head and none texts")
+    labels = block.get("labels")
+    if not isinstance(labels, dict) or set(labels) != set(RETRIEVAL_LABELS) or not all(
+            isinstance(labels[k], str) and all(labels[k].count(s) == 1 for s in RETRIEVAL_LABELS[k]) for k in labels):
+        raise ValueError("the retrieval block declares its passage labels, each with its slots once")
+    if block.get("max_passages") != 3 or block.get("max_chars") != 1200:
+        raise ValueError("the retrieval block's caps are 3 passages and 1,200 characters (attempt 4 B4)")
+    return block
+
+
+def proposal_ids_in_order(item):
+    """The item's proposal ids in the excerpt's order: the one list the checklist and the advice schema's tuple both
+    read (attempt 4 B2 change 1), so the two can never name other ids or another order."""
+    return [p["id"] for a in item.get("articles") or [] for p in a["proposals"]]
+
+
+def proposal_checklist(config, item):
+    ids = proposal_ids_in_order(item)
+    return _fill(config["advice"]["proposal_checklist"], {"{count}": len(ids), "{ids}": ", ".join(ids) or "(none)"})
+
+
+def retrieval_of(config, group):
+    """True when the named model group declares retrieval (check_decoding holds it to the plain system advice)."""
+    for g in config["models"]:
+        if g["group"] == group:
+            return g.get(RETRIEVAL_KEY) is True
+    return False
 
 
 def _fill(template, slots):
@@ -249,21 +324,53 @@ def _layer_block(head, entries):
     return ("\n" + head + "\n" + "\n".join(layer_line(e) for e in entries)) if entries else ""
 
 
-def render_advice(config, item, method=None):
+def render_advice(config, item, method=None, group=None):
+    """The advice prompt of one item. `group` names the model group it is built for: a group that declares retrieval
+    gets the retrieval block (neg_retrieval) in {retrieved}; every other prompt (no group named included) gets ""."""
+    a = config["advice"]
+    if item.get("game"):
+        return _render_game(a, item)
+    slots = advice_slots(config, item, method, group)
+    return _fill(a["template"], slots)
+
+
+# The slots that carry the item's own text (attempt 4 B4, the quote gate's source): never the instructions, the
+# checklist or the template's own words.
+SOURCE_SLOTS = ("{persona}", "{mandate}", "{positions}", "{parties}", "{articles}", "{round_index}",
+                "{previous_index}", "{trades}", "{retrieved}")
+
+
+def advice_source_text(config, item, group=None):
+    """The item's source text as rendered into one arm's advice prompt (attempt 4 B4): the persona, the mandate, the
+    positions on record, the parties, the articles, the indexes, the trades and, for a retrieval group, its retrieved
+    passages, one slot a line. The quote gate looks a basis_quote up in this text alone."""
+    if item.get("game"):
+        return ""
+    slots = advice_slots(config, item, None, group)
+    return "\n".join(str(slots[k]) for k in SOURCE_SLOTS)
+
+
+def _render_game(a, item):
+    persona = item["persona"]
+    by_id = {p["id"]: p for p in item["parties"]}
+    who = party_text(dict(by_id.get(persona["id"]) or {}, id=persona["id"], kind=persona["kind"]))
+    parties = ", ".join(party_text(p) for p in item["parties"])
+    g = item["game"]
+    table = "\n".join("- %s: %s" % (issue, ", ".join("%s %s" % (o, s) for o, s in sorted(opts.items())))
+                      for issue, opts in sorted(g["persona_table"].items()))
+    issues = "\n".join("- %s: %s" % (i["id"], ", ".join(i["options"])) for i in g["issues"])
+    return _fill(a["game_template"], {"{persona}": who, "{round}": item["round"], "{table}": table,
+                                      "{threshold}": g["persona_threshold"], "{parties}": parties,
+                                      "{issues}": issues, "{instructions}": a["game_instructions"]})
+
+
+def advice_slots(config, item, method=None, group=None):
     a = config["advice"]
     method = method or PLAIN
     persona = item["persona"]
     by_id = {p["id"]: p for p in item["parties"]}
     who = party_text(dict(by_id.get(persona["id"]) or {}, id=persona["id"], kind=persona["kind"]))
     parties = ", ".join(party_text(p) for p in item["parties"])
-    if item.get("game"):
-        g = item["game"]
-        table = "\n".join("- %s: %s" % (issue, ", ".join("%s %s" % (o, s) for o, s in sorted(opts.items())))
-                          for issue, opts in sorted(g["persona_table"].items()))
-        issues = "\n".join("- %s: %s" % (i["id"], ", ".join(i["options"])) for i in g["issues"])
-        return _fill(a["game_template"], {"{persona}": who, "{round}": item["round"], "{table}": table,
-                                          "{threshold}": g["persona_threshold"], "{parties}": parties,
-                                          "{issues}": issues, "{instructions}": a["game_instructions"]})
     red = set(persona.get("red_lines") or [])
 
     def line(p):
@@ -293,11 +400,21 @@ def render_advice(config, item, method=None):
     index = lambda rows: ", ".join("%s %s" % (r["id"], r["title"]) for r in rows) or "(none)"
     trades = "; ".join("%s: give %s for %s, round %s" % (t["id"], t["give"], t["get"], t["round"])
                        for t in item.get("trades_on_record") or []) or "(none)"
-    return _fill(a["template"], {"{persona}": who, "{round}": item["round"], "{process}": item["process"],
-                                 "{mandate}": mandate, "{positions}": others, "{parties}": parties,
-                                 "{articles}": "\n\n".join(blocks), "{round_index}": index(item["round_index"]),
-                                 "{previous_index}": index(item["previous_index"]), "{trades}": trades,
-                                 "{instructions}": a["instructions"] + method_instructions(config, method)})
+    retrieved = ""
+    if group is not None and retrieval_of(config, group):
+        import neg_retrieval
+        retrieved = neg_retrieval.block_text(a["retrieval"], neg_retrieval.record(item, a["retrieval"])) + "\n\n"
+    # D-1245 fix 1: with position_checks on, the system advice prompt opens its instructions with the Python-built
+    # position block per proposal; every other prompt (off, absent, B1, no group) renders byte for byte as before.
+    import neg_position_checks
+    block = (neg_position_checks.position_block(a[neg_position_checks.BLOCK_KEY], item)
+             if group is not None and neg_position_checks.is_on(config, group) else "")
+    return {"{persona}": who, "{round}": item["round"], "{process}": item["process"],
+            "{mandate}": mandate, "{positions}": others, "{parties}": parties,
+            "{articles}": "\n\n".join(blocks), "{round_index}": index(item["round_index"]),
+            "{previous_index}": index(item["previous_index"]), "{trades}": trades, "{retrieved}": retrieved,
+            "{instructions}": block + a["instructions"] + method_instructions(config, method),
+            "{proposal_checklist}": proposal_checklist(config, item)}
 
 
 def item_ids(item):
@@ -352,24 +469,98 @@ def render_validate(config, item, position):
 # D-664 red-line sources, D-666 document layers, D-668 gap 4 movement: computed in Python, never from words
 
 
-def read_red_lines(declared):
+def read_red_lines(declared, rule=None, status=None):
     """(ids, {id: source}) of a build's red lines (D-664 item 2): each a position id, from the document, or
-    {"position": id, "source": s} with s one of RED_LINE_SOURCES; anything else is refused."""
+    {"position": id, "source": s} with s one of RED_LINE_SOURCES; anything else is refused. D-1017: a build
+    drawn under red-line rule v2 (`rule`, its red_line_rule) gives sources of RED_LINE_SOURCES_V2 only, a bare id
+    taking its source from the build's red_line_status (`status`); the retired document source, a status that is
+    no red line and an unknown rule are refused. No rule (or v1) reads exactly as before."""
+    if rule is not None and rule != RED_LINE_RULE_V1:
+        if rule != RED_LINE_RULE_V2:
+            raise ValueError("refused: unknown red-line rule %r" % (rule,))
+        allowed, default = RED_LINE_SOURCES_V2, lambda pid: (status or {}).get(pid)
+    else:
+        allowed, default = RED_LINE_SOURCES, lambda pid: RED_LINE_SOURCES[0]
     ids, sources = [], {}
     for r in declared or []:
         if isinstance(r, str):
-            pid, source = r, RED_LINE_SOURCES[0]
+            pid, source = r, default(r)
         elif isinstance(r, dict) and isinstance(r.get("position"), str):
-            pid, source = r["position"], r.get("source", RED_LINE_SOURCES[0])
+            pid = r["position"]
+            source = r["source"] if "source" in r else default(pid)
         else:
             raise ValueError("a red line is a position id or {position, source}")
-        if source not in RED_LINE_SOURCES:
-            raise ValueError("a red line's source is one of: %s" % ", ".join(RED_LINE_SOURCES))
+        if source not in allowed:
+            raise ValueError("a red line's source is one of: %s" % ", ".join(allowed))
         if pid in sources:
             raise ValueError("a red line is declared twice: %s" % pid)
         ids.append(pid)
         sources[pid] = source
     return ids, sources
+
+
+def red_line_rule(config, name=None):
+    """The declared red-line rule (D-991): `name`, else the config's current one for a new run. Unknown names
+    are refused; v1 stays readable under its own name so old results can be read again."""
+    block = (config or {}).get("red_line_rule") or {}
+    rules = block.get("rules") or {}
+    name = name or block.get("current")
+    if name not in rules:
+        raise ValueError("refused: red-line rule %r is not declared in config" % (name,))
+    return name, rules[name]
+
+
+def classify_red_line(rule_name, *, entered=False, earlier_rounds=0, conceded=False, firm_in_round=False,
+                      from_document=False, min_earlier_rounds=2):
+    """One position's red-line status under a rule, computed from declared facts alone (never from words).
+    v1: a position declared from the document is a red line. v2 (AM-5): entered (the advised party gave it, a
+    declared input) is a red line; so is a position the party asked for in at least `min_earlier_rounds`
+    EARLIER rounds and never conceded, where `earlier_rounds` counts the distinct rounds before the current one
+    (the current round is never counted, D-1017); a firm wording in one round (or the retired document source)
+    is claimed_unconfirmed and never a red line; nothing entered and no wording is cannot_tell. Returns
+    (is_red_line, source_or_status), the source named as config/neg_synth.json declares it."""
+    if rule_name == RED_LINE_RULE_V1:
+        return (True, RED_LINE_SOURCES[0]) if from_document else (False, None)
+    if rule_name != RED_LINE_RULE_V2:
+        raise ValueError("refused: unknown red-line rule %r" % (rule_name,))
+    if type(earlier_rounds) is not int or earlier_rounds < 0:
+        raise ValueError("refused: earlier_rounds is a count of earlier rounds, not %r" % (earlier_rounds,))
+    if entered:
+        return True, RED_LINE_SOURCES_V2[0]
+    if earlier_rounds >= min_earlier_rounds and not conceded:
+        return True, RED_LINE_SOURCES_V2[1]
+    if firm_in_round or from_document:
+        return False, CLAIMED_UNCONFIRMED
+    return False, CANNOT_TELL
+
+
+def red_line_source_name(name, rule):
+    """The one declared name of a v2 red-line source or status (D-1017): the rule's own names pass unchanged; an
+    old name an earlier record or document used (the rule's `source_aliases`, declared in config only:
+    AM-5's older name for earlier_rounds, the operator's prompt label for entered) is read as the declared one; anything else is refused."""
+    known = tuple(rule.get("sources") or ()) + (CLAIMED_UNCONFIRMED, CANNOT_TELL)
+    if name in known:
+        return name
+    alias = (rule.get("source_aliases") or {}).get(name)
+    if alias in known:
+        return alias
+    raise ValueError("refused: %r is not a red-line source or status of this rule" % (name,))
+
+
+def record_red_line_status(record, config):
+    """{position: source or status} of a v2 card, build or advice record, every old name read as the declared one
+    (red_line_source_name); a record without a rule name is v1 and holds no status ({})."""
+    name = record_red_line_rule(record)
+    if name == RED_LINE_RULE_V1:
+        return {}
+    _name, rule = red_line_rule(config, name)
+    return {k: red_line_source_name(v, rule) for k, v in (record.get("red_line_status") or {}).items()}
+
+
+def record_red_line_rule(record):
+    """The red-line rule a card, build or advice record carries (D-991); a record with no rule name is read as v1,
+    so every old record reproduces."""
+    return (record or {}).get("red_line_rule") or RED_LINE_RULE_V1
 
 
 def operator_red_lines(item):
@@ -387,13 +578,42 @@ def operator_red_lines(item):
 def party_red_lines(item):
     """D-848, for the difference check (#309) and the chain: the advised party's red lines for one item, declared
     ones only: those the record marks (its positions in `persona.red_lines`, each with its source) and those the
-    operator gave (#278). Each {id, text, source, round, article}; nothing is read from words (WORDS-A)."""
+    operator gave (#278). Each {id, text, source, round, article}; nothing is read from words (WORDS-A). D-1017:
+    under red-line rule v2 an operator line is named `entered` (one name per value, operator_line_source), and a
+    record line whose source is entered is the operator's own line, listed once: as the operator's line when the
+    item's operator lines carry its text, else from the record (_given_as_operator_line)."""
     persona = item["persona"]
     by_id = {p["id"]: p for p in item.get("positions") or []}
+    operator = operator_red_lines(item)
     out = [{"id": pid, "text": by_id[pid]["quote"], "source": red_line_source(persona, pid),
             "round": by_id[pid].get("round"), "article": by_id[pid].get("article")}
-           for pid in persona.get("red_lines") or [] if pid in by_id and by_id[pid]["party"] == persona["id"]]
-    return out + [dict(r, source=OPERATOR_SOURCE, round=None, article=None) for r in operator_red_lines(item)]
+           for pid in persona.get("red_lines") or [] if pid in by_id and by_id[pid]["party"] == persona["id"]
+           and not _given_as_operator_line(persona, pid, operator, by_id[pid]["quote"])]
+    source = operator_line_source(item)
+    return out + [dict(r, source=source, round=None, article=None) for r in operator]
+
+
+def operator_line_source(item):
+    """The source name of an operator red line: `entered` under red-line rule v2 (D-1017), else the D-848 label."""
+    return RED_LINE_SOURCES_V2[0] if record_red_line_rule(item) == RED_LINE_RULE_V2 else OPERATOR_SOURCE
+
+
+def _given_as_operator_line(persona, position_id, operator, quote):
+    """Whether a record red line is the operator's own line, already listed among the operator's lines: its source
+    is entered (v2) and its quote is the text of one of the operator's lines (`operator`, as operator_red_lines gives
+    them), both read with the one normalisation operator_red_lines applies (runs of white space as one space; no
+    word dropped, so a line differing by a word, a negation included, is never taken for another). An entered line
+    the operator's file lacks is not given, so it is still listed and asked once, as a record line. Never true for a
+    v1 item (no such source)."""
+    if not operator or red_line_source(persona, position_id) != RED_LINE_SOURCES_V2[0]:
+        return False
+    return " ".join(str(quote or "").split()) in {r["text"] for r in operator}
+
+
+def _asked_as_record_line(persona, position_id, operator_asked, quote):
+    """Whether the red_line step asks a record red line as a record line: always, unless it is the operator's own
+    line and the step asks the operator's lines (`operator_asked`), which then ask it once. A v1 item: always."""
+    return not _given_as_operator_line(persona, position_id, operator_asked, quote)
 
 
 def with_operator_red_lines(item, table):
@@ -405,6 +625,39 @@ def with_operator_red_lines(item, table):
         out["persona"]["operator_red_lines"] = lines
         operator_red_lines(out)
     return out
+
+
+EARLIER_FIELD = "earlier_wordings"
+
+
+def with_earlier_wordings(item, table):
+    """A copy of `item` with its proposals' earlier-round wordings (`table`: neg_retrieval's earlier file's items, by
+    item id, each {proposal id: text}) under EARLIER_FIELD, for a retrieval group's prompt only (attempt 4, D-1151).
+    An item the table does not name is returned unchanged; an id that is not one of the item's proposals is refused."""
+    import copy as _copy
+    wordings = (table or {}).get(item["item_id"])
+    if not wordings:
+        return item
+    known = set(proposal_ids_in_order(item))
+    if not isinstance(wordings, dict) or not set(wordings) <= known or not all(
+            isinstance(v, str) and v.strip() for v in wordings.values()):
+        raise ValueError("refused: an earlier wording names no proposal of item %s, or is no text" % item["item_id"])
+    out = _copy.deepcopy(item)
+    out[EARLIER_FIELD] = {k: wordings[k] for k in proposal_ids_in_order(item) if k in wordings}
+    return out
+
+
+EARLIER_SCHEMA = "neg-earlier-wordings-v1"
+
+
+def read_earlier_file(path):
+    """neg_retrieval's earlier wordings file ({schema, items: {item id: {proposal id: text}}}); None for no path."""
+    if path is None:
+        return None
+    value = json.loads(Path(path).read_text(encoding="utf-8"))
+    if value.get("schema") != EARLIER_SCHEMA or not isinstance(value.get("items"), dict):
+        raise ValueError("not an earlier wordings file (%s)" % EARLIER_SCHEMA)
+    return value["items"]
 
 
 def read_operator_file(path):
@@ -563,10 +816,12 @@ def parse_advice(text, item):
             continue
         reasons = _ids(e.get("reasons")) or []
         entry = {"id": _one_id(e["id"]), "reasons": reasons}
-        if e.get("conflict") in CONFLICT:
+        if e.get("conflict") in ADVICE_CONFLICT:
             entry["conflict"] = e["conflict"]
-        if e.get("stance") in STANCES:
+        if e.get("stance") in ADVICE_STANCES:
             entry["stance"] = e["stance"]
+        if isinstance(e.get("cites"), str) and e["cites"].strip():
+            entry["cites"] = e["cites"].strip()      # attempt 4: a retrieved passage's id, checked by the quote gate
         if isinstance(e.get("wording"), str) and e["wording"].strip():
             entry["wording"] = e["wording"].strip()
         if e.get("basis") in BASES:
@@ -671,7 +926,8 @@ def read_subset(path):
     return list(value["items"]), hashlib.sha256(data).hexdigest()
 
 
-def build(set_dir, form, groups, out, *, config_path=CONFIG_PATH, positions=None, subset=None, stance_contexts=None):
+def build(set_dir, form, groups, out, *, config_path=CONFIG_PATH, positions=None, subset=None, stance_contexts=None,
+          earlier=None):
     """The advice prompts of every item for each named group, or one validate prompt per position (the
     positions with their mapping come from the role session's build files, `positions`). With `subset`
     (a cloud_subset.json), the b1 group's prompts of the subset's items alone: the cloud reference's
@@ -712,7 +968,9 @@ def build(set_dir, form, groups, out, *, config_path=CONFIG_PATH, positions=None
                         arm_here = None
                     else:
                         arm_here = arm
-                    user = render_advice(config, item, method_of(config, group))
+                    if retrieval_of(config, group) and earlier is not None:
+                        item = with_earlier_wordings(item, earlier)
+                    user = render_advice(config, item, method_of(config, group), group)
                     prompt = dict(declared[group], prompt_id="a%04d" % (len(prompts) + 1), form="advice",
                                   item_id=item_id, item=item, user=user, user_sha256=_sha(user), system=None,
                                   max_new_tokens=advice_allowance(config, group))
@@ -732,7 +990,7 @@ def build(set_dir, form, groups, out, *, config_path=CONFIG_PATH, positions=None
     raise ValueError("build makes the advice or the validate form; the judge form is `judge`")
 
 
-def rebuild(prompts_path, out, *, config_path, operator_path=None):
+def rebuild(prompts_path, out, *, config_path, operator_path=None, earlier=None):
     """The advice prompts of an existing prompts file built again under another declared config (a round's switch
     copy): the same items, prompt ids, groups and stance contexts, each prompt rendered again from its own item, so a
     set already built (and its key held apart) can be run under a new switch with no new set build. The source is
@@ -749,7 +1007,9 @@ def rebuild(prompts_path, out, *, config_path, operator_path=None):
             raise ValueError("rebuild makes the advice form of a declared group only: %s" % p.get("prompt_id"))
         arm = check_stance_context(config, p["group"], p.get("stance_context"))
         item = with_operator_red_lines(p["item"], table)
-        user = render_advice(config, item, method_of(config, p["group"]))
+        if retrieval_of(config, p["group"]) and earlier is not None:
+            item = with_earlier_wordings(item, earlier)
+        user = render_advice(config, item, method_of(config, p["group"]), p["group"])
         prompt = dict(declared[p["group"]], prompt_id=p["prompt_id"], form="advice", item_id=p["item_id"],
                       item=item, user=user, user_sha256=_sha(user), system=None,
                       max_new_tokens=advice_allowance(config, p["group"]))
@@ -851,7 +1111,8 @@ def load_prompts(path):
         if p.get("form") == "advice" and p["group"] in ("b1", "system_advice"):
             # D-756 item 5: a marked arm is held to the config's declarations; one (group, item) per arm.
             arm = check_stance_context(config, p["group"], p.get("stance_context"))
-            user, key = render_advice(config, p["item"], method_of(config, p["group"])), (p["group"], p["item_id"], arm)
+            user = render_advice(config, p["item"], method_of(config, p["group"]), p["group"])
+            key = (p["group"], p["item_id"], arm)
         elif p.get("form") == "validate" and p["group"] == "validate":
             user, key = render_validate(config, p["item"], p["position"]), ("validate", p["item_id"], p["position"]["id"])
         elif p.get("form") == "judge" and p["group"] == "judge":
@@ -973,6 +1234,11 @@ def check_decoding(config):
     choice forms declare their answers and a threshold, and B1 declares neither."""
     for g in config["models"]:
         group = g["group"]
+        if RETRIEVAL_KEY in g:
+            # Attempt 4 (D-1151): retrieval is declared only on the system's advice under the plain method.
+            if g[RETRIEVAL_KEY] is not True or group != METHOD_GROUP or (g.get("method") or PLAIN) != PLAIN:
+                raise ValueError("group %s may not declare retrieval (true, on %s under the plain method alone)"
+                                 % (group, METHOD_GROUP))
         if g.get("decide_by") is not None:
             if g["decide_by"] != DECIDE_BY_CHOICE or group not in CHOICE_GROUPS:
                 raise ValueError("group %s may not decide by %r" % (group, g["decide_by"]))
@@ -1000,6 +1266,10 @@ def check_decoding(config):
                         not (type(t) in (int, float) and 0 <= t <= 1):
                     raise ValueError("the stepwise method declares its step allowance and its choice threshold")
                 check_stepwise_block(block)
+    # D-1245 (new Shimmer): the one optional switch `position_checks` on the system advice group, off as shipped;
+    # an unknown value, another group, the stepwise method or missing block texts are refused here, at load.
+    import neg_position_checks
+    neg_position_checks.check_switch(config)
     return config
 
 
@@ -1585,7 +1855,8 @@ def stepwise_advice(config, item, ask, on_step=None, stance_context=None):
     frame_now, lead = [""], [""]
     if opt["mandate_split"]:
         none, lines = block["party_frame_none"], party_red_lines(item)
-        red_ids = {r["id"] for r in lines}
+        # A record red line listed as the operator's line (D-1017) is still no bargainable point.
+        red_ids = {r["id"] for r in lines} | set(item["persona"].get("red_lines") or [])
         lead[0] = _fill(block["mandate_split_text"], {
             "{persona}": party_text(item["persona"]),
             "{red_lines}": "\n".join("- (%s) %s" % (r["source"], r["text"]) for r in lines) or none,
@@ -1657,7 +1928,12 @@ def stepwise_advice(config, item, ask, on_step=None, stance_context=None):
             touched = [p for party in sorted({q["party"] for q in positions})
                        for p in _applicable(positions, party, art["id"], n)]
             mine = [p for p in touched if p["party"] == persona]
-            lines = [p for p in mine if p["id"] in red]
+            # D-1017 part 4: a record red line that is the operator's own line (source entered, its quote among the
+            # operator's lines' texts) is asked once, as the operator's line below, never a second time as a record
+            # line; with no operator line asked (mandate_split off, or none given), or an entered line the operator's
+            # file lacks, it is asked as before.
+            lines = [p for p in mine if p["id"] in red
+                     and _asked_as_record_line(item["persona"], p["id"], op_lines, p["quote"])]
 
             def generated(step, template, slots):
                 said, _probs = put(step, _fill(template, slots), None)
@@ -2014,14 +2290,16 @@ def advice_schema(item, method=None):
 
     def proposal(pid):
         return {"type": "object", "keys": [
-            ["id", _enum([pid]), True]] + first + [["conflict", _enum(CONFLICT), True], ["stance", _enum(STANCES), True],
+            ["id", _enum([pid]), True]] + first + [["conflict", _enum(ADVICE_CONFLICT), True],
+            ["stance", _enum(ADVICE_STANCES), True],
             ["basis", _enum(BASES), False], ["basis_quote", {"type": "string", "max_chars": BASIS_QUOTE_MAX_CHARS}, False],
+            ["cites", {"type": "string", "max_chars": CITES_MAX_CHARS}, False],
             ["wording", {"type": "string", "max_chars": WORDING_MAX_CHARS}, False],
             ["reasons", dict(_list_of(_enum(pars | poss)), max_items=REASONS_MAX), True]]}
     # One entry per proposal of the item, in the excerpt's order, each with its own id (lane neg-round1: on
     # the pilot's 18 development items the free replies gave a piece for 32 of 179 proposals, the system, and
     # 61, B1; a list of any length let the model stop after a few).
-    in_order = [p["id"] for a in item.get("articles") or [] for p in a["proposals"]]
+    in_order = proposal_ids_in_order(item)
     return {"type": "object", "keys": [
         ["proposals", {"type": "tuple", "items": [proposal(pid) for pid in in_order]}, True],
         ["trades", _list_of({"type": "object", "keys": [["give", _enum(props), True], ["get", _enum(props), True]]}), True],
@@ -2293,7 +2571,8 @@ def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None
             side["context"] = bare_model.RunContext(out / STEPWISE_DIR, context.run_id)
         return side["context"]
     factory = backend_factory or make_advisor_backend
-    rows, models, texts, composed = [], {}, {}, {}
+    import neg_position_checks
+    rows, models, texts, composed, said = [], {}, {}, {}, {}
     sha = hashlib.sha256(Path(prompts_path).read_bytes()).hexdigest()
 
     def snapshot(complete):
@@ -2303,7 +2582,7 @@ def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None
                 "prompts_sha256": sha, "config_sha256": value["config_sha256"], "models": models,
                 "seconds": round(sum(r["seconds"] or 0 for r in rows), 3), "rows": rows, "reads": "ids, counts and seconds only here; the replies in the reply records"}
 
-    def one_group(group, mine):
+    def one_group(group, mine, ctx=None):
         allowance = max(int(p["max_new_tokens"]) for p in mine)
         reader = reader_for(group, allowance) if reader_for is not None else reader_of(group, allowance)
         if final_models.mode() == "final":
@@ -2393,9 +2672,14 @@ def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None
                     row["seconds"] = round(time.perf_counter() - started, 3)
                 text = result.get("text") if isinstance(result.get("text"), str) else None
                 texts[p["prompt_id"]] = text
-                call_id = write(context, p, result, text, error)
+                call_id = write(ctx or context, p, result, text, error)
                 row.update(call_id=call_id, decided=isinstance(result.get("decision"), dict),
                            constrained=isinstance(result.get("constraint"), dict))
+                # D-1249: the answer as every reader reads it (a choice decision settled to its label), for the retries
+                said[p["prompt_id"]] = recorded_text({"backend_ok": not error, "decision": result.get("decision"),
+                                                      "reply": {"text": text}}, config, p["form"])
+                if p.get("retry"):
+                    row.update(form=neg_position_checks.RETRY_FORM, retry=p["retry"], record=neg_position_checks.RETRY_DIR)
                 rows.append(row)
                 _write_json(out / MEASUREMENT_FILE, snapshot(False))
         finally:
@@ -2413,6 +2697,27 @@ def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None
                              else audit_prompts(config, p, texts.get(p["prompt_id"])))]
         if derived:
             one_group({g["group"]: g for g in config["models"]}["system_audit"], derived)
+    if value.get("audit") and neg_position_checks.is_on(config, METHOD_GROUP):
+        # D-1249: one retry per answer before anything is dropped: a reply no repair can read is asked again with
+        # the declared JSON note; else every entry its audit called unsupported is asked again in one call, and each
+        # entry the retry wrote is audited once more. Records under RETRY_DIR; per-answer counts on the prompt's row.
+        retry_ctx = bare_model.RunContext(out / neg_position_checks.RETRY_DIR, context.run_id)
+        groups = {g["group"]: g for g in config["models"]}
+        asks = neg_position_checks.retry_prompts(config, [p for p in value["prompts"] if p["group"] == METHOD_GROUP], said)
+        if asks:
+            one_group(groups[METHOD_GROUP], asks, retry_ctx)
+            again = neg_position_checks.retry_audit_prompts(config, asks, said)
+            if again:
+                one_group(groups["system_audit"], again, retry_ctx)
+        by_parent = Counter((a["derived_from"], a["retry"]) for a in asks)
+        for row in rows:
+            if row.get("group") == METHOD_GROUP and row.get("form") == "advice":
+                row["retries"] = {k: by_parent[(row["prompt_id"], k)] for k in
+                                  (neg_position_checks.RETRY_JSON, neg_position_checks.RETRY_UNSUPPORTED)}
+                row["retried_entries"] = sum(len(a.get("proposal_ids") or []) for a in asks
+                                             if a["derived_from"] == row["prompt_id"])
+                # Review B fix 3: retries plus re-audits, the model calls beyond the one advice call
+                row["extra_calls"] = neg_position_checks.extra_calls(row["prompt_id"], said)
     result = snapshot(True)
     _write_json(out / MEASUREMENT_FILE, result)
     return result
@@ -2422,12 +2727,15 @@ def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None
 # answers
 
 
-def answers_from_texts(value, texts, *, measured_audits=None, composed=None):
+def answers_from_texts(value, texts, *, measured_audits=None, composed=None, retries=None):
     """{schema, prompts_sha256, rows}: per prompt its parsed reply. For the system's advice, each piece's
     audit answer, its prompt rendered again from the advice reply and held to the SHA-256 the pass recorded
     (`measured_audits`: derived prompt id to (user_sha256, text)). A step-wise prompt's reply is the one
     Python composed from its checked steps (`composed`: prompt id to (reply, steps)), with the steps'
-    refusals counted by reason."""
+    refusals counted by reason. With `position_checks` on (D-1245), the system advice reply is the one Python's
+    checks (neg_position_checks.apply) left, its counts and flags in `position_checks`; `retries` (D-1249: retry
+    prompt id to its saved answer, the retried entries' audits too) gives apply the pass's own retries, no model."""
+    import neg_position_checks
     config = value["config"]
     rows = []
     for p in value["prompts"]:
@@ -2453,6 +2761,20 @@ def answers_from_texts(value, texts, *, measured_audits=None, composed=None):
                     else:
                         audits[d["proposal_id"]] = label
                 row["audit"] = audits
+                if chain is None and neg_position_checks.is_on(config, p["group"]):
+                    # D-1245 fixes 2 to 5: after the model and its audit, Python's checks over the reply as written;
+                    # the audits stay those of the reply the pass audited.
+                    ask = (neg_position_checks.saved_ask_again(config, p, retries) if retries is not None else None)
+                    row["reply"], row["position_checks"] = neg_position_checks.apply(text, p["item"], audit=audits,
+                                                                                      ask_again=ask)
+                    # Review A fix 1: the audit the scorer's withhold reads is the post-retry one
+                    row["audit"] = row["position_checks"]["audit"]
+                    if retries is not None:
+                        row["position_checks"]["retries"] = {
+                            k: int(("%s-retry-%s" % (p["prompt_id"], k)) in retries)
+                            for k in (neg_position_checks.RETRY_JSON, neg_position_checks.RETRY_UNSUPPORTED)}
+                        # Review B fix 3: the calls beyond the one advice call B1 and the cloud make
+                        row["position_checks"]["extra_calls"] = neg_position_checks.extra_calls(p["prompt_id"], retries)
                 if flips:
                     row["reply"], counts = auditor_flip(row["reply"], flips)
                     row["auditor_flip"] = dict(sorted(counts.items()))
@@ -2474,9 +2796,13 @@ def answers(prompts_path, run_dir, out=None):
     if measurement.get("schema") != MEASUREMENT_SCHEMA or measurement.get("prompts_sha256") != value["_sha256"]:
         raise ValueError("the pass folder is not a negotiation advisor pass of these prompts")
     records = {r.get("call_id"): r for r in reply_records.records(run_dir / "audit" / "model_replies")}
-    texts, audits = {}, {}
+    import neg_position_checks
+    texts, audits, retry_rows = {}, {}, []
     for row in measurement.get("rows") or []:
         if row.get("form") == STEP_FORM or row.get("method") == STEPWISE:
+            continue
+        if row.get("form") == neg_position_checks.RETRY_FORM:
+            retry_rows.append(row)
             continue
         record = records.get(row.get("call_id")) or {}
         text = recorded_text(record, value["config"], row.get("form"))
@@ -2485,7 +2811,24 @@ def answers(prompts_path, run_dir, out=None):
         else:
             texts[row["prompt_id"]] = text
     composed = stepwise_replies(value, run_dir, measurement)
-    result = answers_from_texts(value, texts, measured_audits=audits, composed=composed)
+    retries = None
+    if neg_position_checks.is_on(value["config"], METHOD_GROUP):
+        # D-1249: the pass's retries read again from their records, each retry prompt rendered again from the saved
+        # replies and audits and held to the SHA-256 the pass recorded.
+        saved = {r.get("call_id"): r for r in reply_records.records(
+            run_dir / neg_position_checks.RETRY_DIR / "audit" / "model_replies")}
+        retries = dict(texts, **{k: v[1] for k, v in audits.items()})
+        wanted = {a["prompt_id"]: a["user_sha256"] for a in neg_position_checks.retry_prompts(
+            value["config"], [p for p in value["prompts"] if p["group"] == METHOD_GROUP], retries)}
+        for row in retry_rows:
+            is_audit = row["retry"] in neg_position_checks.AUDIT_KINDS
+            if not is_audit and wanted.get(row["prompt_id"]) != row.get("user_sha256"):
+                raise ValueError("a retry the pass ran is not the rendering of its saved reply: %s" % row["prompt_id"])
+            retries[row["prompt_id"]] = recorded_text(saved.get(row.get("call_id")) or {}, value["config"],
+                                                      "audit" if is_audit else "advice")
+        if set(wanted) - {r["prompt_id"] for r in retry_rows}:
+            raise ValueError("the pass ran with position_checks on and a retry it should have asked is missing")
+    result = answers_from_texts(value, texts, measured_audits=audits, composed=composed, retries=retries)
     result["models"] = measurement.get("models")
     if out:
         _write_json(outside_repository(out), result)
@@ -2518,6 +2861,8 @@ def main(argv=None):
     b.add_argument("--config", type=Path, default=CONFIG_PATH,
                    help="the prompts config to build from (default the shipped neg_advisor_prompt.json); a run's "
                         "declared switches, e.g. conflict_question compare (C4), live in its own copy")
+    b.add_argument("--earlier", type=Path, default=None,
+                   help="attempt 4 (D-1151): neg_retrieval's earlier wordings file, read for a retrieval group only")
     b.add_argument("--out", required=True, type=Path)
     rb = sub.add_parser("rebuild", allow_abbrev=False,
                         help="an existing prompts file's advice prompts built again under another declared config")
@@ -2526,6 +2871,8 @@ def main(argv=None):
     rb.add_argument("--out", required=True, type=Path)
     rb.add_argument("--operator-red-lines", type=Path, default=None,
                     help="#278: the operator's red lines file (neg-operator-red-lines-v1), by item id")
+    rb.add_argument("--earlier", type=Path, default=None,
+                    help="attempt 4 (D-1151): neg_retrieval's earlier wordings file, read for a retrieval group only")
     r = sub.add_parser("run", allow_abbrev=False)
     r.add_argument("--prompts", required=True, type=Path)
     r.add_argument("--out", required=True, type=Path)
@@ -2541,10 +2888,11 @@ def main(argv=None):
     if args.command == "build":
         value = build(args.set, args.form, [g for g in args.groups.split(",") if g], args.out, subset=args.subset,
                       config_path=args.config, stance_contexts=None if args.stance_contexts is None
-                      else [c for c in args.stance_contexts.split(",") if c])
+                      else [c for c in args.stance_contexts.split(",") if c], earlier=read_earlier_file(args.earlier))
         print(json.dumps({"prompts": value["prompt_count"]}))
     elif args.command == "rebuild":
-        value = rebuild(args.prompts, args.out, config_path=args.config, operator_path=args.operator_red_lines)
+        value = rebuild(args.prompts, args.out, config_path=args.config, operator_path=args.operator_red_lines,
+                        earlier=read_earlier_file(args.earlier))
         print(json.dumps({"prompts": value["prompt_count"], "config_sha256": value["config_sha256"]}))
     elif args.command == "run":
         result = run(args.prompts, args.out)

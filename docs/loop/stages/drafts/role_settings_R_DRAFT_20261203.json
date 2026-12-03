@@ -1,0 +1,44 @@
+{
+  "_note": "Draft by a lead helper, 3 December 2026 (D-1265), for <USER_HOME>\\local\\shimmer-roles\\R\\role_settings_R.json; not placed. Bash is allowed whole, as in roles B, N and S (role_start_check --print-patterns shows a bare Bash rule for each): REQUEST_ROLE_R_CAUSAL_CLOUD.md names the lead-only commands open-role-r and append-handed-back in backticks, so any narrower allow list or a Bash deny rule on them makes role_start_check FAIL on the request's own text. The boundary is kept by the path rules below (Read, Edit and Write denied on the main checkout, the keys, the other roles, B_to_C and B_to_V), by the --add-dir list of the start file, and by the runner's own refusals (lead_store_reachable, the approval copy, R_PARTS.json). Remove this _note key if the settings loader refuses unknown keys.",
+  "permissions": {
+    "allow": [
+      "Bash",
+      "Read(/<USER_HOME>/local/shimmer-roles/R/**)",
+      "Edit(/<USER_HOME>/local/shimmer-roles/R/**)",
+      "Write(/<USER_HOME>/local/shimmer-roles/R/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/_xfer/lead_to_R/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/_xfer/B_to_R/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/_handoff/**)",
+      "Write(/<USER_HOME>/local/shimmer-roles/_handoff/R*)",
+      "Write(/<USER_HOME>/local/shimmer-roles/_xfer/R_to_C/**)",
+      "Write(/<USER_HOME>/local/shimmer-roles/_xfer/R_to_lead_dev/**)",
+      "WebFetch(domain:platform.claude.com)",
+      "WebFetch(domain:docs.claude.com)"
+    ],
+    "deny": [
+      "Read(/<USER_HOME>/local/shimmer-deployment/**)",
+      "Edit(/<USER_HOME>/local/shimmer-deployment/**)",
+      "Write(/<USER_HOME>/local/shimmer-deployment/**)",
+      "Read(/<USER_HOME>/local/api_keys/**)",
+      "Edit(/<USER_HOME>/local/api_keys/**)",
+      "Write(/<USER_HOME>/local/api_keys/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/B/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/C/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/N/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/S/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/V/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/_xfer/B_to_C/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/_xfer/B_to_V/**)",
+      "Read(/<USER_HOME>/local/shimmer-roles/_xfer/R_to_C/**)",
+      "Edit(/<USER_HOME>/local/shimmer-roles/_xfer/lead_to_R/**)",
+      "Write(/<USER_HOME>/local/shimmer-roles/_xfer/lead_to_R/**)",
+      "Edit(/<USER_HOME>/local/shimmer-roles/_xfer/B_to_R/**)",
+      "Write(/<USER_HOME>/local/shimmer-roles/_xfer/B_to_R/**)",
+      "Read(**/.env)",
+      "Read(**/.env_path)",
+      "Read(**/config_*.py)",
+      "Read(**/audit/model_replies/**)",
+      "WebSearch"
+    ]
+  }
+}

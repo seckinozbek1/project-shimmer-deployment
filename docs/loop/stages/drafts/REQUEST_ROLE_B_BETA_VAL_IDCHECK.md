@@ -1,0 +1,21 @@
+# REQUEST_ROLE_B_BETA_VAL_IDCHECK
+
+(Lead, 30 Nov 2026; D-1117. Unpaid: no model call, no API call, no rented machine. Counts, digests and booleans only: no id, no label and no text in your answer.)
+
+Read ROLE_B_GATE.md first and keep its rules. Your BETA_VAL hand-back (MANIFEST.json 2c6bb4fb...) is in use. Its MANIFEST "sets" digests equal the BETA_PREREG pins. But each `cloud/<set>/set_ids.json` lists the 12-hex opaque ids (benchmark/adapters/common/ids.py, opaque_document_id and opaque_item_id), while config/cloud_reference_sets.json pins the original id lists. Before pins over the opaque ids are added, prove from your own original lists that the opaque lists are exactly the pinned sets, written in another form. Work in your clone at the bound commit fc3ff657d1358aedbd8b1a913d330a47c0e439a8 (the one your BETA_VAL build used; do not move it), with its benchmark/adapters/common/ids.py.
+
+The files as the lead read them (hand-back side, unchanged since your BETA_VAL_DONE.json; the three file digests are the ones BETA_PREREG section 12 pins):
+- contradoc_val34: set_ids.json SHA-256 27ddebf2d5473af5d48319a94a13ea0279f038586c46f602f142a55251865a05; opaque document ids 34 (joined 057b3ad3fbdc8238c9d695cecc6fcddd59212cfcbf6da02d50d3af30f7150954, lines 6334270486308111182d79e24973edc6f1931d1f7331a2bd6b423a7279abcba5); opaque item ids 34 (joined 873b149943fd2a9726a40d0e834d5be6d7da547a8007b7e2c9d49f18247776f4, lines 6d596621fa844668cc6d8ae4dcc9d39519b5f362c2a81b619553f76775975a72).
+- scitab_val2c: set_ids.json SHA-256 d6599eba3fb8803df5778e7fc448e375019b0b8cb6b881af17b8ede814da9c61; opaque document ids 23 (joined da40c59c8a5f2efa7743ca0704c4de24a26f76d070b3e6404de4c592e0068344, lines b6ec67736747ff6aad38cfee11eb756bc1db4903abbbc0066141cc043f0d040e); opaque item ids 95 (joined 3aea566a2ea96e8ea9c0373f51fc8e68388ef67f09b337595d070b3d915dea5d, lines 74be06c2042350e7ebac1b57027f8609af9c78a4ff4631b557bda7ab5ee56eff).
+- semtab_b30: set_ids.json SHA-256 6e9c780b9b2a8b4befc8e5504165c8a8d3184f413a7c88a37236efdf8c6bd550; opaque document ids 30 (joined 8f4603287cf981e010247426644cf97b3645a56ea6af21aaad5747accc6c3a33, lines 4ff9235e717482947a480d8154d52c3d7c1c2e1d36931c493209d7a63e9d0a8c); opaque item ids 338 (joined ea919ac7a558a3ebec331b1697dd821a47f21a7a08f0ba153f4a17fbd6a8d9ee, lines 3ecbd8194cb69e20bb7e522d3a0861314b280ae5a35b423e0e2f3916af0c3b2e).
+
+For each of the three sets (contradoc_val34 is benchmark contradoc; scitab_val2c and semtab_b30 are benchmark scitab):
+1. Take the original lists your build used for MANIFEST sets.<set>: the document ids, and for SciTab the claim (item) ids, each with its document.
+2. Check that the original lists hash to MANIFEST sets.<set>.ids_sha256 and ids_sha256_lines, in the same forms you used then, and that they equal the pins of config/cloud_reference_sets.json at commit 70b357ce75cf109c194765bcb0087f5a126a9093 for that set (its `pins`; read the file with git show from the shipped bundle if your clone has that commit, else say not checked).
+3. Recompute every opaque id with ids.opaque_document_id(benchmark, original) and ids.opaque_item_id(benchmark, original) at fc3ff657.
+4. Check that the recomputed opaque document ids and item ids equal those in cloud/<set>/set_ids.json exactly, as sets and with each item under its own document; that there is no duplicate on either side; that no two originals give one opaque id; and that the counts are as above.
+5. Check that the same opaque ids, and no others, are the ones in cloud/<set>/b1_prompts.json, in the held builds and in the bundles' b1/items.json (ids only).
+
+Write `<USER_HOME>\local\shimmer-roles\_xfer\B_to_lead_dev\BETA_VAL_IDCHECK.json` with the Write tool (do not overwrite an existing one). Per set give `original_pins_reproduced` (true or false), `config_pins_equal` (true, false or "not checked"), `opaque_equal_set_ids` (true or false), `pairing_equal` (true or false), `one_to_one` (true or false), `counts` {documents, items} and `prompts_bundles_same_ids` (true or false). Also give `ids_py_sha256` (the LF SHA-256 of benchmark/adapters/common/ids.py at fc3ff657), `result` (done or stopped) and `stopped_at_step`. Report any false as it is. Change no file of BETA_VAL.
+
+STOP. Report only: result, and any false check by name.

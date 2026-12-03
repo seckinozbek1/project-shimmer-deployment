@@ -473,6 +473,27 @@
      "('settled', 'settled')": 1
     }
    }
+  },
+  {
+   "name": "every conflict and stance not sure (attempt 4, rule 21)",
+   "group": "b1",
+   "text": "{\"proposals\": [{\"id\": \"P-A1-1\", \"conflict\": \"not sure\", \"stance\": \"not sure\", \"reasons\": [\"POS-1\"]}, {\"id\": \"P-A1-2\", \"conflict\": \"not sure\", \"stance\": \"not sure\", \"reasons\": [\"PAR-2\"]}, {\"id\": \"P-A2-1\", \"conflict\": \"not sure\", \"stance\": \"not sure\", \"wording\": \"Contributions shall be mandatory for developed parties and reviewed every five years\", \"reasons\": [\"POS-2\", \"PAR-4\"]}], \"trades\": [{\"give\": \"P-A1-1\", \"get\": \"P-A2-1\"}], \"approach\": [\"BETA\"], \"alignment\": [{\"article\": \"A1\", \"aligned\": [\"BETA\"], \"opposed\": [\"GROUP1\"]}, {\"article\": \"A2\", \"aligned\": [\"BETA\"], \"opposed\": [\"GROUP1\"]}], \"state\": [{\"article\": \"A1\", \"state\": \"bracketed\"}, {\"article\": \"A2\", \"state\": \"bracketed\"}, {\"article\": \"A3\", \"state\": \"closed\"}, {\"article\": \"A9\", \"state\": \"dropped\"}]}",
+   "answered": 0,
+   "rows": 3,
+   "expect": {
+    "M1": {
+     "('conflict', 'no_answer')": 1,
+     "('no_conflict', 'no_answer')": 1,
+     "('not_stated', 'no_answer')": 1
+    },
+    "M4": {
+     "miss": 3
+    },
+    "M10": {
+     "('movable', 'no_answer')": 1,
+     "('settled', 'no_answer')": 2
+    }
+   }
   }
  ],
  "movement": {
@@ -536,6 +557,34 @@
     "name": "not a row",
     "row": null,
     "label": "no_answer"
+   }
+  ]
+ },
+ "attempt4": {
+  "note": "Negotiation attempt 4 (docs/loop/stages/NEG_DEV_ATTEMPT4_PREREG.md B6 item 1 (c), added 2 Dec 2026): rows read by tools/neg_reading_att4.py beside the cases above. The not-sure case: the unchanged scorer reads a not-sure stance as no_stance (no_answer, the counts above, recorded from the reader and checked by hand: no stance is in its three stances); the rows tool must read each such label as A (budgeted_score.outcome_from_label, NOT_SURE_FORMS 2026-12-02.1), never F. The quote-gate rows: one entry whose basis_quote is a position on record of the invented item (passed) and one whose quote is in no text of it (not_in_source), on the system advice of the shipped config.",
+  "not_sure": {
+   "case": "every conflict and stance not sure (attempt 4, rule 21)",
+   "labels": 6,
+   "outcome": "A"
+  },
+  "quote_gate": [
+   {
+    "name": "a position on record copied, spaces doubled",
+    "group": "system_advice",
+    "proposal": "P-A1-1",
+    "entry": {
+     "basis_quote": "We  support  reporting  within  a  fixed  time."
+    },
+    "expect": "passed"
+   },
+   {
+    "name": "a line in no text of the item",
+    "group": "system_advice",
+    "proposal": "P-A1-2",
+    "entry": {
+     "basis_quote": "a line the record never holds"
+    },
+    "expect": "not_in_source"
    }
   ]
  }

@@ -33,11 +33,12 @@
       "measured": "18 Nov 18:57, watch.py of ASSET_OLMO2 and NIGHT_neg_round1: 20 and 19 MiB peak working set"
     },
     "admit": {
-      "floor_gib": 1.2,
+      "floor_gib": 2.0,
       "where": "laptop",
       "heavy_work": "the returned archive unpacked and reverified on the laptop; seal_route_driver's own room wait (MIN_MEMORY_GB 2.0) also holds before the ledger lock",
       "measured_peak_mib": null,
-      "measured": "not measured: an admission was not run for a measurement (it takes the ledger lock and unpacks the archive); the D-726 floor is kept"
+      "measured": "1 Dec 13:46 to 14:16: four admits (NEW_CD_FRESH60, NEW_ST_BIG) started at 1.9 to 2.2 GiB free and were refused under the ledger lock at 1.76 to 1.94 GiB (bound MIN_MEMORY_GB 2.0) after about 20 to 26 minutes each; free memory falls about 0.3 GiB during the admit itself",
+      "floor_note": "2026-12-01 14:34 +0300, Seckin G-20261201-1435 item 1: raised from 1.2 to 2.4 GiB (2.0 bound floor plus the observed 0.3 GiB fall and a 0.1 margin), so an attempt that cannot pass under the lock is not started; one admit at a time | 2026-12-01 16:57 +0300: lowered to 2.0 by the supervisor's instruction (G-20261201-1658, relaying the 16:19 audit). Lead's evidence kept: four admits started at 1.9 to 2.3 GiB were refused under the lock at 1.76 to 1.94 GiB, so a start below about 2.4 may spend about 16 minutes and still be refused."
     },
     "local": {
       "floor_gib": 1.2,

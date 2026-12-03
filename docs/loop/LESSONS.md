@@ -138,3 +138,26 @@ Each was fixed one at a time, by a copy or a junction matching a5-lf. The 22:02 
 - Order of measurement, always: no-run fixes, development check, ex ante thresholds, one full gate and one freeze,
   then the untouched or validation reading.
 - A written lesson is not a fix: where a check can be code (the coverage gate, the chain's requires lines), it is code.
+
+## L-19. A packaging fix must close the whole import tree, proven by running the passes from the sealed file list alone (generation trial attempts 1 and 2, 26 November, D-964 to D-972)
+
+- **Tried.** The 24-item generation trial on a rented machine, twice. After attempt 1 stopped with ModuleNotFoundError, the fix added only the one file the error named (tools/neg_synth.py), and the archive closure proof was added to the launch folder.
+- **Result.** Attempt 2 stopped the same way before its first reply: 0 of 24 read, no rate, 1.14 USD (both attempts 2.09 USD). The closure proof had printed COMPLETE.
+- **Why (traced in the bound code, not guessed).** neg_synth.py loads tools/score_neg_advisor.py by file path (importlib through a `_load(name, ROOT / "tools" / "x.py")` helper), and that file needs five more tools files. The closure followed `import` statements and literal path strings only, so it never entered a by-path load. The fix after attempt 1 was checked against the error message, not against the import tree.
+- **What changes.**
+  - The closure follows by-path loads, with a gate fixture and neutralisation (check 660).
+  - Before any paid generation or labelling step, an unpaid rehearsal: the commit's sealed file list is extracted into an empty folder and the pass's gate proofs, plus a fake-model run of the full item count, are run there in isolated mode. Only named laptop-side files are added, each shown to be reached by no instance pass.
+  - The old file list must fail the rehearsal with the instance's error, so the rehearsal is shown to discriminate.
+  - A load whose path is computed at run time is still not seen (OPEN_ITEMS, #339).
+## L-20. A role copy is made from one complete list and checked before the start (generation trial attempt 3, starts 1 and 2, 26 November, D-986)
+
+- **Tried.** Attempt 3 was handed to role S as a copy of the launch template.
+- **Result.** Start 1 stopped at build: the copy held the launch files but not the `inputs/` folder (items.json and w01.tar.gz). Start 2 built (24 briefs from 48 cards), then stopped at preflight on the laptop disk floor (free 10.75 GiB under 12.0). Both cost 0 USD.
+- **Why.** The copy script listed files by hand and the template had never held `inputs/`. The disk was not read before the start, though eight finished worktrees (about 4.3 GiB) were still on it.
+- **What changes.**
+  - A role copy carries the template's whole folder, and the start file is written only after a listing of the copy matches the template.
+  - Free disk is read against the folder's own floor before a role start. Finished worktrees are cleared through safe_delete as soon as their run's result is recorded, not when a floor stops a start.
+- L-21 (28 Nov 2026): a paid step run as a foreground command inside a claude -p role session dies at the session command limit (600 s, then background) and skips its finally block; 251 calls, no close line (D-1048). Long role steps set BASH_MAX_TIMEOUT_MS and CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS as role B does, or run outside the session, and the runner keeps its own deadline and per-call timeout; TEST measures wall time.
+- L-22 (28 Nov 2026): fake-based suites that build git trees per case can take about 5 GiB of free disk for a while (6.46 GiB at 02:36 against a 10 GiB floor). The free-space check belongs in the test runner as code, not in a promise.
+- L-23 (28 Nov 2026): an example approval line quoted in a SORU matches the guard pattern; describe the form of a line the operator writes, never write a line in that form.
+- L-24 (28 Nov 2026, D-1067): Tier 1 (full chain: a Fable plan where useful, two blind Opus agents, review, fix round) only for money and paid steps, deletion, public text, measurement rules and results (targets, scoring, labelling), and anything touching the operator's approval guard or secrets. Tier 2 (everything else: infrastructure faults, launchers, locks, allowlist-type housekeeping, test harness fixes, records): the lead fixes the smallest cause, one mechanical check (Haiku or a script), one record line; no new decision number unless a rule changes; no rewrite when a setting fixes it.
