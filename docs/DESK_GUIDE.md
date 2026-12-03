@@ -9,7 +9,9 @@ sections 1 to 3.
 ## 1. Open it
 
 1. Start Shimmer as usual. The desktop starter on Windows opens the desk by itself (button **Open review
-   desk**); the menu launcher on Linux or macOS prints the console address and gives you a token.
+   desk**); the menu launcher on Linux or macOS prints the console address and gives you a token. To start the
+   server by hand, set `SHIMMER_KEYLESS_LOCAL=1` and `SHIMMER_HOST=127.0.0.1` and run `python scripts/server.py`
+   (both are needed; see [INSTALL.md](INSTALL.md)).
 2. If the desk is not open, open the console address in your browser and add `?view=desk` at the end,
    for example `http://127.0.0.1:8000/console?view=desk` (your port may differ). The full console also
    links to it (**Simple review desk**).

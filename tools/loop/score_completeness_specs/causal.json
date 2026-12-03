@@ -1,0 +1,208 @@
+{
+ "schema": "score-completeness-spec-v1",
+ "name": "causal",
+ "prereg": "docs/loop/stages/CAUSAL_LOCAL_ARMS_PREREG_20261202.md sections 4 and 5; benchmark/baselines/causal_probe.py judge, causal_quote_gate.py, scripts/shimmer_system.py compose_rows",
+ "rule29": "enforce",
+ "note": "Inputs: prompts (the staged prompts file of the pass; its prompts[].item_id give the questions, nothing else is read), judge_b1 (role C's judge out folder of the B1 pass: b1/<document>/labels/<item>.json), b1_run (the B1 pass folder: replay_measurement.json and audit/model_replies), judge_e (answers_cladder.json and answers_corr2cause.json of the Shimmer pass judge), e_run (the Shimmer pass folder), qs_rows (compose_rows' rows written as {\"rows\": [...]}), quote_report (compose_rows' counts). The cloud column (role R, stored, read only if back by the read time) has no reader declared here; it is added as a fifth arm once its rows file is named.",
+ "items": {
+  "input": "prompts",
+  "kind": "json_path",
+  "path": "prompts[].item_id"
+ },
+ "arms": {
+  "B1": {
+   "records": {
+    "layout": "glob_files",
+    "input": "judge_b1",
+    "pattern": "b1/*/labels/*.json",
+    "item_field": "item_id"
+   },
+   "required": [
+    "label",
+    "abstain",
+    "undecided",
+    "parse_failure",
+    "reason",
+    "benchmark"
+   ],
+   "calls": {
+    "input": "b1_run",
+    "measurement": "replay_measurement.json",
+    "rows_key": "rows",
+    "row_key": "prompt_id",
+    "record_dirs": [
+     "audit/model_replies"
+    ],
+    "key": "template:{item}:b1",
+    "ok_field": "backend_ok",
+    "text_path": "reply.text"
+   },
+   "text": {
+    "calls": true
+   },
+   "drops": [
+    {
+     "name": "abstain_unparsed",
+     "kind": "rows_where",
+     "path": "abstain",
+     "equals": true
+    },
+    {
+     "name": "undecided",
+     "kind": "rows_where",
+     "path": "undecided",
+     "equals": true
+    }
+   ]
+  },
+  "E": {
+   "records": {
+    "layout": "json_rows",
+    "input": "judge_e",
+    "rows_key": "items",
+    "item_field": "item_id"
+   },
+   "required": [
+    "answer",
+    "refused",
+    "parsed"
+   ],
+   "calls": {
+    "input": "e_run",
+    "measurement": "replay_measurement.json",
+    "rows_key": "rows",
+    "row_key": "prompt_id",
+    "record_dirs": [
+     "audit/model_replies"
+    ],
+    "key": "template:{item}:fields",
+    "ok_field": "backend_ok",
+    "text_path": "reply.text"
+   },
+   "text": {
+    "calls": true
+   },
+   "drops": [
+    {
+     "name": "fields_unparsed",
+     "kind": "rows_where",
+     "path": "parsed",
+     "equals": false
+    },
+    {
+     "name": "engine_refusals",
+     "kind": "rows_where",
+     "path": "refused",
+     "not_equals": null
+    }
+   ]
+  },
+  "QS": {
+   "records": {
+    "layout": "json_rows",
+    "input": "qs_rows",
+    "rows_key": "rows",
+    "item_field": "item_id"
+   },
+   "required": [
+    "label"
+   ],
+   "text": {
+    "derived_from": [
+     "B1",
+     "E"
+    ]
+   },
+   "drops": []
+  }
+ },
+ "measures": [
+  {
+   "name": "cladder_accuracy_mcnemar",
+   "needs": {
+    "B1": [
+     "label",
+     "abstain"
+    ],
+    "E": [
+     "answer",
+     "refused"
+    ],
+    "QS": [
+     "label"
+    ]
+   }
+  },
+  {
+   "name": "corr2cause_valid_f1_bootstrap",
+   "needs": {
+    "B1": [
+     "label",
+     "abstain"
+    ],
+    "E": [
+     "answer",
+     "refused"
+    ],
+    "QS": [
+     "label"
+    ]
+   }
+  },
+  {
+   "name": "class_balance_floors_precision_recall",
+   "needs": {
+    "B1": [
+     "label"
+    ],
+    "E": [
+     "answer"
+    ],
+    "QS": [
+     "label"
+    ]
+   }
+  },
+  {
+   "name": "corr2cause_stratum_lines",
+   "needs": {
+    "B1": [
+     "label"
+    ],
+    "E": [
+     "answer"
+    ],
+    "QS": [
+     "label"
+    ]
+   }
+  }
+ ],
+ "report_counts": [
+  {
+   "arm": "QS",
+   "name": "rule2_applied",
+   "input": "quote_report",
+   "find": "rule2_applied"
+  },
+  {
+   "arm": "QS",
+   "name": "rule2_kept_shimmer",
+   "input": "quote_report",
+   "find": "rule2_kept_shimmer"
+  },
+  {
+   "arm": "QS",
+   "name": "rule2_took_b1",
+   "input": "quote_report",
+   "find": "rule2_took_b1"
+  },
+  {
+   "arm": "QS",
+   "name": "final_unreadable",
+   "input": "quote_report",
+   "find": "final_unreadable"
+  }
+ ],
+ "runner_call": "Role C runs the CLI after causal_probe.py judge and compose_rows and before the adapters' label, compare, report and decide steps: --input prompts=PROMPTS --input judge_b1=JUDGE_B1_OUT --input b1_run=B1_PASS --input judge_e=JUDGE_E_OUT/answers_cladder.json --input judge_e=JUDGE_E_OUT/answers_corr2cause.json --input e_run=E_PASS --input qs_rows=QS_ROWS.json --input quote_report=QS_COUNTS.json; exit 3 stops the scoring with the red lines as its result."
+}

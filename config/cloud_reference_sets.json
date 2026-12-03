@@ -8,7 +8,8 @@
   "D-1117",
   "D-1124",
   "D-1135",
-  "D-1211"
+  "D-1211",
+  "D-1283"
  ],
  "closed": [
   {
@@ -422,6 +423,43 @@
     }
    ],
    "pins_note": "Pins over the opaque document and item ids of role B's subset set file cloud/cd_fresh_60_first40/set_ids.json (REQ-CDFRESH-CLOUD-SUBSET-20261202, manifest MANIFEST_CDFRESH_CLOUD_SUBSET.json 603ee792), recomputed by the lead with gate_score.set_items and id_list_digest from the delivered file and equal to the manifest; documents 41 to 60 are in neither subset. Counts and digests only."
+  },
+  {
+   "name": "cd_fresh_60_n41_14",
+   "benchmark": "contradoc",
+   "documents": 14,
+   "items": 14,
+   "source": "CONTRADOC_NEWSHIMMER_PREREG_20261203.md sections 2, 4 and 6 (D-1283): ContraDoc near-copies, cd_fresh_60_41 to _54 of the sealed order of role B's draw (manifest b5720276, set_ids db9f030b), development path, new Shimmer 35ecbe91, not a held-out claim; cloud arm judge_reason read through newpools_read.py reading np_cd_n41_14 (document clusters, as np_cd); set_ids.json 3d04511a, b1_prompts.json 0d92661c; role B hand-back CDFRESH_N41_STAGE 40d42328",
+   "pins": [
+    {
+     "over": "document_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "481097b4b90a9509f0e7aa83da961311367c5b4e3737210e05ac8b5950d8e918"
+    },
+    {
+     "over": "document_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "a17d968f5e6ca797f7eca00d365f28f83078e9f290db4600e26b565ee1216525"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "joined"
+     ],
+     "sha256": "2b35f8effe7a38645256d2d5d2e62d9ec053567ba5a8691913ee31961ccaa92e"
+    },
+    {
+     "over": "item_ids",
+     "forms": [
+      "lines"
+     ],
+     "sha256": "926e1899ea44cbde02763026d4a92f7097ff2e263b7362d8a8c35ccaf98a9205"
+    }
+   ]
   }
  ]
 }

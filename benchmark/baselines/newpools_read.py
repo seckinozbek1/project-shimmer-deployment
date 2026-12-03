@@ -39,6 +39,12 @@ clusters); np_cd keeps newpools_cd_fresh60:
     np_cd_first20 a copy of cd, set cd_fresh_60_first20 (ContraDoc, 20 documents, 20 items, set_ids 51b31926)
     np_cd_first40 a copy of cd, set cd_fresh_60_first40 (ContraDoc, 40 documents, 40 items, set_ids c741126d)
 
+ContraDoc with the new Shimmer (D-1273, D-1277; docs/loop/stages/drafts/CONTRADOC_NEWSHIMMER_PREREG_20261203.md
+sections 2 and 8) reads documents _41 to _54 of the same sealed order, never run or read before, under a reading of
+its own (its declared set entry and id pins come from role B's set file, TO_FILL 4 of that prereg):
+
+    np_cd_n41_14  a copy of cd, set cd_fresh_60_n41_14 (ContraDoc, 14 documents, 14 items)
+
 SciTab clusters (section 12 says 12 papers). A table-to-paper map is not in the set file; when one is given
 (--paper-map FILE, JSON {table document id: paper id}, optionally under the key "document_to_paper") the np_st
 rows of every arm are put under their paper (a runtime remap of the prepared set; the interval, McNemar and
@@ -49,7 +55,7 @@ sign tests then cluster by paper). Without it np_st clusters are tables and a li
         ARGS are fallback_read's and quote_read's own (--reading np_cd|np_st|np_sem blocks, or --plan PLAN.json);
         quote_read prints arms (a) to (c) as fallback_read does, then (d), so it is the one call for all four.
     py -3.12 -X utf8 benchmark/baselines/newpools_read.py [--paper-map MAP.json] cloud
-        --reading np_cd|np_st|np_sem|al1_sem|np_cd_first20|np_cd_first40 --set-file SET_IDS --keys KEY [KEY ...] --cloud-prompts B1_PROMPTS
+        --reading np_cd|np_st|np_sem|al1_sem|np_cd_first20|np_cd_first40|np_cd_n41_14 --set-file SET_IDS --keys KEY [KEY ...] --cloud-prompts B1_PROMPTS
         (--cloud-run RUN | --cloud-direct RUN --cloud-reason RUN)          (the block repeats for each set)
         --k 1 --out REPORT.json [--log LOG]
 
@@ -105,15 +111,18 @@ SCHEMA = "newpools-read-v1"
 # new reading: (the existing reading it copies, its declared set)
 NEW_READINGS = {"np_cd": ("cd", "newpools_cd_fresh60"), "np_st": ("st_a", "newpools_st_big"),
                 "np_sem": ("st_a", "newpools_semtab_big"), "al1_sem": ("st_a", "al1_semtab_r2"),
-                "np_cd_first20": ("cd", "cd_fresh_60_first20"), "np_cd_first40": ("cd", "cd_fresh_60_first40")}
+                "np_cd_first20": ("cd", "cd_fresh_60_first20"), "np_cd_first40": ("cd", "cd_fresh_60_first40"),
+                "np_cd_n41_14": ("cd", "cd_fresh_60_n41_14")}
 EXPECTED = {"np_cd": ("contradoc", None), "np_st": ("scitab", "2-class"), "np_sem": ("scitab", "2-class"),
-            "al1_sem": ("scitab", "2-class"), "np_cd_first20": ("contradoc", None), "np_cd_first40": ("contradoc", None)}
+            "al1_sem": ("scitab", "2-class"), "np_cd_first20": ("contradoc", None), "np_cd_first40": ("contradoc", None),
+            "np_cd_n41_14": ("contradoc", None)}
 SAMPLES = {"np_cd": "60 documents, 60 items (NEWPOOLS_PREREG section 2, development-side leftovers of an earlier list)",
            "np_st": "118 claims in 32 tables (12 papers; NEWPOOLS_PREREG section 2)",
            "np_sem": "409 statements in 81 tables (45 articles; NEWPOOLS_PREREG sections 2 and 20; SEM-TAB-FACTS manual train, part dev, two-class)",
            "al1_sem": "216 statements in 47 tables (23 articles; ACTIVE_LEARNING_ROUND1_PREREG section 3, AL1_SET_R2.json 587f5ba4; SEM-TAB-FACTS, two-class)",
            "np_cd_first20": "20 documents, 20 items (CONTRADOC_FRESH_PREREG sections 2, 3 and 9.1, the first 20 of the sealed order, set_ids 51b31926; D-1211)",
-           "np_cd_first40": "40 documents, 40 items (CONTRADOC_FRESH_PREREG sections 2, 3 and 9.1, the first 40 of the sealed order, set_ids c741126d; D-1211)"}
+           "np_cd_first40": "40 documents, 40 items (CONTRADOC_FRESH_PREREG sections 2, 3 and 9.1, the first 40 of the sealed order, set_ids c741126d; D-1211)",
+           "np_cd_n41_14": "14 documents, 14 items (CONTRADOC_NEWSHIMMER_PREREG sections 2 and 8, cd_fresh_60_41 to _54 of the sealed order, never run or read before; D-1273, D-1277)"}
 EXPECTED_PAPERS = 12
 EXPECTED_ARTICLES = 45
 AL1_EXPECTED_ARTICLES = 23
@@ -139,7 +148,7 @@ _state = {"map": None, "article_map": None}
 
 
 def register():
-    """Add np_cd, np_st, np_sem, al1_sem, np_cd_first20 and np_cd_first40 to beta_read.READINGS as copies of cd and st_a with the set name changed (and
+    """Add np_cd, np_st, np_sem, al1_sem, np_cd_first20, np_cd_first40 and np_cd_n41_14 to beta_read.READINGS as copies of cd and st_a with the set name changed (and
     the sample line that names the set). Idempotent; refused if a source reading is not what the copy assumes."""
     table = beta_read.READINGS
     for name, (source, set_name) in NEW_READINGS.items():
@@ -369,7 +378,7 @@ def read_cloud(specs, out, *, k=None, log=None, resamples=None, load=None):
     for spec in specs:
         reading = spec.get("reading")
         if reading not in NEW_READINGS or reading not in beta_read.READINGS:
-            raise ValueError("the reading is np_cd or np_st, or np_sem or al1_sem, or np_cd_first20 or np_cd_first40")
+            raise ValueError("the reading is np_cd or np_st, or np_sem or al1_sem, or np_cd_first20, np_cd_first40 or np_cd_n41_14")
         if reading in seen:
             raise ValueError("a reading is given once")
         seen.add(reading)

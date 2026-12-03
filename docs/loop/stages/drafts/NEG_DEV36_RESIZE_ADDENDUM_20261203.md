@@ -110,3 +110,32 @@ re-sized to 50 minutes); cause: per-item time 376 s against the planned 233 s; D
 
 The prompts, config 2d6762e4, TIP 814ce7f8, the scorer nd36_score.py 1aa65bf8 and every bar; no coverage, stance or
 measure is read before R; version label "the new Shimmer (814ce7f8)"; nothing compared across versions (D-1243).
+
+## 7. Dated note, 2026-12-03 11:57 +0300 (D-1294, before any result): the read time moved earlier
+
+Written before any dev36 outcome, label, stance or measure is seen by anyone: role S has scored nothing of this re-run
+(its d01 check returned counts only, D-1288), and the lead holds only
+each chunk's remote exit, B1 exit, integrity flag and seconds (DECISIONS Result lines of 3 Dec). The operator asked
+(G-20261203-1156, Seckin 11:54) why the read waits until 18:06 when every chunk has already ended.
+
+All nine chunks have run: d02 to d09 ended between about 09:59 and 11:35 with remote_exit 0, B1 exit 0 and integrity passed;
+d01 stands on its own D-1288 decision line (item limit at 26 minutes, its records checked by role S). No chunk is
+running and no chunk is planned. The rule "written before the first launch and never moved" (section 4) exists so the
+read cannot be chosen after a result is seen; moving it earlier now, before any result and with every chunk ended,
+keeps that protection, and no chunk can be added or dropped by the move.
+
+New read time: R' = 12:45 +0300 on 3 Dec 2026, fixed, replacing R = 18:06 (section 4, D-1288 Launch line). At R' the
+lead places role S's scoring request (prereg section 6); nothing of the re-run is read before R'. If the scoring
+request cannot be placed at R' (a refused check, a role slot), it is placed at the first moment after R' that it can
+be, and the line says so; R' itself is not moved again. Chunks: all nine are on the read-time line (rule 13 has no
+late chunk to apply to: its clause "the read target time stays" protects items still running at the read, and none
+is running, so moving the read earlier does not breach it); d01 is read as its D-1288 line and section 2 say.
+
+This is the first time a read time is moved earlier in this loop and a one-time exception. It differs from the ContraDoc
+case of 3 Dec (both machines ended early, the read kept at 12:12 with no early-read clause) by the operator's own
+relayed instruction (G-20261203-1156); it sets no rule for later reads.
+
+Replaces, for this one move only: section 4's "never moved", prereg section 8's "never moved" (the read-time bullet),
+and "R = 18:06" in the D-1288 Launch line and every later DECISIONS line that repeats it (D-1291 and the dev36 Result
+lines). Nothing else in
+the prereg, this addendum, the bar (prereg section 7) or the scoring changes.

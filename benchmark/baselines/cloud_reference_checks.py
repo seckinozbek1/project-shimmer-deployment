@@ -1542,7 +1542,7 @@ def proof_gate_declared_sets(gs=None):
           and st_other and "is a scitab set" in st_other
           and copy_why and "shares items or documents" in copy_why and doc_why and "shares items or documents" in doc_why
           and twice_why and "lists an item twice" in twice_why and mixed_why and "another benchmark" in mixed_why
-          and set(shipped["sets"]) == {"al1_semtab_r2", "cd_fresh_60_first20", "cd_fresh_60_first40", "contradoc_val34","newpools_cd_fresh60", "newpools_semtab_big", "newpools_st_big", "scitab_val2c", "semtab_b30"}
+          and set(shipped["sets"]) == {"al1_semtab_r2", "cd_fresh_60_first20", "cd_fresh_60_first40", "cd_fresh_60_n41_14", "contradoc_val34","newpools_cd_fresh60", "newpools_semtab_big", "newpools_st_big", "scitab_val2c", "semtab_b30"}
           and shipped["closed"].get("contradoc_final_230") == gs.CLAIM_SET_SHA256
           and all(v and "closed set" in v for v in shipped_closed.values()))
     return ok, ("frozen default complete %s; declared run complete %s, name %s, %d sent; plan named %s; refusals %s; no request "

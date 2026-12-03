@@ -22,7 +22,7 @@ import fs_listing as fs  # noqa: E402
 
 START = 1_800_000_000.0
 RATE = 1.29
-HARD_STOP = 770.0      # fixture hard stop above the 750 USD declared ceiling (D-1164: the real reaper stop is 750, equal to the ceiling; 730 under D-1160, 700 under D-1127)
+HARD_STOP = 780.0      # fixture hard stop above the 765 USD declared ceiling (D-1339: the real reaper stop is 765, equal to the ceiling; 755 under D-1327, 750 under D-1164, 730 under D-1160, 700 under D-1127)
 
 
 def minutes_for(usd, rate=RATE):
@@ -180,17 +180,17 @@ def ledger_with_running(base, names):
 
 
 def proof_at_most_the_declared_machines_at_once(base):
-    """D-1232: the declared machine limit (4, read from config/loop_spend_limits.json as it is): a launch with
-    3 loop machines running is admitted, with 4 running it is refused before any instance, a provider-listed
+    """D-1232, raised to 5 by D-1327: the declared machine limit (read from config/loop_spend_limits.json as it is): a launch with
+    one fewer than the limit running is admitted, with the limit running it is refused before any instance, a provider-listed
     loop instance counts once beside its ledger line, and a limits object without the figure sets no limit."""
     limits = guard.read_spend_limits()
     most = limits['max_running_machines']
-    assert most == 4 and limits['max_running_machines_decision'] == 'D-1232', limits
+    assert most == 5 and limits['max_running_machines_decision'] == 'D-1327', limits
     names = ['shimmer-loop-run-%d' % i for i in range(most)]
     admitted = decide(ledger_with_running(base, names[:most - 1]), 2.0, limits)
     assert admitted['cap_usd'] >= admitted['forecast_usd'], admitted
     said = refusal(lambda: decide(ledger_with_running(base, names), 2.0, limits))
-    assert said and 'At most 4 loop machines run at once (D-1232); 4 run now' in said, said
+    assert said and 'At most %d loop machines run at once (D-1327); %d run now' % (most, most) in said, said
     listed_too = refusal(lambda: decide(ledger_with_running(base, names[:most - 1]), 2.0, limits,
                                         provider_names=names[:most - 1]))
     assert listed_too is None, listed_too               # the same machine on the ledger and the listing is one machine
@@ -273,7 +273,7 @@ def check():
                     'declared remaining-spend limit from the declared baseline (%s: %.0f USD from %.0f, ceiling %.0f) '
                     'refusing a forecast past it that the hard stop would admit; a real launch reading config/loop_spend_limits.json at call '
                     'time; the listing cap following the declared step; at most the declared number of loop machines '
-                    'running at once (D-1232)'
+                    'running at once (D-1232, 5 under D-1327)'
                     % ((len(passed),) + _declared_figures()))
 
 

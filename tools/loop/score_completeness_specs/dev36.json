@@ -1,0 +1,319 @@
+{
+ "schema": "score-completeness-spec-v1",
+ "name": "dev36",
+ "prereg": "docs/loop/stages/drafts/NEG_DEV36_NEWSHIMMER_PREREG_20261203.md; scorer external/s05/NEG_DEV36_NEWSHIMMER/nd36_score.py",
+ "rule29": "enforce",
+ "note": "Inputs as nd36_score.py names them: set (DEV36_SET, its build/<item> folders give the 36 ids, no key is read), new (one neg_advisor.py answers file per chunk), new_pass (the pass folder of each chunk, same order), att3_local (attempt 3 local chunk answers), att3_prompts (attempt 3 prompts files, ids only), cloud (the two cloud answers files). Attempt 3 Shimmer and B1 expect only the P26 items its prompts name; the cloud and the new Shimmer expect all 36. Raw replies are read as JSON in form only (whole, else first to last brace); nd36_score's repair_json may give back an entry this reading does not, so this check can only be stricter.",
+ "items": {
+  "input": "set",
+  "kind": "dir_names",
+  "subdir": "build",
+  "expect_count": 36
+ },
+ "arms": {
+  "new_shimmer": {
+   "records": {
+    "layout": "json_rows",
+    "input": "new",
+    "rows_key": "rows",
+    "item_field": "item_id",
+    "where": {
+     "group": "system_advice",
+     "form": "advice"
+    }
+   },
+   "required": [
+    "prompt_id",
+    "reply",
+    "position_checks.counts",
+    "position_checks.extra_calls"
+   ],
+   "calls": {
+    "input": "new_pass",
+    "measurement": "replay_measurement.json",
+    "rows_key": "rows",
+    "row_key": "prompt_id",
+    "record_dirs": [
+     "audit/model_replies",
+     "position_retries/audit/model_replies"
+    ],
+    "key": "field:prompt_id",
+    "ok_field": "backend_ok",
+    "text_path": "reply.text",
+    "chain": [
+     {
+      "suffix": "",
+      "mode": "replace"
+     },
+     {
+      "suffix": "-retry-json",
+      "mode": "replace"
+     },
+     {
+      "suffix": "-retry-unsupported",
+      "mode": "update"
+     }
+    ]
+   },
+   "text": {
+    "calls": true
+   },
+   "restore": [
+    {
+     "name": "raw_entry_missing",
+     "list": "position_checks.flags",
+     "where": {
+      "rule": "unsupported"
+     },
+     "id_field": "proposal",
+     "skip_if_present_in": "reply.proposals",
+     "raw_list": "proposals",
+     "raw_id": "id"
+    }
+   ],
+   "drops": [
+    {
+     "name": "audit_drops_unsupported",
+     "kind": "list_len",
+     "path": "position_checks.flags",
+     "where": {
+      "rule": "unsupported"
+     }
+    },
+    {
+     "name": "red_line_accepts_withdrawn",
+     "kind": "list_len",
+     "path": "position_checks.flags",
+     "where": {
+      "rule": "red_line"
+     }
+    },
+    {
+     "name": "labels_set_not_stated_by_python",
+     "kind": "sum",
+     "path": "position_checks.counts.conflict_set_not_stated"
+    },
+    {
+     "name": "labels_relabelled_by_python",
+     "kind": "dict_len",
+     "path": "position_checks.conflict_model"
+    },
+    {
+     "name": "quotes_refilled_by_python",
+     "kind": "sum",
+     "path": "position_checks.counts.quotes_refilled"
+    },
+    {
+     "name": "reply_not_object",
+     "kind": "rows_where",
+     "path": "reply",
+     "not_type": "object"
+    }
+   ]
+  },
+  "att3_shimmer": {
+   "records": {
+    "layout": "json_rows",
+    "input": "att3_local",
+    "rows_key": "rows",
+    "item_field": "item_id",
+    "where": {
+     "group": "system_advice",
+     "form": "advice"
+    }
+   },
+   "items": {
+    "input": "att3_prompts",
+    "kind": "json_path",
+    "path": "prompts[].item_id"
+   },
+   "required": [
+    "reply"
+   ],
+   "text": {
+    "field": "reply"
+   },
+   "drops": [
+    {
+     "name": "audit_entries",
+     "kind": "dict_len",
+     "path": "audit"
+    },
+    {
+     "name": "reply_not_object",
+     "kind": "rows_where",
+     "path": "reply",
+     "not_type": "object"
+    }
+   ]
+  },
+  "B1": {
+   "records": {
+    "layout": "json_rows",
+    "input": "att3_local",
+    "rows_key": "rows",
+    "item_field": "item_id",
+    "where": {
+     "group": "b1",
+     "form": "advice"
+    }
+   },
+   "items": {
+    "input": "att3_prompts",
+    "kind": "json_path",
+    "path": "prompts[].item_id"
+   },
+   "required": [
+    "reply"
+   ],
+   "text": {
+    "field": "reply"
+   },
+   "drops": [
+    {
+     "name": "reply_not_object",
+     "kind": "rows_where",
+     "path": "reply",
+     "not_type": "object"
+    }
+   ]
+  },
+  "cloud": {
+   "records": {
+    "layout": "json_rows",
+    "input": "cloud",
+    "rows_key": "rows",
+    "item_field": "item_id",
+    "where": {
+     "group": "b1",
+     "form": "advice"
+    }
+   },
+   "required": [
+    "reply"
+   ],
+   "text": {
+    "field": "reply"
+   },
+   "drops": [
+    {
+     "name": "reply_not_object",
+     "kind": "rows_where",
+     "path": "reply",
+     "not_type": "object"
+    }
+   ]
+  }
+ },
+ "measures": [
+  {
+   "name": "a_M1_sym",
+   "needs": {
+    "*": [
+     "reply.proposals"
+    ]
+   }
+  },
+  {
+   "name": "a_M1_raw",
+   "needs": {
+    "*": [
+     "reply.proposals"
+    ]
+   }
+  },
+  {
+   "name": "b_own_position",
+   "needs": {
+    "*": [
+     "reply.proposals"
+    ]
+   }
+  },
+  {
+   "name": "c_red_line",
+   "needs": {
+    "*": [
+     "reply.proposals"
+    ]
+   }
+  },
+  {
+   "name": "d_bar",
+   "needs": {
+    "*": [
+     "reply.proposals"
+    ]
+   }
+  },
+  {
+   "name": "e_quote",
+   "needs": {
+    "*": [
+     "reply.proposals"
+    ]
+   }
+  },
+  {
+   "name": "f_consistency_label_stance",
+   "needs": {
+    "*": [
+     "reply.proposals"
+    ],
+    "new_shimmer": [
+     "reply.proposals",
+     "position_checks"
+    ]
+   }
+  },
+  {
+   "name": "g_no_advice",
+   "needs": {
+    "*": [
+     "reply"
+    ]
+   }
+  },
+  {
+   "name": "M4",
+   "needs": {
+    "*": [
+     "reply"
+    ]
+   }
+  },
+  {
+   "name": "M10",
+   "needs": {
+    "*": [
+     "reply"
+    ]
+   }
+  },
+  {
+   "name": "RL",
+   "needs": {
+    "*": [
+     "reply"
+    ]
+   }
+  },
+  {
+   "name": "calls_line",
+   "arms": [
+    "new_shimmer",
+    "att3_shimmer"
+   ],
+   "arms_reason": "B1 and the cloud make one call per item by construction",
+   "needs": {
+    "new_shimmer": [
+     "position_checks.extra_calls"
+    ],
+    "att3_shimmer": [
+     "reply"
+    ]
+   }
+  }
+ ],
+ "runner_call": "nd36_score.py, first lines of run() after parse, before the reading check and any figure: import tools/loop/score_completeness.py and call require('tools/loop/score_completeness_specs/dev36.json', {'set': [a.set], 'new': a.new, 'new_pass': a.new_pass, 'att3_local': a.att3_local, 'att3_prompts': a.att3_prompts, 'cloud': a.cloud}); on Incomplete print its red lines and return 3 with nothing written. Until the scorer carries the call, the role S request runs the CLI as its first step with the same paths (--input set=SET --input new=A_d01.json ... --input new_pass=PASS_d01 ...) and stops on exit 3."
+}

@@ -271,3 +271,57 @@ step refuses any other digest. Precondition of the Shimmer pass: that refusal is
 whose check is neutralised (a wrong digest passes) and then restored (the wrong digest is refused), and its file and
 SHA-256 recorded in DECISIONS before the Shimmer pass is launched. (B5) The sets are named "CLadder v1 balanced, no split" and
 "Corr2Cause v2 release development file (data_v2/data_2class/dev.csv, a9707b62...)" in every table and in the selection line.
+
+## Note 2026-12-03 09:46 +0300 (D-1289): the Shimmer pass commit
+
+The Shimmer pass (arm E, fields form, 269 questions; QS composed after it) is named here, as section 2 asks at its own launch: commit 35ecbe911bae93f576e1f5553f4d3343c1e661e1 (tag causal-shimmer-35ecbe91), version label "new Shimmer 35ecbe91". Its staging digests, passes SHA-256, component text and start file are written into DECISIONS at its launch, before any reply. The plan section 9 rows and the section 4 pins are unchanged at this commit (D-1289). Written before any causal Shimmer reply or figure.
+
+## Note of 3 December 2026 (D-1292 result, D-1088 procedure): the Shimmer pass's item-limit stop and its one retry
+
+Written before any causal Shimmer reply or figure was opened by anyone; the lead holds counts and hashes only.
+The Shimmer pass launched at 10:09 (D-1292: 269 fields prompts in six staged items cs1_m1a to cs1_m2c, item limit
+15 minutes) ended with both machines at remote_exit 0 and all six items stopped by the light path's item time
+limit (exit 124 at 900.1 s, integrity not set); 181 of 269 reply records came back, about 30 s a call. Where this
+note and sections 6 and 7, the D-1247 addendum point 7 or the D-1262 note differ, this note wins.
+
+R1. Retry rule, every arm alike (rule 21). A staged item ended by the light path's item time limit, or never
+    started because its machine or the run deadline stopped first, is run again once under this rule (items still
+    unfinished after that retry fall under R6, rule 13, each later run under its own decision line), unchanged in prompts,
+    commit, pin, install lock, passes file, decoding and machine type; only the cut into staged items and the
+    time settings may differ. The rule holds for B1, E and any later local pass. B1's pass had no such item (six
+    of six at exit 0, integrity passed), so B1 is not run again and its replies digest afdb0420 stands. No retry
+    is given for a reply's content, form or length.
+
+R2. Which reply counts. The retry runs all 269 fields prompts again, at 35ecbe91, staged again by role B with the
+    pinned stager 449dca7c (fields form, 2 machines, 9 parts a machine, prefix cs2, 18 items of 15 or 14
+    prompts; the same prompts in the same order on the same machine as cs1). For every prompt, E's reply is the
+    retry's reply record, from an item that ended at exit 0 with integrity passed, and no other. The first
+    launch's 181 records are used for no figure, no label and no fallback, and are not opened; that launch is
+    reported on its own line by counts (269 asked, 181 records, six items at exit 124, minutes and USD), never
+    compared with anything. A prompt with no retry record is F for E and counts wrong (rules 20 and 21); QS
+    takes B1's label for it by section 4's rule. The composition rule, the quote check and section 5 are
+    unchanged.
+
+R3. Factor record. The Shimmer pass named in the D-1247 addendum point 5 is the retry: its factor record is the
+    one compared with the B1 pass's, and the fixed note line beside every JOINT figure names the retry's start
+    and end times and adds "an earlier launch of this pass was stopped by the item time limit and is not used".
+
+R4. Machines, time and cost. 2 A10, 65 s apart, hold 100, run 120, item 20 minutes (an item of 15 calls takes
+    about 9 minutes at 30 s a call and about 13 at 45 s). Guard forecast 2 x 2.795 = 5.59 USD, caps
+    2 x 4.19 = 8.39 USD, expected about 4.2. The line "the Shimmer pass keeps its own cap 5.00" reads: first
+    launch 4.95 (spent about 2.7), retry 8.39; the step stays under the 50 USD pre-approval (D-1127) and the 750
+    USD limit, with at most 4 loop machines running (D-1232).
+
+R5. Read time. The first launch's read time (12:09) is not moved; its line is the stop above, and its prompts are
+    read on the retry's line (rule 13). The retry's read time is T0r + 195 minutes, T0r being its first machine's
+    launch_intent time, written in DECISIONS with the forecast line before the launch and never moved. The read
+    is taken earlier only if both machines have exited and all 18 items are at exit 0 with integrity passed.
+
+R6. Late items (rule 13). An item not at exit 0 with integrity passed at the read is not dropped: role C scores
+    at the read with its prompts as F ("incomplete: n of 269" beside the figure, no outcome word for that set),
+    and the missing staged items are run again unchanged under R1's limits and read on their own later line,
+    the earlier figure kept beside it.
+
+R7. What does not change: the 269 ids, the draws, the prompt forms, the commit 35ecbe91 and its label, the
+    component text, the passes file (20975088), the pin and lock, the A10, the B1 replies and their digest gate
+    (D-1290), the scoring rules and outcome words, who scores (role C, once, after this pass).

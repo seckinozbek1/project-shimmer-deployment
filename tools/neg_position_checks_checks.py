@@ -16,8 +16,21 @@ other parties', none, the whole article marked, the declared rule); a prompts fi
 value, the key on another group, the key with the stepwise method and missing block texts are refused at load.
 Neutralised (each must fail, then restored and passing): the red-line set emptied, every position taken as the advised
 party's own, the repair off, the unsupported drop off, the block left empty.
+Group coherent (gate check 845; G-1341, G-1345, G-1347, plan of 3 December 2026 section 1): the coherent variant
+(neg_advisor_prompt_att3base_coherent.json; on this branch its base is on_config(), the shipped config with the switch
+on, as for 838 and 839) is that base plus exactly the differences its coherent_differences list names (the block texts
+of neg_position_block_links.json, method reason_first, strategy_line on, the new reason_first text and its 6,144
+allowance, the note and the list), each differing, and is the shipped config once they and the switch are taken back;
+advice.instructions and the B1 prompt are unchanged; the system advice prompt is the links block, the shipped
+instructions, the new text, then the proposal checklist, last; the schema puts rationale after id and a required
+strategy string last (a game item keeps the game schema), schema_decoding accepts a full reply and refuses one without
+it, and with the switch off or absent the schema is the lead tip b56ab244's byte for byte; the reader and the answers rows keep the
+strategy and the rationale (a mocked run, its retries decoding under the same schema; the strategy is the kept reply's,
+else the first reply's); unknown values, the key on another group and "on" without reason_first are refused.
+Neutralised: the schema key removed, the parse line removed, the strategy kept with the switch off, the block file
+swapped, the refusal off, the fallback off, a strategy on the game schema, an undeclared difference.
 
-    py -3.12 -X utf8 tools/neg_position_checks_checks.py [838|839]
+    py -3.12 -X utf8 tools/neg_position_checks_checks.py [838|839|coherent]
 """
 from __future__ import annotations
 
@@ -413,7 +426,275 @@ def _strip_variant(cfg):
     return c
 
 
-GROUPS = {"838": group_838, "839": group_839}
+# ---------------------------------------------------------------------------
+# group "coherent" (gate check 845): the coherent variant (G-1341, G-1345, G-1347; plan of 3 December 2026 section 1)
+
+COHERENT_VARIANT = na.HERE / "neg_advisor_prompt_att3base_coherent.json"
+LINKS_BLOCK = na.HERE / "neg_position_block_links.json"
+LINKED_TEXTS = ("own", "no_own")          # the only block texts that differ from neg_position_block.json
+COHERENT_EXTRA = (
+    "In each proposal entry write \"rationale\" right after \"id\": one or two short sentences that say what the party "
+    "you advise should do on this proposal, what it gives and what it holds, and why. Name in it the POS- id of your "
+    "own position it rests on (when you have one) and the PAR- id of the passage it rests on, and put the same ids in "
+    "\"reasons\". For a \"counter\" always write its \"wording\". After \"state\" write \"strategy\": one short sentence "
+    "on the party's line for this round: what to hold, what to give, and whom to approach. The labels are what counts; "
+    "the rationale and the strategy are never scored.")
+# advice_schema of fixture_item() under the lead tip's neg_advisor.py before the port (b56ab244; schema_decoding.digest),
+# plain and reason_first: off stays these bytes (on the C1 branch, at 814ce7f8: b6fb2962..., ea03ab9f...)
+SCHEMA_SHA_LEAD = {"plain": "a32b269d9d8746dbb78ed2126db50506e97595597464d8a1e2ecafc1f77e0584",
+                   "reason_first": "517124efe3675473e662a3538646bcda9d5d929e5040e3afabb736bcaedc9d73"}
+STRATEGY_TEXT = "Hold the review window, give ground on the reporting cycle, and approach BETA."
+RETRY_STRATEGY = "Hold both windows and approach GAMMA."      # what a retry reply writes (fixture)
+
+
+def coherent_config():
+    return na.load_config(COHERENT_VARIANT)
+
+
+DIFF_LIST = "coherent_differences"
+COHERENT_DIFFERENCES = ["coherent_note", DIFF_LIST, "advice.position_block",
+                        "advice.methods.reason_first.instructions_extra", "advice.methods.reason_first.max_new_tokens",
+                        "models.system_advice.method", "models.system_advice.strategy_line"]
+COHERENT_ALLOWANCE = 6144
+
+
+def _parent(cfg, path):
+    """(the dict holding the path's last key, that key); `models.<group>.<key>` names a key of that model group."""
+    parts = path.split(".")
+    node = cfg
+    for k, part in enumerate(parts[:-1]):
+        if k == 1 and parts[0] == "models":
+            node = [g for g in node if g["group"] == part][0]
+        else:
+            node = node[part]
+    return node, parts[-1]
+
+
+def _strip_coherent(cfg, pinned):
+    """The coherent variant with exactly its declared differences (its own `coherent_differences` list) taken back:
+    each listed path set to the pinned variant's value, or removed where the pinned variant has none. Nothing outside
+    the list is touched, so the result equals the pinned variant only when nothing else differs."""
+    c = copy.deepcopy(cfg)
+    for path in cfg.get(DIFF_LIST) or []:
+        node, key = _parent(c, path)
+        try:
+            src, skey = _parent(pinned, path)
+            has = skey in src
+        except (KeyError, IndexError):
+            has = False
+        if has:
+            node[key] = copy.deepcopy(src[skey])
+        else:
+            node.pop(key, None)
+    return c
+
+
+def _differs(cfg, pinned, path):
+    node, key = _parent(cfg, path)
+    try:
+        src, skey = _parent(pinned, path)
+    except (KeyError, IndexError):
+        return key in node
+    return key in node and (skey not in src or src[skey] != node[key])
+
+
+def coherent_reply():
+    """clean_reply() as the coherent schema orders it: rationale right after id, strategy last."""
+    r = clean_reply()
+    order = ("conflict", "stance", "basis", "basis_quote", "wording", "reasons")
+    props = [dict([("id", e["id"]), ("rationale", "Rests on %s." % ", ".join(e["reasons"]))]
+                  + [(k, e[k]) for k in order if k in e]) for e in r["proposals"]]
+    return dict(proposals=props, trades=r["trades"], approach=r["approach"], alignment=r["alignment"],
+                state=r["state"], strategy=STRATEGY_TEXT)
+
+
+def _keys(node):
+    return [k[0] for k in node["keys"]]
+
+
+class CapturingBackend(FakeBackend):
+    """FakeBackend whose replies follow the coherent schema; records every schema a constrained call decodes under."""
+    schemas = []
+
+    def generate(self, _system, user, _n):
+        out = FakeBackend.generate(self, _system, user, _n)
+        value = json.loads(out["text"]) if out["text"].startswith("{") else None
+        if value is not None:
+            value["proposals"] = [dict([("id", e["id"]), ("rationale", "Rests on %s." % ", ".join(e["reasons"]))]
+                                       + [(k, v) for k, v in e.items() if k != "id"]) for e in value["proposals"]]
+            retry = npc.block_texts()["retry_json"] in user or "NOT SUPPORTED BY WHAT IT CITES" in user
+            if not (retry and "NOSTRATEGY" in user):
+                value["strategy"] = RETRY_STRATEGY if retry else STRATEGY_TEXT
+            out = {"text": text_of(value)}
+        return out
+
+    def generate_constrained(self, _system, user, n, schema, source):
+        CapturingBackend.schemas.append(schema)
+        return FakeBackend.generate_constrained(self, _system, user, n, schema, source)
+
+
+def coherent_run():
+    """(schemas decoded under, answers rows by item) of one mocked pass of the coherent variant: item A (a JSON retry),
+    item B (an unsupported retry) and item C (a JSON retry whose reply writes no strategy), built as
+    neg_advisor.build builds a prompt (the group's declarations copied)."""
+    cfg = coherent_config()
+    group = [g for g in cfg["models"] if g["group"] == "system_advice"][0]
+    prompts = []
+    for n, (tag, process) in enumerate((("A", "PROCESS-A"), ("B", "PROCESS-B"), ("C", "PROCESS-A NOSTRATEGY")), 1):
+        item = dict(fixture_item(), item_id="coh-%s" % tag, process=process)
+        user = na.render_advice(cfg, item, na.method_of(cfg, "system_advice"), "system_advice")
+        prompts.append(dict(group, prompt_id="a%04d" % n, form="advice", item_id=item["item_id"], item=item, user=user,
+                            user_sha256=na._sha(user), system=None,
+                            max_new_tokens=na.advice_allowance(cfg, "system_advice")))
+    del CapturingBackend.schemas[:]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "prompts.json"
+        path.write_text(json.dumps(na._file(cfg, prompts, {"audit": True})), encoding="utf-8")
+        na.run(path, Path(tmp) / "pass", backend_factory=CapturingBackend, reader_for=fake_reader, run_id="coh")
+        ans = {r["item_id"]: r for r in na.answers(path, Path(tmp) / "pass")["rows"]}
+    return list(CapturingBackend.schemas), ans
+
+
+def group_coherent():
+    import schema_decoding
+    item = fixture_item()
+    shipped = na.load_config()
+    pinned = on_config()
+    cfg = coherent_config()
+    sa = [g for g in cfg["models"] if g["group"] == "system_advice"][0]
+
+    # 1 the variant: the pinned variant plus exactly four declared differences
+    links = npc.block_texts(LINKS_BLOCK)
+    plain_block = npc.block_texts()
+    stripped = _strip_coherent(cfg, pinned)
+    check("coherent 1 the variant loads through check_decoding and, exactly its listed differences taken back, is the "
+          "base (the shipped config with the switch on); stripped further it is the shipped config",
+          stripped == pinned and _strip_variant(stripped) == shipped and _strip_variant(cfg) != shipped)
+    check("coherent 1 the variant lists every difference it carries and only those, each one differing",
+          cfg.get(DIFF_LIST) == COHERENT_DIFFERENCES and all(_differs(cfg, pinned, p) for p in cfg[DIFF_LIST]),
+          [p for p in cfg.get(DIFF_LIST) or [] if not _differs(cfg, pinned, p)])
+    check("coherent 1 the differences: the links block texts, method reason_first, strategy_line on, the new "
+          "reason_first text, its allowance 6,144", cfg["advice"][npc.BLOCK_KEY] == links
+          and sa.get("method") == na.REASON_FIRST and sa.get(na.STRATEGY_KEY) == na.STRATEGY_ON
+          and cfg["advice"]["methods"]["reason_first"]["instructions_extra"] == COHERENT_EXTRA
+          and na.advice_allowance(cfg, "system_advice") == COHERENT_ALLOWANCE
+          and na.advice_allowance(cfg, "b1") == pinned["advice"]["max_new_tokens"])
+    check("coherent 1 the links block differs from the pinned block in own and no_own alone",
+          {k for k in npc.BLOCK_TEXTS if links[k] != plain_block[k]} == set(LINKED_TEXTS))
+
+    # 2 the label instruction
+    check("coherent 2 advice.instructions and the proposal checklist are the shipped ones byte for byte",
+          cfg["advice"]["instructions"] == shipped["advice"]["instructions"] == pinned["advice"]["instructions"]
+          and cfg["advice"]["proposal_checklist"] == shipped["advice"]["proposal_checklist"])
+
+    # 3 the rendered prompts
+    plain = na.render_advice(shipped, item, None, "system_advice")
+    on = na.render_advice(cfg, item, na.method_of(cfg, "system_advice"), "system_advice")
+    block = npc.position_block(cfg["advice"][npc.BLOCK_KEY], item)
+    checklist = na.proposal_checklist(shipped, item)
+    check("coherent 3 the system advice prompt: the links block, the shipped instructions, the new text, then the "
+          "proposal checklist, last",
+          on == plain.replace(shipped["advice"]["instructions"],
+                              block + shipped["advice"]["instructions"] + "\n" + COHERENT_EXTRA, 1)
+          and on.endswith(COHERENT_EXTRA + "\n\n" + checklist) and ("P-A1-1 (A1):\n  " + links["own"]) in on
+          and ("P-A1-2 (A1):\n  " + links["no_own"]) in on, on[-600:])
+    check("coherent 3 the B1 prompt is the shipped one byte for byte",
+          na.render_advice(cfg, item, na.method_of(cfg, "b1"), "b1") == na.render_advice(shipped, item, None, "b1"))
+
+    # 4 the schema the run decodes under
+    prompt = dict(sa, form="advice", item=item)
+    schema = na.schema_of(prompt)
+    entries = schema["keys"][0][1]["items"]
+    check("coherent 4 the schema: rationale right after id in every entry, a required strategy string of at most "
+          "300 characters as the last key",
+          _keys(schema) == ["proposals", "trades", "approach", "alignment", "state", "strategy"]
+          and schema["keys"][-1] == ["strategy", {"type": "string", "max_chars": 300}, True]
+          and all(_keys(e)[:2] == ["id", "rationale"] for e in entries) and len(entries) == 3, _keys(schema))
+    full = text_of(coherent_reply())
+    no_strategy = text_of({k: v for k, v in coherent_reply().items() if k != "strategy"})
+    check("coherent 4 schema_decoding accepts a full reply and refuses one without strategy",
+          schema_decoding.accepts(schema, full) and not schema_decoding.accepts(schema, no_strategy))
+    off = dict(prompt, **{na.STRATEGY_KEY: na.STRATEGY_OFF})
+    absent = {k: v for k, v in prompt.items() if k != na.STRATEGY_KEY}
+    plain_prompt = {k: v for k, v in absent.items() if k != "method"}
+    check("coherent 4 off or absent: the schema is the lead tip b56ab244's byte for byte (reason_first and plain), and "
+          "refuses a strategy key", schema_decoding.digest(na.schema_of(off)) == schema_decoding.digest(na.schema_of(absent))
+          == SCHEMA_SHA_LEAD["reason_first"]
+          and schema_decoding.digest(na.schema_of(plain_prompt)) == SCHEMA_SHA_LEAD["plain"]
+          and schema_decoding.accepts(na.schema_of(off), no_strategy)
+          and not schema_decoding.accepts(na.schema_of(off), full))
+    game = {"game": {"issues": [{"id": "I1", "options": ["o1", "o2"]}, {"id": "I2", "options": ["o3", "o4"]}]}}
+    game_schema = na.schema_of(dict(prompt, item=game))
+    check("coherent 4 a game item keeps the game schema, no strategy key, with the switch on",
+          game_schema == na.advice_schema(game) and _keys(game_schema) == ["deal", "trades"]
+          and schema_decoding.accepts(game_schema, '{"deal": {"I1": "o1", "I2": "o4"}, "trades": []}')
+          and not schema_decoding.accepts(
+              game_schema, '{"deal": {"I1": "o1", "I2": "o4"}, "trades": [], "strategy": "x"}'), _keys(game_schema))
+
+    # 5 the reader
+    kept = na.parse_advice(full, item, strategy=True)
+    check("coherent 5 parse_advice keeps the strategy (switch on) and every rationale; off it reads as before",
+          kept["strategy"] == STRATEGY_TEXT and all(e.get("rationale") for e in kept["proposals"].values())
+          and "strategy" not in na.parse_advice(full, item)
+          and dict(kept, strategy=None) == dict(na.parse_advice(full, item), strategy=None))
+    p = {"prompt_id": "a1", "group": "system_advice", "form": "advice", "item_id": "fix-1", "item": item}
+    row = na.answers_from_texts({"config": cfg, "prompts": [p]}, {"a1": full})["rows"][0]
+    off_cfg = copy.deepcopy(cfg)
+    [g for g in off_cfg["models"] if g["group"] == "system_advice"][0][na.STRATEGY_KEY] = na.STRATEGY_OFF
+    row_off = na.answers_from_texts({"config": na.check_decoding(off_cfg), "prompts": [p]}, {"a1": full})["rows"][0]
+    check("coherent 5 the answers row (position checks applied) keeps the strategy and the rationale of every kept "
+          "entry; with strategy_line off the same row without the strategy, nothing else changed",
+          row["reply"].get("strategy") == STRATEGY_TEXT and "position_checks" in row
+          and all(e.get("rationale") for e in row["reply"]["proposals"].values())
+          and len(row["reply"]["proposals"]) == 3 and "strategy" not in row_off["reply"]
+          and dict(row_off, reply=dict(row_off["reply"], strategy=STRATEGY_TEXT)) == row, (row, row_off))
+    schemas, ans = coherent_run()
+    check("coherent 5 run: every constrained call, the retries too, decodes under the strategy schema (3 advice, "
+          "2 JSON retries, 1 unsupported retry)", len(schemas) == 6
+          and all(_keys(s)[-1] == "strategy" and all(_keys(e)[1] == "rationale" for e in s["keys"][0][1]["items"])
+                  for s in schemas), [_keys(s) for s in schemas])
+    check("coherent 5 run: the strategy is the kept reply's: the JSON retry's when it replaced the reply (A), the first "
+          "reply's when an unsupported retry replaced one entry (B), none when the kept JSON retry wrote none and the "
+          "first reply cannot be read (C); every kept entry keeps its rationale",
+          ans["coh-A"]["reply"].get("strategy") == RETRY_STRATEGY and ans["coh-B"]["reply"].get("strategy") == STRATEGY_TEXT
+          and "strategy" not in ans["coh-C"]["reply"]
+          and all(e.get("rationale") for k in ans for e in ans[k]["reply"]["proposals"].values())
+          and ans["coh-A"]["position_checks"]["counts"]["json_retried"] == 1
+          and ans["coh-C"]["position_checks"]["counts"]["json_retried"] == 1
+          and ans["coh-B"]["position_checks"]["counts"]["claims_retried_unsupported"] == 1,
+          {k: (ans[k]["reply"].get("strategy"), ans[k].get("position_checks", {}).get("counts")) for k in ans})
+    bare = na.parse_advice(no_strategy, item, strategy=True)
+    check("coherent 5 the fallback: a kept reply without a strategy takes the first reply's (read whole or repaired), "
+          "a kept strategy is never replaced, an unreadable first reply gives none",
+          na.kept_strategy(bare, full)["strategy"] == STRATEGY_TEXT
+          and na.kept_strategy(bare, "```json\n" + full[:-1] + ",}")["strategy"] == STRATEGY_TEXT
+          and na.kept_strategy(dict(bare, strategy=RETRY_STRATEGY), full)["strategy"] == RETRY_STRATEGY
+          and "strategy" not in na.kept_strategy(bare, "no object here at all") and na.kept_strategy(None, full) is None)
+
+    # 6 refusals at load
+    def refused(mutate):
+        bad = copy.deepcopy(cfg)
+        mutate(bad)
+        try:
+            na.check_decoding(bad)
+        except ValueError:
+            return True
+        return False
+
+    def grp(c, name):
+        return [g for g in c["models"] if g["group"] == name][0]
+    check("coherent 6 an unknown strategy_line value is refused",
+          refused(lambda c: grp(c, "system_advice").update(strategy_line="yes")))
+    check("coherent 6 strategy_line on another group is refused",
+          refused(lambda c: grp(c, "b1").update(strategy_line="off")))
+    check("coherent 6 strategy_line on without reason_first is refused (method absent, plain)",
+          refused(lambda c: grp(c, "system_advice").pop("method"))
+          and refused(lambda c: grp(c, "system_advice").update(method="plain")))
+    check("coherent 6 strategy_line off with reason_first loads", not refused(
+        lambda c: grp(c, "system_advice").update(strategy_line="off")))
+
+
+GROUPS = {"838": group_838, "839": group_839, "coherent": group_coherent}
 
 
 def run_all(groups=("838", "839")):
@@ -445,6 +726,17 @@ def neutralised(groups):
             npc, "retry_audit_prompts", _unsupported_audits_only)),
         ("838", "retries never asked", lambda: patched(npc, "retry_prompts", lambda config, prompts, said: [])),
         ("839", "block left empty", lambda: patched(npc, "position_block", lambda block, item: "")),
+        ("coherent", "strategy schema key removed", lambda: patched(
+            na, "advice_schema", lambda item, method=None, strategy=False: _REAL_SCHEMA(item, method))),
+        ("coherent", "strategy parse line removed", lambda: patched(
+            na, "parse_advice", lambda text, item, strategy=False: _REAL_PARSE(text, item))),
+        ("coherent", "strategy kept with the switch off", lambda: patched(
+            na, "parse_advice", lambda text, item, strategy=False: _REAL_PARSE(text, item, strategy=True))),
+        ("coherent", "block file swapped", lambda: patched(sys.modules[__name__], "LINKS_BLOCK", npc.BLOCK_FILE)),
+        ("coherent", "strategy refusal off", lambda: patched(na, "STRATEGY_VALUES", ("off", "on", "yes"))),
+        ("coherent", "strategy fallback off", lambda: patched(na, "kept_strategy", lambda reply, first: reply)),
+        ("coherent", "strategy on a game schema", lambda: patched(na, "advice_schema", _game_strategy)),
+        ("coherent", "an undeclared difference", lambda: patched(sys.modules[__name__], "coherent_config", _undeclared)),
     ]
     for g, name, make in cases:
         if g not in groups:
@@ -458,6 +750,23 @@ def neutralised(groups):
     return out
 
 
+_REAL_SCHEMA = na.advice_schema
+_REAL_PARSE = na.parse_advice
+_REAL_COHERENT = coherent_config
+
+
+def _game_strategy(item, method=None, strategy=False):
+    out = _REAL_SCHEMA(item, method, strategy)
+    if item.get("game") and strategy:
+        out = dict(out, keys=out["keys"] + [["strategy", {"type": "string", "max_chars": 300}, True]])
+    return out
+
+
+def _undeclared():
+    """The coherent variant with one more change that its list does not name (the audit allowance)."""
+    cfg = _REAL_COHERENT()
+    cfg["audit"]["max_new_tokens"] += 1
+    return cfg
 _REAL_RETRY_AUDITS = npc.retry_audit_prompts
 
 

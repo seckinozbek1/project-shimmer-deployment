@@ -8,7 +8,7 @@ Shimmer'ı kurmak ve belgelerinizi yerine koymak için [işletim kılavuzunun](U
 
 ## 1. Sayfayı açma
 
-1. Shimmer'ı her zamanki gibi başlatın. Windows'ta masaüstü başlatıcı sayfayı kendisi açar (başlatıcı penceresindeki **Open review desk** düğmesi; bu pencere yalnızca İngilizcedir). Linux veya macOS'ta menü başlatıcı konsol adresini yazar ve size bir erişim kodu verir.
+1. Shimmer'ı her zamanki gibi başlatın. Windows'ta masaüstü başlatıcı sayfayı kendisi açar (başlatıcı penceresindeki **Open review desk** düğmesi; bu pencere yalnızca İngilizcedir). Linux veya macOS'ta menü başlatıcı konsol adresini yazar ve size bir erişim kodu verir. Sunucuyu elle başlatmak için `SHIMMER_KEYLESS_LOCAL=1` ve `SHIMMER_HOST=127.0.0.1` ayarlayıp `python scripts/server.py` çalıştırın (ikisi de gerekir; bkz. [INSTALL.md](INSTALL.md), İngilizce).
 2. Sayfa açılmadıysa konsol adresini tarayıcınızda açın ve sonuna `?view=desk` ekleyin. Örneğin `http://127.0.0.1:8000/console?view=desk` (bağlantı noktanız farklı olabilir). Tam konsolda da sayfaya giden bir bağlantı vardır (**Simple review desk**).
 3. Yalnızca sayfa isterse: erişim kodunu **Erişim kodu** alanına yapıştırıp **Bağlan** düğmesine basın. Düğmenin yanındaki durum "bağlı" olur.
 

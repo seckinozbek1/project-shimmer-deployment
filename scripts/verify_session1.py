@@ -29831,6 +29831,65 @@ def check_844_the_split_is_stamped_and_re_readers_refuse_a_record_of_another_spl
     return _passage_pair_fix(844)
 
 
+def check_845_the_coherent_advice_variant_differs_only_as_declared_and_adds_a_closing_strategy_line():
+    """Coherent advice (G-1341, G-1345, G-1347; plan of 3 December 2026 section 1; NEG-ADVISOR-A, REASON-METHODS-A):
+    benchmark/baselines/neg_advisor_prompt_att3base_coherent.json (NEG-COHERENT-A; on this branch its base is the shipped
+    config with position_checks on, the base of 838 and 839) is that base plus exactly the differences its own
+    coherent_differences list names (the block texts of neg_position_block_links.json, method reason_first,
+    strategy_line on, a new reason_first text, its allowance 6,144, the note and the list), each one differing, and
+    taken back with the switch it is the shipped config; advice.instructions, the proposal checklist and the B1 prompt
+    are unchanged; the system advice prompt is the links block, the shipped instructions, the new text, then the
+    checklist, last. neg_advisor's strategy_line (off as shipped): on, the advice schema puts rationale after id and a
+    required strategy string of at most 300 characters as the last key (a game item keeps the game schema),
+    schema_decoding accepts a full reply and refuses one without it, off or absent the schema is the lead tip
+    b56ab244's byte for byte; the reader and the answers rows keep
+    the strategy and every rationale through the position checks, a mocked run decodes every call (retries too) under
+    the same schema, and the strategy is the kept reply's, else the first reply's; an unknown value, the key on another
+    group and "on" without reason_first are refused at load. Group coherent of tools/neg_position_checks_checks.py,
+    neutralised (schema key removed, parse line removed, strategy kept with the switch off, block file swapped,
+    refusal off, fallback off, strategy on a game schema, an undeclared difference), failed, restored, passed."""
+    return _neg_position_checks("coherent")
+
+
+def check_846_the_negotiation_advice_is_assembled_into_one_coherent_document():
+    """NEG-ADVICE-ASSEMBLE-A (plan "Coherent advice" section 2, G-1341, G-1343): scripts/neg_advice_assemble.py
+    assembles one saved advice answer into one coherent document per item, and tools/neg_advice_assemble_batch.py
+    does it for one arm. On invented fixtures with sockets refused: every proposal appears exactly once, withdrawn
+    ones apart as not advice (shown as first written from the saved records); no stance the answer lacks; every
+    part marked by who supplied it (the model's strategy, Python's give and hold, an on_record quote of a
+    position-checked answer as filled by Python, cited and found links, passage text printed by Python, a passage of
+    another article flagged); give and hold only where the model wrote a stance, never naming an uncited position;
+    the reader version holds only model-written parts; the Word view (a wrapper, neg_advice_docx unchanged) gates a
+    tracked change on the model's raw quote (none when it is absent or the records are not given, one when found);
+    an old answers file renders with Python's summary and "the model wrote no reasoning"; the batch tool for the new
+    Shimmer, B1 and the cloud writes four files per item, INDEX.md and counts with no id or text, counts the
+    proposal_checklist shim, refuses five ways before writing, inputs unchanged; check 837 still passes; every
+    new text has a tr row. Neutralised eight times (the filled-quote mark, the strategy's model mark, the give and
+    hold Python mark, Python writing a stance, a no-entry proposal hidden, a stance-less entry as advice, an uncited
+    position id in give and hold, the gate reading the delivered quote), each failed, restored, passed.
+    Runs scripts/neg_advice_assemble_checks.py."""
+    from neg_advice_assemble_checks import check
+    return check()
+
+
+def check_848_cladder_with_background_is_a_declared_switch_off_by_default():
+    """CLADDER-BACKGROUND-A (D-1339): benchmark/adapters/cladder/background.py writes the "CLadder with
+    background" input, the dataset's background sentence looked up by model_id and placed before
+    given_info, which the frozen adapter (adapter.py, freeze table digest 31b4e91f, not edited) builds and
+    role B's pinned leakage check reads unchanged. Switch --background off|on, off by default and writing
+    nothing. On the adapter's invented fixture and an invented metadata file (no model, no data, no answer
+    key): off builds the registered bundles byte for byte; on puts each model's sentence first in the one part
+    and the leakage check reads the bundle's text; no model, graph, story or description id reaches a bundle;
+    a missing background refuses the whole file on the record; the review refuses an unfilled verdict and
+    stops on a flagged sentence; an unused empty metadata entry is skipped and counted while a used one refuses
+    with its id; a second refusal record takes a new name; a sentence holding its own model or graph id stops
+    the review, and answer and direction words are counted (two blind Opus checks, fixes B1 to B3 and B7).
+    8 proofs, each neutralised, failed, restored, passed. Runs
+    scripts/cladder_background_checks.py."""
+    from cladder_background_checks import run_checks
+    return run_checks()
+
+
 CHECKS = [
     ("00 ast.parse on all modules", ast_parse_all_modules),
     ("01 Directory structure", check_01_directory),
@@ -30893,6 +30952,12 @@ CHECKS = [
      check_843_verifiers_own_figure_relations_are_held_to_the_figure_check),
     ("844 The split is stamped and counted; re-readers refuse a record of another split (D-1277 review B1, B2, N3)",
      check_844_the_split_is_stamped_and_re_readers_refuse_a_record_of_another_split),
+    ("845 The coherent advice variant differs only as declared and adds a closing strategy line (G-1345, G-1347)",
+     check_845_the_coherent_advice_variant_differs_only_as_declared_and_adds_a_closing_strategy_line),
+    ("846 The negotiation advice is assembled into one coherent document per item, every part marked by who supplied it",
+     check_846_the_negotiation_advice_is_assembled_into_one_coherent_document),
+    ("848 CLadder with background is a declared switch, off by default; the sentence comes first and no id reaches a bundle (D-1339)",
+     check_848_cladder_with_background_is_a_declared_switch_off_by_default),
 ]
 
 

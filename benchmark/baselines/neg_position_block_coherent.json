@@ -1,0 +1,16 @@
+{
+ "schema": "neg-position-block-v1",
+ "note": "D-1305 (G-1341, G-1343; coherent plan section 1.3): a copy of neg_position_block.json with the own and no_own texts asking the model to put, in each proposal's \"reasons\", one of its own POS- ids and the PAR- id of the passage of the proposal's article its advice rests on; every other text unchanged. Read by the coherent variant (neg_advisor_prompt_att3base_coherent.json) as its advice.position_block; neg_position_block.json and the pinned attempt 3 base variant stay byte-identical.",
+ "texts": {
+  "head": "POSITIONS ON RECORD BY PROPOSAL (computed by Python from the record above; ids, parties and rounds only):",
+  "own": "YOUR positions on this proposal (latest round first); in this proposal's \"reasons\" put one of these POS- ids and the PAR- id of the passage of its article your advice rests on:",
+  "others": "OTHER parties' positions on this proposal:",
+  "no_own": "you have no recorded position on this proposal; in its \"reasons\" put the PAR- id of the passage of its article your advice rests on",
+  "no_others": "no other party has a recorded position on this proposal",
+  "red_line": "RED LINE",
+  "whole_article": "(on the whole article)",
+  "rule": "A conflict is only against your own recorded position: another party's objection is never your conflict. With no position of your own on a proposal, its conflict is not_stated and its basis inferred. A proposal your RED LINE applies to is rejected or countered, never accepted and never given in a trade.",
+  "retry_json": "YOUR PREVIOUS REPLY COULD NOT BE READ AS ONE JSON OBJECT. Reply again with one complete JSON object and nothing else.",
+  "retry_unsupported": "A CHECK FOUND YOUR PREVIOUS ADVICE ON {ids} NOT SUPPORTED BY WHAT IT CITES. Reply again with the whole JSON object; for those proposals cite only passages and positions that support the advice, and use your own positions on record for a conflict."
+ }
+}

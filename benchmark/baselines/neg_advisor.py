@@ -35,6 +35,7 @@ Development, exposed.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import random
@@ -785,10 +786,11 @@ def _one_id(value):
     return str(value) if isinstance(value, int) and not isinstance(value, bool) else value
 
 
-def parse_advice(text, item):
+def parse_advice(text, item, strategy=False):
     """The reply read by the schema of the plan's section 5.1, or None when it does not parse. Unknown ids
     are dropped and counted (`unknown_ids`); a field outside its declared values is left out of its entry, so
-    the scorer reads it as no_answer."""
+    the scorer reads it as no_answer. `strategy` (strategy_line on): a non-empty top-level `strategy` string is
+    kept on the reply, kept apart and never scored; off (the default), the reply is read exactly as before."""
     value = _json_object(text)
     if value is None:
         return None
@@ -856,8 +858,11 @@ def parse_advice(text, item):
             state[_one_id(e["article"])] = e["state"]
         else:
             unknown += 1
-    return {"proposals": proposals, "trades": trades, "approach": approach, "alignment": alignment, "state": state,
-            "unknown_ids": unknown}
+    out = {"proposals": proposals, "trades": trades, "approach": approach, "alignment": alignment, "state": state,
+           "unknown_ids": unknown}
+    if strategy and isinstance(value.get("strategy"), str) and value["strategy"].strip():
+        out["strategy"] = value["strategy"].strip()   # coherent advice: kept apart, never scored
+    return out
 
 
 def parse_audit(text, config):
@@ -1266,6 +1271,14 @@ def check_decoding(config):
                         not (type(t) in (int, float) and 0 <= t <= 1):
                     raise ValueError("the stepwise method declares its step allowance and its choice threshold")
                 check_stepwise_block(block)
+        if STRATEGY_KEY in g:
+            # Coherent advice (G-1345, G-1347): the reply's closing `strategy` line, on system_advice alone, off as
+            # shipped; "on" only under reason_first, whose instructions_extra asks for it.
+            if group != METHOD_GROUP or g[STRATEGY_KEY] not in STRATEGY_VALUES:
+                raise ValueError("%s is one of %s, on %s alone (not %r on %s)"
+                                 % (STRATEGY_KEY, ", ".join(STRATEGY_VALUES), METHOD_GROUP, g[STRATEGY_KEY], group))
+            if g[STRATEGY_KEY] == STRATEGY_ON and g.get("method") != REASON_FIRST:
+                raise ValueError("%s on needs the method %s (its instructions ask for the line)" % (STRATEGY_KEY, REASON_FIRST))
     # D-1245 (new Shimmer): the one optional switch `position_checks` on the system advice group, off as shipped;
     # an unknown value, another group, the stepwise method or missing block texts are refused here, at load.
     import neg_position_checks
@@ -1700,6 +1713,14 @@ METHODS = (PLAIN, REASON_FIRST, STEPWISE)
 ALLOWANCE_METHODS = (PLAIN, REASON_FIRST)    # methods whose advice prompt may declare its own max_new_tokens (D-725, D-740)
 METHOD_GROUP = "system_advice"
 RATIONALE_MAX_CHARS = 300
+# Coherent advice (G-1341, G-1345, G-1347, plan of 3 December 2026 section 1.5): `strategy_line` on the system advice
+# group, "off" (or absent) as shipped. "on" (reason_first only) adds a required top-level `strategy` string of at most
+# STRATEGY_MAX_CHARS as the LAST key of the advice schema, after `state`, so it is generated after every label and
+# cannot change one; the reader keeps it apart on the reply, never scored. Off, schema and reader are as before.
+STRATEGY_KEY = "strategy_line"
+STRATEGY_OFF, STRATEGY_ON = "off", "on"
+STRATEGY_VALUES = (STRATEGY_OFF, STRATEGY_ON)
+STRATEGY_MAX_CHARS = 300
 STEPS = ("changes", "stance", "red_line", "open_point", "wording")
 STEP_ANSWERS = {"stance": POSITION_STANCES, "red_line": ("yes", "no"), "open_point": ("yes", "no")}
 # D-756 item 6 (N3): the chain's declared order, `advice.methods.stepwise.order`. `generated_first` (none declared,
@@ -1731,6 +1752,12 @@ def method_of(config, group):
         if g["group"] == group:
             return g.get("method") or PLAIN
     return PLAIN
+
+
+def strategy_on(config, group):
+    """True only for the system advice group of a config declaring `strategy_line` on."""
+    return group == METHOD_GROUP and any(g["group"] == group and g.get(STRATEGY_KEY) == STRATEGY_ON
+                                         for g in config["models"])
 
 
 def advice_allowance(config, group):
@@ -2273,7 +2300,7 @@ def _list_of(node):
     return {"type": "array", "items": node}
 
 
-def advice_schema(item, method=None):
+def advice_schema(item, method=None, strategy=False):
     method = method or PLAIN
     """The plan's section 5.1 reply as a schema, its ids read from the item (the game reply for a game)."""
     if item.get("game"):
@@ -2300,6 +2327,8 @@ def advice_schema(item, method=None):
     # the pilot's 18 development items the free replies gave a piece for 32 of 179 proposals, the system, and
     # 61, B1; a list of any length let the model stop after a few).
     in_order = proposal_ids_in_order(item)
+    # strategy_line on: the closing line, last, after every label (an empty list adds nothing when off)
+    last = [["strategy", {"type": "string", "max_chars": STRATEGY_MAX_CHARS}, True]] if strategy else []
     return {"type": "object", "keys": [
         ["proposals", {"type": "tuple", "items": [proposal(pid) for pid in in_order]}, True],
         ["trades", _list_of({"type": "object", "keys": [["give", _enum(props), True], ["get", _enum(props), True]]}), True],
@@ -2312,7 +2341,7 @@ def advice_schema(item, method=None):
                                                                             "max_chars": BASIS_QUOTE_MAX_CHARS}, False]]}),
          True],
         ["state", _list_of({"type": "object", "keys": [["article", _enum(known_articles), True],
-                                                       ["state", _enum(STATES), True]]}), True]]}
+                                                       ["state", _enum(STATES), True]]}), True]] + last}
 
 
 def validate_schema(item):
@@ -2323,8 +2352,8 @@ def validate_schema(item):
 
 
 def schema_of(prompt):
-    return (advice_schema(prompt["item"], prompt.get("method") or PLAIN) if prompt["form"] == "advice"
-            else validate_schema(prompt["item"]))
+    return (advice_schema(prompt["item"], prompt.get("method") or PLAIN, prompt.get(STRATEGY_KEY) == STRATEGY_ON)
+            if prompt["form"] == "advice" else validate_schema(prompt["item"]))
 
 
 def choice_answers(config, prompt):
@@ -2727,6 +2756,22 @@ def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None
 # answers
 
 
+def kept_strategy(reply, first_text):
+    """strategy_line on, position checks on: the strategy is the one of the reply whose object the checks keep (the
+    first reply, or the JSON retry's reply when that retry replaced it; an unsupported retry replaces one entry and
+    its strategy is not taken). When that reply holds none, the first reply's, read whole or repaired in form only."""
+    if reply is None or reply.get("strategy"):
+        return reply
+    import neg_position_checks
+    first = None
+    if isinstance(first_text, str) and first_text.strip():
+        first = neg_position_checks.whole_value(first_text) or neg_position_checks.repair_json(first_text)
+    said = first.get("strategy") if isinstance(first, dict) else None
+    if isinstance(said, str) and said.strip():
+        return dict(reply, strategy=said.strip())
+    return reply
+
+
 def answers_from_texts(value, texts, *, measured_audits=None, composed=None, retries=None):
     """{schema, prompts_sha256, rows}: per prompt its parsed reply. For the system's advice, each piece's
     audit answer, its prompt rendered again from the advice reply and held to the SHA-256 the pass recorded
@@ -2745,7 +2790,9 @@ def answers_from_texts(value, texts, *, measured_audits=None, composed=None, ret
             row["stance_context"] = p["stance_context"]
         if p["form"] == "advice":
             chain = (composed or {}).get(p["prompt_id"])
-            row["reply"] = parse_advice(text, p["item"]) if chain is None else chain[0]
+            # strategy_line on: the reader keeps the closing line; off, parse_advice exactly as before
+            reader = functools.partial(parse_advice, strategy=True) if strategy_on(config, p["group"]) else None
+            row["reply"] = (reader or parse_advice)(text, p["item"]) if chain is None else chain[0]
             if chain is not None:
                 refused = Counter("%s:%s" % (s["step"], s["refused"]) for s in chain[1] if s["refused"])
                 row.update(method=STEPWISE, steps=len(chain[1]), steps_refused=dict(sorted(refused.items())))
@@ -2766,7 +2813,9 @@ def answers_from_texts(value, texts, *, measured_audits=None, composed=None, ret
                     # the audits stay those of the reply the pass audited.
                     ask = (neg_position_checks.saved_ask_again(config, p, retries) if retries is not None else None)
                     row["reply"], row["position_checks"] = neg_position_checks.apply(text, p["item"], audit=audits,
-                                                                                      ask_again=ask)
+                                                                                      ask_again=ask, parse=reader)
+                    if reader is not None:
+                        row["reply"] = kept_strategy(row["reply"], text)
                     # Review A fix 1: the audit the scorer's withhold reads is the post-retry one
                     row["audit"] = row["position_checks"]["audit"]
                     if retries is not None:

@@ -2,6 +2,18 @@
 
 One entry per product version, in plain English. The version number lives in `VERSION` until the Python package carries it. A version ending in `.devN` is a development snapshot; `rcN` is a release candidate.
 
+## v0.9-preview, research preview 0.9.0 (3 December 2026)
+
+This release was tagged `v1.0-beta` internally (package version `1.0.0b1`); it is published as research preview 0.9.0 (`v0.9-preview`, D-1374, D-1375), with the same code. The text below is the beta entry as written.
+
+- **The beta is a freeze of the code**; v1.0 measures the finished system on every test. The package version moves to `1.0.0b1` (`VERSION` and `CITATION.cff` together, check 314); the alpha kept `0.1.0.dev8`.
+- **Quote-checked Shimmer** (D-1150, from 2 December 2026): the pipeline, a Python check that each finding's quotes appear word for word in the document, and the bare model's answer where no finding passes it. One key, `system` in `config/shimmer_system.json`, chooses it; plain Shimmer stays a frozen baseline at `e9cccd28`.
+- **The negotiation advisor** gains, all off as shipped: each party's own position block per proposal, red lines as a hard rule, a check that reasoning and quotes rest on the right party, article and proposal (NEG-POSITION-A), and a coherent variant with a strategy line, a reason-first block and a links block (NEG-COHERENT-A, check 845).
+- **A saved advice answer can be assembled into one document per item**, every part marked by who supplied it, with a Word view (NEG-ADVICE-ASSEMBLE-A, check 846), and a read-only link counter (`tools/nd36_link_counts.py`).
+- **Review desk**: a Turkish guide and desk beside the English ones, and the desk on a laptop without the local model.
+- **Tools for rented machines** were fixed (starting, cleaning up, the gate kind of `suite_launch`); review output is unchanged.
+- The figures of this beta are in the release note (`docs/release/`), each with its Shimmer version, none compared across versions.
+
 ## v1.0-alpha (22 November 2026)
 
 - **The alpha** is the current state of the code, not a release that reached its targets. Its public snapshot is commit `ce8854a` on `main`. The package version stays `0.1.0.dev8` (`VERSION` and `CITATION.cff`): v1.0-alpha names this state of the code, not a package release.

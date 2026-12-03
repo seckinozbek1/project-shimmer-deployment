@@ -53,9 +53,16 @@ Git Bash on Windows it uses an existing Windows `.venv` (`.venv/Scripts`).
 ```
 
 It finds a compatible Python (`tools/resolve_python.bat`), checks prerequisites,
-starts the local server and opens the console in the browser. Use **Copy access
-token** to connect the browser. Keep the starter window open and use **Stop
-Shimmer** to stop the server; closing the browser leaves the server running.
+starts the local server and opens the review desk in the browser. In this alpha the
+server runs in keyless local mode (loopback only), so the page connects by itself;
+only when you set `SHIMMER_KEYLESS_LOCAL=0` before starting do you use **Copy access
+token** to connect the browser (see [DESK_GUIDE.md](DESK_GUIDE.md)). Keep the starter
+window open and use **Stop Shimmer** to stop the server; closing the browser leaves
+the server running.
+
+From a command line, `python scripts/server.py` needs either a token hash (below) or
+`SHIMMER_KEYLESS_LOCAL=1` together with `SHIMMER_HOST=127.0.0.1`: the server's default
+address is `0.0.0.0`, and keyless mode refuses to start on it.
 
 **Container.** The [Dockerfile](../Dockerfile) builds an image with an external model
 cache (the default), or with the weights baked in (`--build-arg BAKE_WEIGHTS=true`).

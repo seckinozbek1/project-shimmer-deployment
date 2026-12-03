@@ -1,0 +1,268 @@
+{
+ "schema": "score-completeness-spec-v1",
+ "name": "contradoc_n41",
+ "prereg": "docs/loop/stages/drafts/CONTRADOC_NEWSHIMMER_PREREG_20261203.md sections 4, 5 and 8.1; scorers benchmark/baselines/cd_fresh_paired.py, cd_fresh_classes.py, budgeted_score.py",
+ "rule29": "report",
+ "note": "Inputs: set_ids (the gate_score set file {\"contradoc\": [{\"item_id\", \"document_id\"}]}, ids only), rows_local (ROWS_N41_LOCAL.jsonl of rows_capture.py: item_id, arm, reason, reading), rows_cloud (ROWS_N41_CLOUD.jsonl of cd_cloud_rows_capture.py: item_id, arm, outcome), quote_report (quote_read's output holding quote_counts), b3_pairs_report (role B's run-record counts for the B3 descriptive lines). Documents listed for --missing-* or --never-run-* go in --absent ARM=IDS.json and are counted, not red. Rule 29 is reported here, not enforced: the rows files keep reason and outcome only, and the per-item reply text lives in the run folders, for which no reader is declared yet.",
+ "items": {
+  "input": "set_ids",
+  "kind": "json_path",
+  "path": "contradoc[].item_id",
+  "expect_count": 14
+ },
+ "arms": {
+  "a_shimmer": {
+   "records": {
+    "layout": "jsonl_rows",
+    "input": "rows_local",
+    "item_field": "item_id",
+    "where": {
+     "arm": "a_shimmer"
+    }
+   },
+   "required": [
+    "reason"
+   ],
+   "text": {
+    "none": "rows file keeps the reason only; reply text is in the run folders, no reader declared"
+   },
+   "drops": [
+    {
+     "name": "abstain",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "abstain"
+    },
+    {
+     "name": "empty",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "empty"
+    },
+    {
+     "name": "missing",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "missing"
+    },
+    {
+     "name": "outside_label_set",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "outside_label_set"
+    }
+   ]
+  },
+  "d_quote_fallback": {
+   "records": {
+    "layout": "jsonl_rows",
+    "input": "rows_local",
+    "item_field": "item_id",
+    "where": {
+     "arm": "d_quote_fallback"
+    }
+   },
+   "required": [
+    "reason"
+   ],
+   "text": {
+    "derived_from": [
+     "a_shimmer",
+     "b_b1"
+    ]
+   },
+   "drops": [
+    {
+     "name": "abstain",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "abstain"
+    },
+    {
+     "name": "empty",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "empty"
+    },
+    {
+     "name": "missing",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "missing"
+    },
+    {
+     "name": "outside_label_set",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "outside_label_set"
+    }
+   ]
+  },
+  "b_b1": {
+   "records": {
+    "layout": "jsonl_rows",
+    "input": "rows_local",
+    "item_field": "item_id",
+    "where": {
+     "arm": "b_b1"
+    }
+   },
+   "required": [
+    "reason"
+   ],
+   "text": {
+    "none": "rows file keeps the reason only; reply text is in the run folders, no reader declared"
+   },
+   "drops": [
+    {
+     "name": "abstain",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "abstain"
+    },
+    {
+     "name": "empty",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "empty"
+    },
+    {
+     "name": "missing",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "missing"
+    },
+    {
+     "name": "outside_label_set",
+     "kind": "rows_where",
+     "path": "reason",
+     "equals": "outside_label_set"
+    }
+   ]
+  },
+  "e_cloud": {
+   "records": {
+    "layout": "jsonl_rows",
+    "input": "rows_cloud",
+    "item_field": "item_id",
+    "where": {
+     "arm": "e_cloud"
+    }
+   },
+   "required": [
+    "outcome"
+   ],
+   "text": {
+    "none": "rows file keeps the outcome only; reply text is in the cloud run folder, no reader declared"
+   },
+   "drops": [
+    {
+     "name": "abstain_A",
+     "kind": "rows_where",
+     "path": "outcome",
+     "equals": "A"
+    },
+    {
+     "name": "failed_F",
+     "kind": "rows_where",
+     "path": "outcome",
+     "equals": "F"
+    }
+   ]
+  }
+ },
+ "measures": [
+  {
+   "name": "budgeted_accuracy",
+   "needs": {
+    "*": [
+     "reason"
+    ],
+    "e_cloud": [
+     "outcome"
+    ]
+   }
+  },
+  {
+   "name": "full_coverage_accuracy",
+   "needs": {
+    "*": [
+     "reason"
+    ],
+    "e_cloud": [
+     "outcome"
+    ]
+   }
+  },
+  {
+   "name": "per_class_recall_balanced_accuracy",
+   "needs": {
+    "*": [
+     "reason"
+    ],
+    "e_cloud": [
+     "outcome"
+    ]
+   }
+  },
+  {
+   "name": "paired_bootstrap_mcnemar",
+   "arms": [
+    "d_quote_fallback",
+    "b_b1",
+    "e_cloud"
+   ],
+   "arms_reason": "prereg section 5: three comparisons; the pipeline alone is shown beside, never compared",
+   "needs": {
+    "*": [
+     "reason"
+    ],
+    "e_cloud": [
+     "outcome"
+    ]
+   }
+  },
+  {
+   "name": "b3_descriptive_pairs",
+   "arms": [
+    "a_shimmer"
+   ],
+   "arms_reason": "prereg section 5: kept pairs, settled pairs and pairs proposed are B3 lines",
+   "needs_inputs": [
+    "b3_pairs_report"
+   ],
+   "needs": {
+    "*": [
+     "reason"
+    ]
+   }
+  }
+ ],
+ "report_counts": [
+  {
+   "arm": "d_quote_fallback",
+   "name": "rule2_applied",
+   "input": "quote_report",
+   "find": "quote_counts.rule2_applied"
+  },
+  {
+   "arm": "d_quote_fallback",
+   "name": "rule2_kept_shimmer",
+   "input": "quote_report",
+   "find": "quote_counts.rule2_kept_shimmer"
+  },
+  {
+   "arm": "d_quote_fallback",
+   "name": "rule2_took_b1",
+   "input": "quote_report",
+   "find": "quote_counts.rule2_took_b1"
+  },
+  {
+   "arm": "d_quote_fallback",
+   "name": "final_unreadable",
+   "input": "quote_report",
+   "find": "quote_counts.final_unreadable"
+  }
+ ],
+ "runner_call": "The n41 scoring request runs the CLI as step S0, before the first scorer call, with --input set_ids=SET14 --input rows_local=ROWS_N41_LOCAL.jsonl --input rows_cloud=ROWS_N41_CLOUD.jsonl --input quote_report=QUOTE_REPORT.json --input b3_pairs_report=PAIRS.json and one --absent ARM=IDS.json per --missing-* or --never-run-* list; exit 3 is a STOP with the red lines in the result file. cd_fresh_paired.py is pinned (6850889) and is not edited; a later version calls require() at the start of main()."
+}

@@ -582,3 +582,7 @@ before role B's freeze (D-398 item A).
   which causes") as excluding a parent; if the release's labels count an ancestor that is also a
   parent as valid, the engine is wrong on those items. Not checked against any label (no data);
   recorded so the report can name it.
+
+### Note 2026-12-03 09:46 +0300 (D-1289): the causal Shimmer pass commit
+
+The causal Shimmer pass (arm E, then QS composed in Python) runs at 35ecbe911bae93f576e1f5553f4d3343c1e661e1 (tag causal-shimmer-35ecbe91), version label "new Shimmer 35ecbe91". The 35 rows of this section re-hashed LF-folded at 7eef5b61 and 35ecbe91: 0 differ at both. Reason: the D-1277 fixes merged at 35ecbe91 after the B1 pass; they do not touch the causal path. Written before any causal Shimmer reply or figure.

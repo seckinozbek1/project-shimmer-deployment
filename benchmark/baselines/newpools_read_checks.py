@@ -784,6 +784,81 @@ def test_cd_first():
 
 
 # ---------------------------------------------------------------------------
+# np_cd_n41_14: ContraDoc with the new Shimmer on cd_fresh_60_41 to _54 (CONTRADOC_NEWSHIMMER_PREREG sections 2 and 8),
+# read the np_cd way under a reading and a declared set of its own; its shipped set entry is TO_FILL 4 there, so the
+# declared_set proofs use a fixture entry (14 documents, 14 items, pins over fixture ids)
+
+N41 = ("np_cd_n41_14", "cd_fresh_60_n41_14", 14)
+
+
+def n41_declared_config(folder, shipped_raw):
+    """A fixture copy of the shipped declarations with a cd_fresh_60_n41_14 entry shaped like cd_fresh_60_first20's
+    (14 documents, 14 items, pins over the fixture ids df00 to df13 and cf00 to cf13)."""
+    value = json.loads(shipped_raw)
+    _reading, set_name, n = N41
+    model = next(s for s in value["sets"] if s["name"] == "cd_fresh_60_first20")
+    docs = ["df%02d" % i for i in range(n)]
+    items = ["cf%02d" % i for i in range(n)]
+    entry = dict(model, name=set_name, documents=n, items=n, source="fixture: CONTRADOC_NEWSHIMMER_PREREG sections 2 and 8",
+                 pins=[{"over": over, "forms": [form], "sha256": gate_score.id_list_digest(ids, form)}
+                       for over, ids in (("document_ids", docs), ("item_ids", items)) for form in ("joined", "lines")])
+    value["sets"] = [s for s in value["sets"] if s["name"] in ("cd_fresh_60_first20",)] + [entry]
+    path = Path(folder) / "declared_n41.json"
+    path.write_text(json.dumps(value), encoding="utf-8")
+    return path
+
+
+def test_cd_n41():
+    npr.register()
+    reading, set_name, n = N41
+    t = beta_read.READINGS
+    e = t[reading]
+    check("N41 proof 1: %s is registered for %s, contradoc, document clusters, 14 documents in its sample line" % (reading, set_name),
+          e["set_name"] == set_name and e["benchmark"] == "contradoc" and e["setting"] is None and e["cluster"] == "document"
+          and e["sample"].startswith("14 documents, 14 items"), e)
+    check("N41 proof 2: %s differs from cd only in set name and sample line" % reading,
+          {k: v for k, v in e.items() if k not in ("set_name", "sample")} == {k: v for k, v in t["cd"].items() if k not in ("set_name", "sample")}
+          and e is not t["cd"])
+    check("N41 proof 3: the earlier first-N readings keep their sets",
+          (t["np_cd_first20"]["set_name"], t["np_cd_first40"]["set_name"]) == ("cd_fresh_60_first20", "cd_fresh_60_first40"))
+    check("N41 proof 4: both CLIs take the reading", reading in fr._set_parser().format_help() and reading in qr._set_parser().format_help())
+    asked = []
+
+    def record(set_file, benchmark, name, path=None):
+        asked.append((benchmark, name))
+        raise ValueError("stop after the name")
+
+    with tempfile.TemporaryDirectory() as tmp, patch.object(gate_score, "declared_set", record):
+        why = caught(lambda: npr.read_cloud([{"reading": reading, "set_file": "S", "keys": ["k"], "prompts": "P", "runs": {}}],
+                                            Path(tmp) / "n41.json", k=1))
+    check("N41 proof 5: the cloud arm asks for cd_fresh_60_n41_14 itself", asked == [("contradoc", set_name)], (asked, why))
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = n41_declared_config(tmp, gate_score.CLOUD_SETS_PATH.read_text(encoding="utf-8"))
+        f14, f20 = cd_first_set_file(tmp, n, "n41.json"), cd_first_set_file(tmp, 20, "first20.json")
+        with patch.object(gate_score, "frozen_set_ids", lambda: (set(), set())):
+            try:
+                got = gate_score.declared_set(f14, "contradoc", set_name, path=cfg)["name"]
+            except ValueError as exc:
+                got = "refused: %s" % exc
+            twenty = caught(lambda: gate_score.declared_set(f20, "contradoc", set_name, path=cfg))
+            back = caught(lambda: gate_score.declared_set(f14, "contradoc", "cd_fresh_60_first20", path=cfg))
+    check("N41 proof 6: a 14-document file is accepted as cd_fresh_60_n41_14 under a declared entry", got == set_name, got)
+    check("N41 proof 7: a 20-document file is refused as cd_fresh_60_n41_14 by its count",
+          twenty is not None and "holds 20 items in 20 documents" in twenty and "holds 14 in 14" in twenty, twenty)
+    check("N41 proof 8: the 14-document file is refused as cd_fresh_60_first20",
+          back is not None and "holds 14 items in 14 documents" in back, back)
+    with tempfile.TemporaryDirectory() as tmp:
+        npr.unregister()
+        try:
+            gone = caught(lambda: npr.read_cloud([{"reading": reading, "set_file": "S", "keys": ["k"], "prompts": "P", "runs": {}}],
+                                                 Path(tmp) / "gone.json", k=1))
+        finally:
+            npr.register()
+    check("N41 proof 9 (neutralised registration): without register the reading is refused by name",
+          gone is not None and "np_cd_n41_14" in gone, gone)
+
+
+# ---------------------------------------------------------------------------
 
 
 def main():
@@ -795,6 +870,7 @@ def main():
     test_sem()
     test_al1_sem()
     test_cd_first()
+    test_cd_n41()
     print("%d of %d checks failed" % (len(FAILED), COUNT[0]) if FAILED else "all %d checks ran clean" % COUNT[0])
     return 1 if FAILED else 0
 

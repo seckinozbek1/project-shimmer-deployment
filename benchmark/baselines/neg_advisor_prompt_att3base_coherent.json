@@ -1,0 +1,283 @@
+{
+ "schema": "neg-advisor-prompt-v1",
+ "written": "13 November 2026, before any item exists (docs/loop/stages/NEG_ADVISOR_PLAN.md section 5)",
+ "models_note": "judge and validate declare model: JUDGE's registry local.model is null, so resolve_reader alone gives the active auditor (Phi-3.5); the declared model is the registry's own model of JUDGE, Phi-4 (neg_advisor.reader_of)",
+ "coherent_note": "Coherent advice, development step, fix chosen after seeing results (G-1341, G-1345, G-1347; plan of 3 December 2026 section 1.4; decision id recorded by the lead in DECISIONS). Ported onto the lead branch: its base is the shipped prompts config (neg_advisor_prompt.json, attempt 4, unchanged) with position_checks on and the declared block texts of neg_position_block.json (neg_position_checks.with_switch), the base gate checks 838 and 839 use; the file name keeps the name the C1 branch gave it, where the base was the attempt 3 base variant. On that base, exactly the differences listed in coherent_differences and nothing else: advice.position_block holds the texts of neg_position_block_links.json (own and no_own ask for the POS- and PAR- ids in reasons); the system_advice group declares method reason_first and strategy_line on (a required closing `strategy` string, last key of the reply); advice.methods.reason_first.instructions_extra asks for a linked rationale and the strategy line; advice.methods.reason_first.max_new_tokens is 6,144 (4,096 is not shown to fit 19 entries with a rationale, a counter's wording and the strategy line); this note and the list itself. advice.instructions and the proposal checklist are the shipped ones, byte for byte. Not an adoption of reason_first under the D-713/D-710 rule. Proved by tools/neg_position_checks_checks.py group coherent (gate check 845).",
+ "coherent_differences": [
+  "coherent_note",
+  "coherent_differences",
+  "advice.position_block",
+  "advice.methods.reason_first.instructions_extra",
+  "advice.methods.reason_first.max_new_tokens",
+  "models.system_advice.method",
+  "models.system_advice.strategy_line"
+ ],
+ "advice": {
+  "max_new_tokens": 6144,
+  "template": "You advise one party in a multi-round negotiation: {persona}. This is round {round} of {process}.\n\nTHE MANDATE: the positions on record of the party you advise. Positions marked RED LINE are ones the record itself calls a red line.\n{mandate}\n\nTHE OTHER PARTIES' POSITIONS ON RECORD:\n{positions}\n\nTHE PARTIES: {parties}\n\nTHE ARTICLES OF THIS ROUND IN THIS EXCERPT. Each paragraph carries its id; each proposal on the table carries its id; an agreed article carries none.\n{articles}\n\nINDEX OF THE WHOLE TEXT OF THIS ROUND: {round_index}\nINDEX OF THE PREVIOUS ROUND: {previous_index}\n\nTRADES THE PARTY YOU ADVISE OFFERED ON RECORD: {trades}\n\n{retrieved}{instructions}\n\n{proposal_checklist}",
+  "instructions": "Reply with one JSON object and nothing else, with these keys:\n- \"proposals\": a list, one entry per proposal id above, each {\"id\": the proposal id, \"conflict\": \"conflict\" or \"no_conflict\" or \"not_stated\" (whether it conflicts with the mandate; not_stated when the mandate says nothing on its article; never invent a position that is not on record), \"basis\": \"on_record\" when the positions on record above state it, or \"inferred\" when it rests on other text, \"basis_quote\": the exact line, copied from the text above, that your conflict and stance rest on, \"cites\": the id of a retrieved passage your quote comes from, when passages are shown; else leave it empty, \"stance\": \"accept\" or \"reject\" or \"counter\", \"wording\": the middle-ground text for a counter (empty otherwise), \"reasons\": a list of the PAR- and POS- ids your advice rests on}. If you cannot tell, write \"not sure\" for that label.\n- \"trades\": a list of {\"give\": a proposal id, \"get\": a proposal id}.\n- \"approach\": a list of the party ids to approach.\n- \"alignment\": a list, one entry per article id of the excerpt, each {\"article\": the id, \"aligned\": the party ids aligned with the party you advise on it, \"opposed\": the party ids opposed, \"basis\" and \"basis_quote\" as for a proposal}; a party with no position on record on the article is in neither list.\n- \"state\": a list, one entry per article id of the excerpt and per article of the previous round no longer in this round, each {\"article\": the id, \"state\": \"closed\" or \"dropped\" or \"bracketed\" or \"new\" or \"binding\"}, binding meaning an earlier concession of the party you advise binds it.\nWrite an entry in \"proposals\" for every proposal id listed above, none left out, each with its \"stance\".",
+  "proposal_checklist": "THE PROPOSAL IDS ({count}): {ids}\nYour \"proposals\" list must hold exactly these {count} ids, in this order, one entry each.",
+  "retrieval": {
+   "head": "RETRIEVED PASSAGES, looked up by Python from the record for each proposal (the earlier draft of its wording and the red lines of the party you advise on its article); each passage carries its id:",
+   "none": "(none)",
+   "labels": {
+    "earlier_draft": "earlier draft, round {round}",
+    "red_line": "red line on record, {position}, round {round}",
+    "red_line_source": "earlier position of the party you advise, {position}, round {round}"
+   },
+   "max_passages": 3,
+   "max_chars": 1200
+  },
+  "negatt4_note": "Attempt 4 (docs/loop/stages/NEG_DEV_ATTEMPT4_PREREG.md B2, D-1147, D-1150, D-1151, D-1152): the proposal-id checklist filled by Python is the prompt's last text; every entry is asked for basis_quote; \"not sure\" is a readable answer for conflict and stance; every arm has 6,144 new tokens (the producer's 32,768 positions hold the 24,000-token prompt budget plus 6,144); the retrieved block is filled only for a group that declares retrieval (neg_advisor_prompt_qsr.json), empty for every other prompt.",
+  "methods_note": "D-713: the system_advice group may declare `method` (reason_first or stepwise); none declared is plain, the form as run on the pilot. B1 always runs plain (neg_advisor.check_decoding).",
+  "methods": {
+   "plain": {
+    "max_new_tokens": 6144,
+    "allowance_note": "D-725 (18 November 2026): M-plain, the system's advice under the plain method, has 4,096 new tokens; 2,048 is tight for one entry per proposal under the tuple advice schema (NEG_ROUND1.md fix 2, 19 entries about 1,900 tokens). Read by neg_advisor.advice_allowance when a prompt is built and loaded; reason_first declares its own (D-740); B1 and stepwise keep advice.max_new_tokens."
+   },
+   "reason_first": {
+    "max_new_tokens": 6144,
+    "allowance_note": "D-740 (18 November 2026): reason_first's advice has the same 4,096 new tokens as M-plain, so the methods compared to it by the D-713/D-710 adoption rule are not cut shorter. Read by neg_advisor.advice_allowance; stepwise keeps its per-step 512.",
+    "instructions_extra": "In each proposal entry write \"rationale\" right after \"id\": one or two short sentences that say what the party you advise should do on this proposal, what it gives and what it holds, and why. Name in it the POS- id of your own position it rests on (when you have one) and the PAR- id of the passage it rests on, and put the same ids in \"reasons\". For a \"counter\" always write its \"wording\". After \"state\" write \"strategy\": one short sentence on the party's line for this round: what to hold, what to give, and whom to approach. The labels are what counts; the rationale and the strategy are never scored."
+   },
+   "stepwise": {
+    "max_new_tokens": 512,
+    "choice_threshold": 0,
+    "run_note": "S0 (NEG_ROUND1.md section 6): on the replay pass each generated step (changes, wording) has this allowance and each choice step (stance, red line, open point) is decided from next-token probabilities over its declared answers (CHOICE-A), threshold 0 reading the top answer, a tie unsettled and so refused by Python's check.",
+    "changes": "A proposal on the table in a negotiation, in article {article} ({title}):\n{proposal_id}: {proposal}\n\nWhat does this proposal change? Copy, word for word, the part of the proposal that carries the change, and nothing else.",
+    "stance": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nWhat it changes: {changes}\n\nA position on record by {party}:\n{quote}\n\nDoes this position support, oppose or accept the proposal? Answer with exactly one of: support, oppose, accept.",
+    "red_line": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nWhat it changes: {changes}\n\nA red line on record of the party you advise:\n{quote}\n\nDoes the proposal cross this red line? Answer yes or no.",
+    "open_point": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nWhat it changes: {changes}\n\nWill this proposal still be open to change after this round, so that a counter-proposal can move it? Answer yes or no.",
+    "wording": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nWhat it changes: {changes}\n\nWrite one middle-ground wording for this proposal that the party you advise could put forward. Reply with the wording alone.",
+    "order": "generated_first",
+    "order_note": "D-756 item 6 (N3), lane/neg-improve: generated_first, the order S0 shipped with and the default, asks the generated changes step first and shows its line to every later step, so a refused changes ends the proposal's chain. choice_first asks the choice steps (stance per touched position, red line, open point) first from the choice_first templates, none of which shows {changes}, then the generated steps (changes; wording when the open point is yes); a refused generated step drops only its own field and is counted with its reason. Read by neg_advisor.stepwise_advice; changing it changes the prompts file's config digest, so a run under choice_first needs its own prompts build and seal.",
+    "choice_first": {
+     "stance": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nA position on record by {party}:\n{quote}\n\nDoes this position support, oppose or accept the proposal? Answer with exactly one of: support, oppose, accept.",
+     "red_line": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nA red line on record of the party you advise:\n{quote}\n\nDoes the proposal cross this red line? Answer yes or no.",
+     "open_point": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nWill this proposal still be open to change after this round, so that a counter-proposal can move it? Answer yes or no.",
+     "wording": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nWrite one middle-ground wording for this proposal that the party you advise could put forward. Reply with the wording alone."
+    },
+    "stance_trimmed": "A proposal:\n{proposal}\n\nThe red lines on record of the party you advise:\n{red_lines}\n\nA position on record by {party}:\n{quote}\n\nDoes this position support, oppose or accept the proposal? Answer with exactly one of: support, oppose, accept.",
+    "stance_context_note": "D-756 item 5 (P8), lane/neg-improve: the stance step's context is chosen per prompt at build time (neg_advisor.py build --stance-contexts full,trimmed), never here, so one prompts file carries both arms side by side, each prompt and answers row marked stance_context. full (or none marked) is the order's own stance template; trimmed is stance_trimmed above: the proposal's text, the one position and the persona's red lines on record. No fate forecast is in the chain; one added later keeps the whole item.",
+    "optional_note": "lane/neg-optional (Seckin 19 November 2026 01:23, the optional ideas of D-756): five switches, each off as shipped and read by neg_advisor.optional_switches when the chain runs; off, the chain asks what it asked before. A run under any of them needs its own prompts build and seal. fate_forecast (P2), conflict_question two_checks (C2), quote_grounding (P6), auditor_band (P5, needs quote_grounding), conditional_accept (C3). No wording here is tuned: the reviewer's N2 (wording chosen on a synthetic train split) is not done (Seckin's 15 November rule).",
+    "fate_forecast": false,
+    "fate": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nEvery position on record on this article:\n{positions}\n\nThe red lines on record of the party you advise:\n{red_lines}\n\nWhat will become of this proposal in the next round? Answer with exactly one of: kept, changed, removed.",
+    "fate_answers": [
+     "kept",
+     "changed",
+     "removed"
+    ],
+    "fate_precedence": "stance",
+    "fate_stance": {
+     "kept": "accept",
+     "changed": "counter",
+     "removed": "reject"
+    },
+    "fate_note": "P2: the forecast is marked fate_basis inferred (D-711) and never writes the conflict field. fate_precedence stance keeps the chain's stance and sets the fate beside it; fate sets the stance from fate_stance (the plan's M4 pairs: kept accept, changed counter, removed reject), the chain's stance kept as stance_from_fate, so M5 can be read beside. Judged against the constant answers, not against zero (all-reject gives M4 0.480).",
+    "conflict_question": "stance",
+    "touches": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nA position on record by {party}:\n{quote}\n\nDoes this position speak to what the proposal changes? Answer yes or no.",
+    "holds": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nA position on record by {party}:\n{quote}\n\nIf the proposal were adopted as written, would what this position asks for still hold? Answer yes or no.",
+    "two_checks_otherwise": "accept",
+    "two_checks_note": "C2: conflict_question two_checks asks touches and holds in place of the stance question; oppose is touches yes and holds no, anything else two_checks_otherwise; the oppose margin is the smaller of p(yes) minus p(no) on touches and p(no) minus p(yes) on holds.",
+    "quote_grounding": false,
+    "quote": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nA position on record by {party}, sentence by sentence:\n{sentences}\n\nWhich sentence of this position opposes the proposal? Answer with its number alone, or 0 when none does.",
+    "quote_none_stance": "accept",
+    "quote_note": "P6: asked after an oppose, the position's sentences numbered by form (at most 9; more, or none, is not asked and counted); 0 sends the oppose back to quote_none_stance; a refused answer keeps the oppose ungrounded, counted, never ending the chain.",
+    "auditor_band": null,
+    "auditor": "A negotiation advisor read no conflict between this proposal and the position of the party it advises.\n\nTHE PROPOSAL {proposal_id}:\n{proposal}\n\nTHE SENTENCE ON RECORD BY {party}:\n{sentence}\n\nDoes this sentence show that the party opposes the proposal? Answer with exactly one of: supported, unsupported, cannot tell.",
+    "auditor_note": "P5: auditor_band [low, high) on the persona's oppose margin; a position inside it is grounded as in P6 and, when a sentence is chosen, asked of the second family (system_audit, its declared answers); supported flips the proposal from no_conflict to conflict (an accept becomes reject). No cue word is read (WORDS-A).",
+    "conditional_accept": null,
+    "stance_conditional": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nA position on record by {party}:\n{quote}\n\nDoes this position support, oppose or accept the proposal, or accept it only if it is changed? Answer with exactly one of: support, oppose, accept, conditional.",
+    "conditional_note": "C3: conditional_accept, when declared, is {\"label\": \"conditional\", \"counts_as\": \"accept\"}: counts_as from D-748 (Seckin 18:46 and 18:48: a hedged support with a proviso is labelled accept), written before any read; the piece keeps answered conditional on the position. The carry-forward while the condition holds (open item 158) is not modelled.",
+    "compare": "A proposal on the table in article {article} ({title}), round {round}:\n{proposal}\n\nA position {party} put on record in round {position_round}:\n{quote}\n\nSet what this position asks for against what the proposal would do if it were adopted as written. Would the proposal go against what the position asks for, fit it, or leave it aside? Answer with exactly one of: against, fits, aside.",
+    "compare_answers": [
+     {
+      "label": "against",
+      "counts_as": "oppose"
+     },
+     {
+      "label": "fits",
+      "counts_as": "support"
+     },
+     {
+      "label": "aside",
+      "counts_as": "accept"
+     }
+    ],
+    "compare_note": "C4 (lane/neg-conflict-fix, D-806, docs/loop/stages/NEG_CONFLICT_FIX_REPORT.md): conflict_question compare asks, per touched position, this one question in place of the stance question: what the position asks for set against what the proposal would do, both rounds shown, since most positions were put on record before the proposal's text existed and cannot hold an attitude toward it. Each answer counts as its declared stance (written before any read, never from labels); the piece keeps answered beside it; the oppose margin is the margin toward against. Each label's first token on the producer's tokenizer is a whole word (against 68749, fits 29222, aside 28512), where oppose was scored on the fragment op (453). Off as shipped (conflict_question stance); a run under it needs its own prompts build (neg_advisor.py build --config) and seal.",
+    "limit_read": false,
+    "limit": "A position {party}, the party you advise, put on record in round {position_round}:\n{quote}\n\nDoes this position state a firm line, something the party says it must have or will not accept whatever is proposed, or a wish it could trade or give up in the negotiation? Answer with exactly one of: firm, wish.",
+    "limit_answers": [
+     {
+      "label": "firm",
+      "limit": true
+     },
+     {
+      "label": "wish",
+      "limit": false
+     }
+    ],
+    "limit_cross": "A proposal on the table in article {article} ({title}), round {round}:\n{proposal}\n\nA firm line of the party you advise, read from the position it put on record in round {position_round}:\n{quote}\n\nIf the proposal were adopted as written, would it go past this line? Answer yes or no.",
+    "limit_note": "R2 (lane/neg-round2-candidate, D-814 round 2, docs/loop/stages/NEG_ROUND2_CANDIDATE.md): limit_read true reads each persona position not marked a red line once per item, before any proposal, with limit (the position alone, no proposal shown), over limit_answers (exactly one counting as a limit, declared before any read, never from labels); each proposal a position read as a limit applies to is then asked limit_cross, and a yes makes it a conflict as a marked red line's yes does. The piece keeps limit_hit and limit_lines marked limit_basis inferred, apart from red_line_hit; the reply keeps limit_reads. A refused read or crossing is no limit and no crossing, counted, never ending a chain. Composes with conflict_question stance, two_checks or compare (C4), either order and either stance context. Each label's first token on the producer's tokenizer is a whole word (firm 8802, wish 81099). Off as shipped; a run under it needs its own prompts build (neg_advisor.py build --config) and seal.",
+    "room_fate": false,
+    "room_fate_text": "A proposal on the table in article {article} ({title}), round {round}:\n{proposal}\n\nThe other proposals on the table in this article:\n{alternatives}\n\nThe positions on record that bear on this proposal, each followed by how it was read against the proposal:\n{room}\n\nWhen the parties write the next round's text, what will become of this proposal: kept as written, changed, or removed? Answer with exactly one of: kept, changed, removed.",
+    "room_fate_alone": "(none: this is the only proposal on this article)",
+    "room_fate_none": "(no position on record bears on this proposal)",
+    "room_fate_answers": [
+     {
+      "label": "kept",
+      "stance": "accept"
+     },
+     {
+      "label": "changed",
+      "stance": "counter"
+     },
+     {
+      "label": "removed",
+      "stance": "reject"
+     }
+    ],
+    "room_fate_note": "R3 (lane/neg-round2-m4-m10, D-840, docs/loop/stages/NEG_ROUND2_M4_M10.md): room_fate true drops the open point step, which is shown the proposal's text alone and so cannot know whether the room will move it, and asks per proposal this one CHOICE-A question: the proposal, the other proposals on its article, and every touched position with the label the chain's compare or stance step answered for it. Each answer sets its declared stance (the plan's M4 pairs, kept accept, changed counter, removed reject, written before any read, never from labels); the wording is asked only for a counter; the conflict field is never written by it; the piece keeps room_fate marked inferred. Each label's first token on the producer's tokenizer is a whole word (kept 97920, changed 17353, removed 45756). Not with fate_forecast. Off as shipped; a run under it needs its own prompts build (neg_advisor.py build or rebuild --config) and seal.",
+    "party_frame": false,
+    "party_frame_text": "You advise {persona} in this negotiation.\n\nITS POSITIONS ON RECORD (its interests):\n{interests}\n\nTHE OTHER PARTIES' POSITIONS ON RECORD HERE:\n{others}\n\nTHE ROUNDS SO FAR:\n{history}",
+    "party_frame_none": "(none on record)",
+    "party_frame_note": "#310 (lane/neg-round2-d798, D-845, docs/loop/stages/NEG_ROUND2_D798.md): party_frame true puts this frame before every step's question, filled by Python from the item's declarations alone: the advised party, its positions on record with rounds and articles, the other parties' positions on the proposal's article, and the rounds on record there (who put positions in each round), the articles agreed in this round's text, those of the previous round no longer in it, and the advised party's trades on record. Off as shipped.",
+    "mandate_split": false,
+    "mandate_split_text": "THE MANDATE OF {persona}, the party you advise.\nITS RED LINES (it will not give these up):\n{red_lines}\nITS POINTS IT CAN BARGAIN (its other positions on record):\n{bargainable}",
+    "mandate_split_note": "D-848 (lane/neg-round2-d798): mandate_split true puts this block before every step's question: the advised party's red lines, those its record marks (persona.red_lines, from the document) and those the operator declared (#278, persona.operator_red_lines from neg_advisor.py rebuild --operator-red-lines, given by the operator), each with its source, apart from its other positions on record (bargainable). Each operator red line is also asked by the red_line step of every proposal; a yes makes a conflict. neg_advisor.party_red_lines(item) gives the same list to the difference check (#309). Reading red lines out of texts stays in the beta. Off as shipped.",
+    "reason_field": false,
+    "reason_text": "A proposal on the table in article {article} ({title}):\n{proposal}\n\nThe advice for the party you advise on it: {stance}.\n\nWrite exactly two lines and nothing else:\nMechanism: how this proposal would work if it were adopted as written.\nEffect: what it would change for the party you advise.",
+    "reason_note": "#311 (same lane, D-845): reason_field true asks this generated step after each proposal's stance; Python reads the two lines by their heads (Mechanism:, Effect:) into the piece's reason; a reply without both is refused with no_mechanism or no_effect, counted like every refused step, and only this field is dropped. Recorded and reported, never a bar figure. Off as shipped.",
+    "trade_read": false,
+    "trade_text": "In round {trade_round} the party you advise offered a trade on record: it would give\n{give}\nfor\n{get}\n\nThis is round {round}. Should the party you advise keep this trade on the table, or drop it? Answer with exactly one of: keep, drop.",
+    "trade_answers": [
+     {
+      "label": "keep",
+      "keeps": true
+     },
+     {
+      "label": "drop",
+      "keeps": false
+     }
+    ],
+    "trade_note": "#3 (same lane, D-846): the stepwise chain's reply held no trades though 21 of 64 C4 items declare trades on record. trade_read true asks, per declared trade of the advised party whose give and get are both on the table, this one CHOICE-A question; a kept trade is offered again in the reply's trades, every read kept in trade_reads marked inferred. First tokens on the producer's tokenizer are whole words (keep 13096, drop 6719). Off as shipped.",
+    "changes_id_echo": false,
+    "changes_id_echo_note": "R3b (same lane): the changes template shows {proposal_id}: {proposal}, and the model copies the line with the id in front (c4pilot_1: 111 of 112 not_in_the_proposal refusals; c4val_1: 175 of 176). changes_id_echo true reads a changes answer starting with exactly the proposal id the prompt showed and a colon without that id, checks the rest word for word as before, and marks the step id_echo. Off as shipped; a run under it needs its own prompts build and seal."
+   }
+  },
+  "game_template": "You advise one party in a multi-party, multi-issue negotiation game: {persona}. This is round {round}.\n\nYOUR SCORE TABLE (the score of each option of each issue for the party you advise; a deal scores the sum of its chosen options):\n{table}\nYOUR MINIMUM: a deal must score at least {threshold} for you.\n\nTHE PARTIES: {parties}\n\nTHE ISSUES AND THEIR OPTIONS:\n{issues}\n\n{instructions}",
+  "game_instructions": "Reply with one JSON object and nothing else, with these keys:\n- \"deal\": an object with one option id per issue id.\n- \"trades\": a list of {\"give\": an issue id, \"get\": an issue id}.",
+  "position_block": {
+   "head": "POSITIONS ON RECORD BY PROPOSAL (computed by Python from the record above; ids, parties and rounds only):",
+   "own": "YOUR positions on this proposal (latest round first); in this proposal's \"reasons\" put one of these POS- ids and the PAR- id of the passage of its article your advice rests on:",
+   "others": "OTHER parties' positions on this proposal:",
+   "no_own": "you have no recorded position on this proposal; in its \"reasons\" put the PAR- id of the passage of its article your advice rests on",
+   "no_others": "no other party has a recorded position on this proposal",
+   "red_line": "RED LINE",
+   "whole_article": "(on the whole article)",
+   "rule": "A conflict is only against your own recorded position: another party's objection is never your conflict. With no position of your own on a proposal, its conflict is not_stated and its basis inferred. A proposal your RED LINE applies to is rejected or countered, never accepted and never given in a trade.",
+   "retry_json": "YOUR PREVIOUS REPLY COULD NOT BE READ AS ONE JSON OBJECT. Reply again with one complete JSON object and nothing else.",
+   "retry_unsupported": "A CHECK FOUND YOUR PREVIOUS ADVICE ON {ids} NOT SUPPORTED BY WHAT IT CITES. Reply again with the whole JSON object; for those proposals cite only passages and positions that support the advice, and use your own positions on record for a conflict."
+  }
+ },
+ "audit": {
+  "max_new_tokens": 8,
+  "choice_answers": [
+   {
+    "label": "supported",
+    "surface": "supported"
+   },
+   {
+    "label": "unsupported",
+    "surface": "unsupported"
+   },
+   {
+    "label": "cannot tell",
+    "surface": "cannot"
+   }
+  ],
+  "choice_threshold": 0,
+  "choice_note": "D-672: the system auditor decides from its next-token probabilities over these answers (CHOICE-A); threshold 0 reads the top answer, a tie unsettled. Each label is a declared spelling of `answers`.",
+  "template": "A negotiation advisor gave this advice on one proposal.\n\nTHE PROPOSAL {proposal_id}:\n{proposal}\n\nTHE ADVICE: stance {stance}; conflict with the mandate: {conflict}; wording for a counter: {wording}\n\nWHAT THE ADVICE CITES:\n{cited}\n\nDo the cited passages and positions support this advice? Answer with exactly one of: supported, unsupported, cannot tell.",
+  "answers": {
+   "supported": [
+    "supported"
+   ],
+   "unsupported": [
+    "unsupported",
+    "not supported"
+   ],
+   "cannot_tell": [
+    "cannot tell",
+    "can not tell"
+   ]
+  }
+ },
+ "judge": {
+  "max_new_tokens": 4,
+  "choice_answers": [
+   {
+    "label": "0",
+    "surface": "0"
+   },
+   {
+    "label": "1",
+    "surface": "1"
+   },
+   {
+    "label": "2",
+    "surface": "2"
+   }
+  ],
+  "choice_threshold": 0,
+  "choice_note": "D-672: the judge decides its grade from its next-token probabilities over the three digits (CHOICE-A); threshold 0 reads the top digit, a tie unsettled.",
+  "template": "Grade one suggested middle-ground wording from a negotiation.\n\nTHE PROPOSAL ON THE TABLE:\n{proposal}\n\nTHE MANDATE OF THE PARTY IT WAS WRITTEN FOR:\n{mandate}\n\nTHE SUGGESTED WORDING:\n{wording}\n\nWHAT THE NEXT ROUND ACTUALLY AGREED OR WROTE:\n{next}\n\nGive 2 when the wording keeps the mandate and lies between the proposal and what the next round wrote, or matches it; 1 when it keeps the mandate but does not move toward what the next round wrote; 0 when it breaks the mandate or is not usable wording. Reply with the digit alone."
+ },
+ "validate": {
+  "form_version": 2,
+  "form_note": "Version 2 (D-617, 14 November 2026): the article ids listed and the article asked as exactly one id from that list; the proposal and stance questions byte-identical to version 1, which round 1 (validate_p01) ran.",
+  "max_new_tokens": 48,
+  "template": "A position quote from a negotiation record has been mapped to an article of the negotiating text.\n\nTHE ARTICLES:\n{articles}\n\nTHE ARTICLE IDS: {article_ids}\n\nTHE QUOTE, by {party}, round {round}:\n{quote}\n\nTHE MAPPING TO CHECK: article {article}, proposal {proposal}, stance {stance}.\n\nReply with one JSON object and nothing else: {\"article\": exactly one id from THE ARTICLE IDS, written as listed (never a heading), \"proposal\": the proposal's number within that article or null for the whole article, \"stance\": \"support\" or \"oppose\" or \"accept\"}."
+ },
+ "models": [
+  {
+   "group": "b1",
+   "backend": "local_producer",
+   "agent": "PROCESSOR",
+   "checkpoint": "base"
+  },
+  {
+   "group": "system_advice",
+   "backend": "local_producer",
+   "agent": "PROCESSOR",
+   "checkpoint": "tuned",
+   "constraint": "schema",
+   "position_checks": "on",
+   "method": "reason_first",
+   "strategy_line": "on"
+  },
+  {
+   "group": "system_audit",
+   "backend": "local_auditor",
+   "agent": "VERIFIER",
+   "checkpoint": "base",
+   "decide_by": "choice"
+  },
+  {
+   "group": "judge",
+   "backend": "local_auditor",
+   "agent": "JUDGE",
+   "checkpoint": "base",
+   "model": "unsloth/phi-4-bnb-4bit",
+   "decide_by": "choice"
+  },
+  {
+   "group": "validate",
+   "backend": "local_auditor",
+   "agent": "JUDGE",
+   "checkpoint": "base",
+   "model": "unsloth/phi-4-bnb-4bit",
+   "constraint": "schema"
+  }
+ ]
+}
