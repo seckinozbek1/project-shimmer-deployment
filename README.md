@@ -46,7 +46,7 @@ set has not been run, and no figure here shows accuracy on unseen documents.
 | Negotiation advice | dev36 development set, 26 items, rerun C2 | (a) 0.558, (b) 0.583, (d) 0.683; its pass line asked (d) at least 0.70, so it was not held | new Shimmer C2 `ce57a0e1` | as for C1 |
 | Negotiation advice | dev36 development set, 26 items, coherent advice C1 | (a) 0.575, (b) 0.575, (d) 0.717, (g) 0.177; development bar not met | new Shimmer C1 `8b0e1adb` | B1 (a) 0.350, (d) 0.283; cloud (a) 0.783, (b) 0.792, (d) 0.833 |
 | Negotiation advice | dev36 development set, 26 items, before the fix | (a) 0.617, (b) 0.625, (d) 0.392 | new Shimmer `814ce7f8` | as above |
-| Causal reasoning (CLadder) | dataset's background sentence added to the input, 144 items | not measured (the causal calculator's smoke check failed) | development step | bare model 26 of 144 right (0.181) against 35 of 144 (0.243) on the old input; it answered fewer items (no answer 89 to 106, exact paired p 0.016) and was not more accurate (p 0.20); cloud not measured |
+| Causal reasoning (CLadder) | dataset's background sentence added to the input, 144 items | not measured (the causal calculator's smoke check failed) | development step | bare model 26 of 144 right (0.181), no answer on 106; cloud not measured |
 | Causal reasoning (Corr2Cause) | development step, fix2, 30 items never read before | causal calculator 4 right, 0 wrong, 26 no answer; quote-checked Shimmer 4 right | development step, not a registered result, not release code | bare model 0 right (no answer on all 30); cloud not measured |
 | Causal reasoning (CLadder) | development measurement, rationale wording fix, the same 20 items as fix1 (fix chosen after results were seen) | causal calculator 3 right, 3 wrong, 14 abstained (fix1 on the same items: 7 right, 1 wrong, 10 abstained, 2 no reply); a step back | development step, not release code | bare model 3 right, quote-checked Shimmer 5 right on the same items; cloud not measured |
 | Causal reasoning (Corr2Cause) | development measurement, rationale wording fix, 20 items (fix chosen after results were seen) | causal calculator 5 right, 2 wrong, 11 abstained, 2 no reply (2 of 40 calls never ran on the machine and count as wrong) | development step, not release code | bare model 0 right (abstained on all 20), quote-checked Shimmer 5 right; cloud not measured |
@@ -67,10 +67,10 @@ less often on the right source than before the fix. A later reading of the same 
 logical, right source, reasonable rationale): C3 26, 4, 11, 4; C2 23, 5, 9, 4; before the fix 12, 10, 19, 6; and from
 the reading before it, cloud model 24, 22, 15, 12 and bare model 23, 6, 6, 4. The readers drift a lot between
 readings (the before-fix arm's coherence moved from 24 to 12), so a sturdier paired reading is planned for the beta.
-On the automatic scores Shimmer is 12 to 17 points behind the cloud model; the project's line is at most 10 points
-behind. The causal rows are development steps, not registered results. The registered CLadder figures carry the
-note "graph withheld: 84 of 144 items not decidable from the input" and are kept on their own row in
-[docs/RESULTS.md](docs/RESULTS.md).
+Compared version by version on the 26 dev36 items, the latest reruns C2 and C3 are 10 to 23 points behind the
+cloud model; the project's line is at most 10 points behind. The causal rows are development steps, not registered results. The registered CLadder figures carry the
+note "graph withheld: 84 of 144 items not decidable from the input" and are not set beside the
+background-sentence row.
 
 Under the project's own rules the steering-subset run (quick subset 0127b080) does
 not count: it is void on integrity, with many items left undecided, and it is well
