@@ -111,24 +111,24 @@ result, where the graph is withheld.
 
 ## How figures are checked
 
-Every figure is checked before it is written: if more than 5 percent of the items lack the system's own answer
-(empty, a default, or withheld), the figure is refused (`tools/coverage_check.py`). Each figure carries a
-label-permutation test (`tools/chance_test.py`). Confidence thresholds are fixed before the measurement they govern;
-where one was chosen afterwards, it was chosen on development items only and is labelled so. A proxy reading, such
+Unanswered items count as wrong, and that full-coverage figure is reported for every arm (since 2 December 2026;
+earlier figures used a 5 percent coverage rule, named where it applies). A label-permutation test
+(`tools/chance_test.py`) is reported where it was run. Confidence thresholds are fixed before the measurement they
+govern; one chosen afterwards is labelled so. A proxy reading, such
 as the model's most likely answer read from saved probabilities, is labelled and never reported as the system's own
 figure. Rules and their origin: [docs/LESSONS.md](docs/LESSONS.md).
 
 ## Fine-tuned local models
 
-Shimmer's local models are also fine-tuned on labelled examples. Qwen2.5-7B-Instruct (the producer, the main
-reading agent), Phi-3.5-mini-instruct (the auditor, a LoRA with a four-class classification head) and Phi-4 (the
-judge) have each been trained with a LoRA adapter on a frozen 4-bit quantised copy of the model (the QLoRA
-method). The producer and auditor adapters use rank 8, alpha 16 and dropout 0.05 on NF4 bases, and the
-producer's loss is computed on the answer tokens only. The training scripts are
-`benchmark/baselines/producer_train.py`, `auditor_train.py` and `judge_train.py`. On 1 December 2026 a
-further Phi-4 adapter was trained by supervised fine-tuning, and a reinforcement-learning (GRPO) adapter was
-then trained from it ([its pre-registration](docs/loop/stages/RL_ADAPTER_READ_PREREG_20261202.md)). The producer's
-checkpoint 168 and the auditor's checkpoint 896 are pinned by hash in `config/final_models.json`.
+Two of Shimmer's local models carry LoRA adapters trained on labelled examples, each on a frozen 4-bit quantised
+copy of the model (the QLoRA method): Qwen2.5-7B-Instruct (the producer, the main reading agent) and
+Phi-3.5-mini-instruct (the auditor, with a four-class classification head). Both adapters use rank 8, alpha 16 and
+dropout 0.05 on NF4 bases, and the producer's loss is computed on the answer tokens only. The producer's checkpoint
+168 and the auditor's checkpoint 896 are pinned by hash in `config/final_models.json`. Phi-4 (the judge) runs
+without an adapter as shipped. Phi-4 adapters were trained in development: on 1 December 2026 one by supervised
+fine-tuning, and a reinforcement-learning (GRPO) adapter from it
+([its pre-registration](docs/loop/stages/RL_ADAPTER_READ_PREREG_20261202.md)). The training scripts are
+`benchmark/baselines/producer_train.py`, `auditor_train.py` and `judge_train.py`.
 
 Pass marks are set before a tuning run is scored: 27 thresholds in
 `benchmark/first_tuning_experiment_v1/README.md`, the producer's selection gates in
@@ -140,11 +140,13 @@ and the Phi-4 adapter's pre-registration. The results, as recorded:
 - Auditor: checkpoint 896 is pinned with its quality gates recorded as not passed (`config/final_models.json`).
 - Phi-4 judge: of two checkpoints in its second attempt, one passed its pass marks in an in-sample reading; it
   stayed below the bare model with reasoning on SciTab (LESSONS, L-11).
-- Phi-4 adapter of 1 December 2026, development data: outside Shimmer, 0.8583 accuracy against 0.7895 for plain
-  Shimmer on 247 SEM-TAB table statements
-  ([pre-registration](docs/loop/stages/ADAPTER_IN_SHIMMER_PREREG_20261202.md)). Loaded inside Shimmer, its
-  first pre-registered reading was ruled not valid by its own rule: 43 of 47 items completed, and the reply
-  records did not carry the adapter's identity. A valid reading inside Shimmer is not measured in this release.
+- Phi-4 adapter of 1 December 2026, development data: outside Shimmer, 0.8583 accuracy on 247 SEM-TAB table
+  statements, where plain Shimmer, the earlier system, scored 0.7895
+  ([pre-registration](docs/loop/stages/ADAPTER_IN_SHIMMER_PREREG_20261202.md)). Loaded inside quote-checked
+  Shimmer, on 218 statements, its reading was ruled not valid by its own rule (43 of 47 tables completed, and the
+  reply records did not carry the adapter's identity); that reading showed no gain from the adapter (0.8578 with
+  it, 0.8624 without). A valid reading inside Shimmer is not measured in this release, and the judge ships
+  without the adapter.
 
 No adapter result here is a claim about unseen documents.
 
