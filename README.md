@@ -22,65 +22,92 @@ draft with tracked changes and margin comments (`scripts/neg_advice_docx.py`).
 Python check that each finding's quotes appear word for word in the document, and the bare open model's
 answer where no finding passes that check. One setting chooses it (`system` in `config/shimmer_system.json`).
 The choice was selected on these test sets, after their results were seen; confirmation must come from items
-not used yet. On those sets it is at the bare model's level, not shown above it, and part of its answers are
-the bare model's. For now the two parts run side by side and are combined after both ran: a single review run
+not used yet. On those sets it is close to the bare model and not shown above it, except on SciTab, where it is slightly above;
+part of its answers are the bare model's. For now the two parts run side by side and are combined after both ran: a single review run
 from the launcher or the desk is the pipeline part only. Plain Shimmer, the pipeline alone, is kept only as a
 frozen baseline for reproducing earlier figures. Details: [docs/RUNTIME_REFERENCE.md](docs/RUNTIME_REFERENCE.md).
 
-**Status: research preview (3 December 2026), version 0.9.0, tag v0.9-preview (the public export of the code gated at commit 935d6673a62369771a1ba5000c6caecbb8af5d3f). A development prototype, published on GitHub on 2 November 2026.**
-The research preview is a freeze of the code, not a release that reached its targets; the beta measures the finished system on every test, and 1.0 follows. v1.0-alpha (22 November 2026) is kept as frozen as v1.0-alpha-freeze-f. The verify gate at the release commit: 636 checks, 619 PASS, 6 SKIP, exactly the 11 known reds (rented A10, 63 minutes).
+**Status: research preview, version 0.9.0 (3 December 2026), tag `v0.9-preview`.** It is a freeze of the code, not a
+release that met its targets. The beta comes next and runs the final tests; 1.0 follows. The earlier freeze
+v1.0-alpha (22 November 2026, named under an older scheme) is kept as the tag `v1.0-alpha-freeze-f`. The full code
+check ran on commit `935d6673` (636 checks: 619 passed, 6 skipped, the 11 known failures); the public snapshot was
+exported later and differs from it in 105 files, 10 of them code, configuration or version files.
 
 ## First results
 
-These are first results on development and validation material. The final test
-set has not been run, and no figure here shows accuracy on unseen documents.
+No figure here is a final result: the final tests have not been run. Each figure names its Shimmer version, and
+figures from different versions are never combined or compared. The bare model is the open model Shimmer builds on,
+asked directly; the cloud model is a large Claude model. Both are references, not Shimmer. Sources and conditions:
+[docs/RESULTS.md](docs/RESULTS.md).
 
-| Task | Set | Shimmer | Shimmer version | Bare model / cloud model (references only) |
+### On items not used before
+
+| Task | Items | Shimmer version | Shimmer | Bare model | Cloud model |
+|---|---|---|---|---|---|
+| Negotiation: conflict (M1) | 40 synthetic, 3 Dec | quote-checked, before the fix, `87541262` | 0.643 | 0.480 | 0.923 |
+| Negotiation: advice matches the next round (M4) | same | same | 0.462 | 0.404 | 0.532 |
+| Negotiation: open point (M10) | same | same | 0.322 | 0.332 | 0.518 |
+| Contradictions (ContraDoc) | 14 documents, 3 Dec | quote-checked new Shimmer, `35ecbe91` | 6 right | 6 right | 8 right |
+| Contradictions (ContraDoc) | 8 documents, 21 Nov | plain, alpha `f1d58f93` | 7 right (0.875) | not reported | not run |
+| Table claims (SciTab) | 15 claims, 21 Nov | plain, alpha `f1d58f93` | 11 of 15 (0.733, unanswered counted as wrong) | not reported | not run |
+| Negotiation: conflict | 31 synthetic, 21 Nov | plain, alpha `f1d58f93` | 0.955 | no figure | not reported |
+| Negotiation: open point / stance | 20 of those | plain, alpha `f1d58f93` | 0.407 / 0.330 | no figure | 0.381 / 0.295 |
+
+- **40 negotiation items.** Claude models wrote and labelled them, and the cloud model is Claude too, so its lead may
+  be inflated. Shimmer minus the bare model (95 percent range): M1 +0.163 (0.101 to 0.224), M4 +0.058 (0.007 to
+  0.124), M10 -0.010 (-0.036 to 0.002). Most of the M1 gain comes from a scoring step applied to Shimmer only; with
+  it on every arm the gain is +0.017 (-0.021 to 0.055). M4 and M10 measure prediction of the next round, not advice
+  quality. On 13 to 16 percent of rows Shimmer's answer is the bare model's. The pre-registered reading is "indicator
+  only", and the code check at that commit failed 4 checks beyond the known 11.
+- **14 ContraDoc documents.** No difference was shown between any two arms. Always giving the most common answer
+  would score 13 of 14, above every arm. "New Shimmer" here carries the ContraDoc fixes of 3 December.
+- **21 November.** ContraDoc is not distinguishable from chance (p 0.249); answering "no contradiction" every time
+  scores 0.75 on this set. SciTab: 11 of the 13 answered claims were right (0.846), read a second time after a fault
+  in the code that reads answers was fixed; the coverage rule was then loosened for this set, after the result was
+  seen. The bare model left 120 of 197 negotiation proposals unanswered, so it got no figure under the rule then in
+  force. Open point and stance cannot be told from chance.
+- **How Shimmer was chosen.** The quote-checked system was selected on three sets after their results were seen, so
+  they do not confirm it. On ContraDoc (60 documents) it equals the bare model. On SEM-TAB (409 statements) it is
+  close to the bare model, not shown above it (+1.02 points, range -0.55 to 2.60). On SciTab (118 claims) it is
+  slightly above (two-class macro-F1 0.763 against 0.743, +1.99 points, range 0.09 to 5.28).
+
+### Development results
+
+Each fix was chosen after earlier results were seen; some steps ran on new items, but none is confirmatory. Details:
+[docs/RESULTS.md](docs/RESULTS.md#development-results-december-2026).
+
+**Negotiation advice (dev36, 26 items).** These runs switch on advisor features that are off as shipped: a position
+block per proposal, red lines as a hard rule and, in C1 to C3, one strategy line with linked reasons.
+
+| Arm | Conflict (scored alike for every arm) | Follows own position | Cites own position | Its pass line |
 |---|---|---|---|---|
-| Contradictions (ContraDoc) | 15 development documents | contradiction F1 0.615 | plain Shimmer, code of 18 November (before the e9cccd28 freeze) | not measured on these items |
-| Contradictions (ContraDoc) | 40-document steering subset, older code | accuracy 55.0 % (26 of 40 undecided); does not count (void on integrity), below both bars | plain Shimmer (`426ef44c`, before the e9cccd28 freeze); references: reference, not Shimmer (bare local model, cloud model) | 52.5 % / 90.0 % |
-| Table claims (SciTab) | 47 development claims | macro-F1 0.776 (2 classes), 0.517 (3 classes) | plain Shimmer (cell step N1 `31b7d319`, before the e9cccd28 freeze) | not measured on these items |
-| Table claims (SciTab) | 78-claim steering subset, older code | 0.190 (every claim undecided); does not count (void on integrity), below both bars | plain Shimmer (`426ef44c`, before the e9cccd28 freeze); references: reference, not Shimmer (bare local model, cloud model) | 55.8 / 81.7 |
-| Negotiation advice | dev36 development set, 26 items, replay of the stored C2 and C1 answers with unsupported entries kept and marked instead of dropped (development measurement, fix chosen after results were seen) | C2 (a) 0.692, (b) 0.717, (d) 0.833 (dropped: 0.558, 0.583, 0.683); C1 (a) 0.717, (b) 0.717, (d) 0.917 (dropped: 0.575, 0.575, 0.717); the dropped replay reproduces the stored scores exactly; no red-line violations; its pass line held | new Shimmer C2 and C1 with the restore switch | as for C1 |
-| Negotiation advice | dev36 development set, 26 items, rerun C3 (cause-study wording fix) | (a) 0.558, (b) 0.558, (d) 0.733; its blind-reading pass lines (logical at least 9, reasonable rationale at least 6 of 26) were not met; its guards held (no red-line accepts, (d) above 0.65) | new Shimmer C3 | as for C1 |
-| Negotiation advice | dev36 development set, 26 items, rerun C2 | (a) 0.558, (b) 0.583, (d) 0.683; its pass line asked (d) at least 0.70, so it was not held | new Shimmer C2 `ce57a0e1` | as for C1 |
-| Negotiation advice | dev36 development set, 26 items, coherent advice C1 | (a) 0.575, (b) 0.575, (d) 0.717, (g) 0.177; development bar not met | new Shimmer C1 `8b0e1adb` | B1 (a) 0.350, (d) 0.283; cloud (a) 0.783, (b) 0.792, (d) 0.833 |
-| Negotiation advice | dev36 development set, 26 items, before the fix | (a) 0.617, (b) 0.625, (d) 0.392 | new Shimmer `814ce7f8` | as above |
-| Causal reasoning (CLadder) | dataset's background sentence added to the input, 144 items | not measured (the causal calculator's smoke check failed) | development step | bare model 26 of 144 right (0.181), no answer on 106; cloud not measured |
-| Causal reasoning (Corr2Cause) | development step, fix2, 30 items never read before | causal calculator 4 right, 0 wrong, 26 no answer; quote-checked Shimmer 4 right | development step, not a registered result, not release code | bare model 0 right (no answer on all 30); cloud not measured |
-| Causal reasoning (CLadder) | development measurement, rationale wording fix, the same 20 items as fix1 (fix chosen after results were seen) | causal calculator 3 right, 3 wrong, 14 abstained (fix1 on the same items: 7 right, 1 wrong, 10 abstained, 2 no reply); a step back | development step, not release code | bare model 3 right, quote-checked Shimmer 5 right on the same items; cloud not measured |
-| Causal reasoning (Corr2Cause) | development measurement, rationale wording fix, 20 items (fix chosen after results were seen) | causal calculator 5 right, 2 wrong, 11 abstained, 2 no reply (2 of 40 calls never ran on the machine and count as wrong) | development step, not release code | bare model 0 right (abstained on all 20), quote-checked Shimmer 5 right; cloud not measured |
-| Contradictions (ContraDoc) | development measurement, sentence-split fix, 6 documents never run before, before and after the fix | no success figure: the pre-registered quote-checked reading needs a bare-model pass and this try ran Shimmer only; all 12 document runs ended clean and the split made 10 cuts after against 9 before | development step, not release code | not measured |
-| Causal reasoning | development step, constrained decoding (E fields) | no separate result recorded in this release | development step of D-1325, not a registered result, not release code | not measured |
-| Causal reasoning | development step, fix1 (E fields) | causal calculator 12 of 60 right on CLadder and 12 of 60 on Corr2Cause; quote-checked Shimmer 20 and 13 (interim form faults: 16 of 25 CLadder, 14 of 24 Corr2Cause) | development step of D-1313, not a registered result, not release code | cloud not measured |
-| Negotiation advice | 18-item development pilot | conflict macro-F1 0.629 (was 0.419); conflict class 0 | plain Shimmer, saved answers re-scored on 18 November; references: reference, not Shimmer (bare local model, cloud model) | 0.217 / 0.648 (14 items) |
+| Before the coherence fixes, `814ce7f8` | 0.617 | 0.625 | 0.392 | none set |
+| C1, `8b0e1adb` | 0.575 | 0.575 | 0.717 | not met |
+| C2, `ce57a0e1` | 0.558 | 0.583 | 0.683 | not met (5 of 8 lines failed) |
+| C3, `12166d2b` | 0.558 | 0.558 | 0.733 | not met (logic, reasonable rationale) |
+| Bare model | 0.350 | 0.500 | 0.283 | reference |
+| Cloud model | 0.783 | 0.792 | 0.833 | reference |
 
-Figures from different Shimmer versions are not compared. Rows labelled development measurement were chosen or
-measured after earlier results were seen; they are not confirmatory results. A planned two-by-two causal test
-(rationale on or off, a named decline path on or off) was not run: the code has no model-side decline path to switch,
-and the rationale field is a fixed part of the decoding, so the test needs a code change first (planned for the beta).
+"Cites own position" is the share of proposals where the party holds a position and the advice cites it. C2 and C3,
+the latest versions, are 10 to 23 points behind the cloud model. The project's target is to be no more than 10 points
+behind; only C3's "cites own position" meets it.
 
-Blind reading of the dev36 answers (three readers, majority, yes counts of 26 items: one coherent advice, logical,
-strategic, right source, reasonable rationale): C1 25, 5, 16, 13, 4; before the fix 0, 13, 0, 19, 6; bare model B1
-0, 9, 0, 9, 4; cloud model 0, 23, 9, 20, 12. C1 gives one coherent advice far more often but is judged less logical and
-less often on the right source than before the fix. A later reading of the same kind (yes counts of 26: coherent,
-logical, right source, reasonable rationale): C3 26, 4, 11, 4; C2 23, 5, 9, 4; before the fix 12, 10, 19, 6; and from
-the reading before it, cloud model 24, 22, 15, 12 and bare model 23, 6, 6, 4. The readers drift a lot between
-readings (the before-fix arm's coherence moved from 24 to 12), so a sturdier paired reading is planned for the beta.
-Compared version by version on the 26 dev36 items, the latest reruns C2 and C3 are 10 to 23 points behind the
-cloud model; the project's line is at most 10 points behind. The causal rows are development steps, not registered results. The registered CLadder figures carry the
-note "graph withheld: 84 of 144 items not decidable from the input" and are not set beside the
-background-sentence row.
+Blind readers judged each answer on five criteria: (a) one coherent piece of advice, (b) logical, (c) strategic, (d)
+right source, (e) reasonable rationale. The single-answer readings of 3 December drifted by up to 24 of 26 between
+readings of the same answers. A paired reading on 10 December showed every pair of answers side by side. It is a
+development row beside the old readings, relative only, and cannot turn a missed pass line into a pass. The arms ran
+under different prompts. Its readers are Claude Opus, the same family as the cloud model, and may favour it.
 
-Under the project's own rules the steering-subset run (quick subset 0127b080) does
-not count: it is void on integrity, with many items left undecided, and it is well
-short of both bars (at least 10 points above the bare model, at most 10 below the
-cloud model: D-842, 5 points until 20 November 2026). Every measured Shimmer run so far used local open-weight models; the
-cloud model figures are references only.
+| Paired reading: score against the other five arms (0.5 = even) | Cloud | C3 | C1 | C2 | Before the fixes | Bare |
+|---|---|---|---|---|---|---|
+| (a) one coherent piece of advice | 0.82 | 0.65 | 0.62 | 0.43 | 0.27 | 0.22 |
+| (e) reasonable rationale | 0.92 | 0.48 | 0.48 | 0.34 | 0.43 | 0.35 |
 
-Shimmer found none of the negotiation pilot's 12 conflicts. The fix was measured on the
-26-item dev36 set (C1 `8b0e1adb`): the development bar was not met. The reruns C2 and C3 did not pass their pass lines either and are reported as they are. Sources, dates and conditions for every
-figure: [docs/RESULTS.md](docs/RESULTS.md).
+**Causal questions.** The causal calculator (a model writes out the causal fields, Python computes the answer, and
+it declines when it cannot) got 4 of 30 new Corr2Cause items right, none wrong, 26 declined; the bare model got
+none. A rationale wording fix was a step back on CLadder (3 right against 7, same 20 items). No cloud model ran on
+the causal sets. CLadder with its background sentence is reported on its own and never beside the registered CLadder
+result, where the graph is withheld.
 
 ## How figures are checked
 
