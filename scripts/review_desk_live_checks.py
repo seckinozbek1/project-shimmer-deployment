@@ -542,7 +542,7 @@ def _session(root, token, fake_key, answer_marker, neutral, keep=None, keyless=F
               "Download: the archive lacks the reviewed document")
         decision = json.loads((root / "runs" / SEALED_ID / "audit" / "approval_decision.json").read_text(encoding="utf-8"))
         _need(decision.get("decision") == "APPROVE" and decision.get("rationale") == "fixture reason"
-              and "Recorded is not resumed" in snap.get("approval_result", ""), "Approve: decision record %r" % decision)
+              and "Recorded does not mean resumed" in snap.get("approval_result", ""), "Approve: decision record %r" % decision)
         after = get("/runs/" + QUEUED_ID, headers=auth).json()
         _need(after.get("state") == "cancelled" and (root / "runs" / QUEUED_ID / "audit").is_dir()
               and "Nothing was deleted" in snap.get("cancel_result", ""), "Cancel: %r" % after.get("state"))

@@ -21,7 +21,7 @@
 <body>
 <h1 id="desk-title"></h1>
 <p><label><span id="t-language"></span> <select id="desk-language"><option value="en">English</option><option value="tr">Türkçe</option></select></label></p>
-<p id="alpha-note"><b id="t-alpha-head"></b> <span id="t-alpha-body"></span> <span id="t-results"></span></p>
+<p id="alpha-note"><b id="t-alpha-head"></b> <span id="t-alpha-body"></span> <span id="t-pipeline-only"></span> <span id="t-results"></span></p>
 <p id="where" class="muted"></p>
 <p class="muted"><span id="t-intro"></span> <span id="t-intro-pre"></span> <a href="/console">/console</a><span id="t-intro-post"></span></p>
 <form id="token-form">
@@ -53,8 +53,9 @@
 var DESK_TEXT = {
   title: { en: "Project Shimmer: Review desk", tr: "Project Shimmer: Sade inceleme sayfası" },
   language: { en: "Language", tr: "Dil" },
-  alpha_head: { en: "Alpha prototype, below its accuracy targets.", tr: "Alfa deneme sürümü, doğruluk hedeflerinin altında." },
+  alpha_head: { en: "Research preview (version 0.9.0): Python checks the figures, and every finding is shown with who wrote it; accuracy targets not yet reached.", tr: "Araştırma önizlemesi (sürüm 0.9.0): sayıları Python denetler, her bulgu onu kimin yazdığıyla birlikte gösterilir; doğruluk hedeflerine henüz ulaşılmadı." },
   alpha_body: { en: "Findings can be wrong or missing, and no run certifies that every problem was found.", tr: "Bulgular yanlış ya da eksik olabilir; hiçbir çalışma her sorunun bulunduğunu garanti etmez." },
+  pipeline_only: { en: "A review started here runs the review pipeline only; the quote check and the bare model's answer, which with the pipeline have made up Shimmer since 2 December 2026, are combined afterwards.", tr: "Buradan başlatılan inceleme yalnızca inceleme hattını çalıştırır; 2 Aralık 2026'dan bu yana hatla birlikte Shimmer'ı oluşturan alıntı denetimi ve yalın modelin yanıtı sonradan birleştirilir." },
   results: { en: "Measured results:", tr: "Ölçülen sonuçlar:" },
   where_connect: { en: "Connect to see where this server runs the review.", tr: "Bu sunucunun incelemeyi nerede yaptığını görmek için bağlanın." },
   intro: { en: "A plain page for starting a review, answering a run's questions, following its progress and reading the reviewed document.", tr: "İnceleme başlatmak, bir çalışmanın sorularını yanıtlamak, ilerleyişini izlemek ve incelenmiş belgeyi okumak için sade bir sayfa." },
@@ -66,7 +67,7 @@ var DESK_TEXT = {
   not_connected_why: { en: "not connected: {message}", tr: "bağlı değil: {message}" },
   connected_keyless: { en: "connected (local trial: no token needed on this computer)", tr: "bağlı (yerel deneme: bu bilgisayarda erişim kodu gerekmez)" },
   connected: { en: "connected", tr: "bağlı" },
-  in_place: { en: "In place", tr: "Hazır olanlar" },
+  in_place: { en: "Inputs already in place", tr: "Hazır olanlar" },
   inputs_connect: { en: "Connect to list the inputs.", tr: "Girdileri listelemek için bağlanın." },
   folder_missing: { en: "This folder is not present.", tr: "Bu klasör yok." },
   folder_empty: { en: "No files.", tr: "Dosya yok." },
@@ -95,26 +96,26 @@ var DESK_TEXT = {
   where_cloud: { en: "Cloud: document text is sent to the configured model providers, and their usage charges apply. The cost of each run is in the full console.", tr: "Bulut (Cloud): belge metni ayarlanmış model sağlayıcılarına gönderilir ve onların kullanım ücretleri geçerlidir. Her çalışmanın maliyeti tam konsoldadır." },
   where_unknown: { en: "Where this server runs the review is not known (no backend profile reported).", tr: "Sunucunun incelemeyi nerede yaptığı bilinmiyor (arka uç profili bildirilmedi)." },
   privacy_sensitive_on: { en: "Sensitive: the privacy protection is active, so redaction stays on and the server adds no override flag.", tr: "Hassas: gizlilik koruması açık; bu yüzden karartma (gizleme) açık kalır ve sunucu korumayı devre dışı bırakan hiçbir bayrak eklemez." },
-  privacy_sensitive_off: { en: "Sensitive cannot start here: the privacy protection is inactive (not switched on) in this alpha, so the server refuses a Sensitive review before any file is used.", tr: "Hassas inceleme burada başlatılamaz: bu alfa sürümünde gizlilik koruması kapalı (açılmamış). Sunucu Hassas bir incelemeyi, hiçbir dosyayı kullanmadan reddeder." },
+  privacy_sensitive_off: { en: "Sensitive cannot start here: the privacy protection is inactive (not switched on) in this research preview, so the server refuses a Sensitive review before any file is used.", tr: "Hassas inceleme burada başlatılamaz: bu araştırma önizlemesinde gizlilik koruması kapalı (açılmamış). Sunucu, Hassas bir incelemeyi daha hiçbir dosyaya dokunmadan reddeder." },
   privacy_normal: { en: "Normal: nothing in the documents is redacted (blacked out) for this run. Technical detail: the server adds --sensitivity-layer-inactive-override and --no-redaction-override for this run, as it does for the console.", tr: "Normal: bu çalışmada belgelerdeki hiçbir şey karartılmaz (gizlenmez). Teknik ayrıntı: sunucu bu çalışma için, konsolda yaptığı gibi, --sensitivity-layer-inactive-override ve --no-redaction-override bayraklarını ekler." },
   choose_privacy: { en: "Choose Normal or Sensitive.", tr: "Normal ya da Hassas seçin." },
   protection_active: { en: "The privacy protection is active.", tr: "Gizlilik koruması açık." },
-  protection_inactive: { en: "The privacy protection is inactive in this alpha, so only Normal can start.", tr: "Bu alfa sürümünde gizlilik koruması kapalı, bu yüzden yalnızca Normal başlatılabilir." },
+  protection_inactive: { en: "The privacy protection is inactive in this research preview, so only Normal can start.", tr: "Bu araştırma önizlemesinde gizlilik koruması kapalı, bu yüzden yalnızca Normal başlatılabilir." },
   err_duplicate: { en: "Two selected files are named {name}. Rename one and choose them again.", tr: "Seçilen iki dosyanın adı aynı: {name}. Birinin adını değiştirip dosyaları yeniden seçin." },
   err_no_file: { en: "Choose at least one file.", tr: "En az bir dosya seçin." },
   err_no_target: { en: "Mark at least one file as a review target.", tr: "En az bir dosyayı incelenecek belge olarak işaretleyin." },
-  err_sensitive_off: { en: "Sensitive cannot start while the privacy layer is inactive. Nothing will be uploaded.", tr: "Gizlilik koruması kapalıyken Hassas inceleme başlatılamaz. Hiçbir şey yüklenmeyecek." },
+  err_sensitive_off: { en: "Sensitive cannot start while the privacy protection is inactive. Nothing will be uploaded.", tr: "Gizlilik koruması kapalıyken Hassas inceleme başlatılamaz. Hiçbir şey yüklenmeyecek." },
   plan_h: { en: "Plan", tr: "Plan" },
   plan_review: { en: "Review", tr: "İncelenecek" },
   plan_prior: { en: "Earlier versions", tr: "Önceki sürümler" },
   plan_reference: { en: "Reference and rules files", tr: "Kaynak ve kural dosyaları" },
   none: { en: "none", tr: "yok" },
   plan_expected: { en: "Expected time", tr: "Beklenen süre" },
-  expected_value: { en: "About {x} min for {n} documents, at the median of {k} earlier finished runs ({m} min per document).", tr: "Yaklaşık {x} dk, {n} belge için; biten {k} önceki çalışmanın ortancası ({m} dk/belge)." },
-  expected_none: { en: "No estimate yet: no earlier run has finished with a measured time per document.", tr: "Henüz tahmin yok: belge başına süresi ölçülmüş, biten bir önceki çalışma yok." },
+  expected_value: { en: "About {x} min for {n} documents, at the median of {k} earlier finished runs ({m} min per document).", tr: "{n} belge için yaklaşık {x} dk (daha önce biten {k} çalışmanın ortancasına göre belge başına {m} dk)." },
+  expected_none: { en: "No estimate yet: no earlier run has finished with a measured time per document.", tr: "Henüz tahmin yok: daha önce bitmiş ve belge başına süresi ölçülmüş bir çalışma yok." },
   plan_reference_note: { en: "(sent the same way: the server reads each one and decides whether it is a rules file; otherwise it is background, with the documents already in input/context)", tr: "(aynı şekilde gönderilir: sunucu her birini okuyup kural dosyası olup olmadığına karar verir; değilse input/context içindeki belgelerle birlikte arka plan belgesi olarak kullanılır)" },
   plan_rules_note: { en: "The rules already in input/conventions stay in force. A file whose name exists with different content is refused by the server, never overwritten.", tr: "input/conventions içindeki kurallar geçerli kalır. Aynı adla zaten bulunan ama içeriği farklı bir dosyayı sunucu reddeder, üzerine yazmaz." },
-  queued: { en: "Queued as {id} ({mode} review, {privacy}). Open it under Runs to follow its progress.", tr: "{id} olarak sıraya alındı ({mode} incelemesi, {privacy}). İlerleyişini izlemek için Çalışmalar bölümünden açın." },
+  queued: { en: "Queued as {id} ({mode} review, {privacy}). Open it under Runs to follow its progress.", tr: "{id} olarak sıraya alındı ({mode} inceleme, {privacy}). İlerleyişini izlemek için Çalışmalar bölümünden açın." },
   connect_first: { en: "Connect first.", tr: "Önce bağlanın." },
   tick_first: { en: "Read the plan and tick the box first.", tr: "Önce planı okuyup kutuyu işaretleyin." },
   plan_refused: { en: "The plan is refused; nothing was sent.", tr: "Plan reddedildi; hiçbir şey gönderilmedi." },
@@ -134,8 +135,8 @@ var DESK_TEXT = {
   th_outcome: { en: "Outcome", tr: "Sonuç" },
   th_submitted: { en: "Submitted", tr: "Gönderilme zamanı" },
   sealed_counts: { en: "(sealed: counts only)", tr: "(mühürlü: yalnızca sayılar)" },
-  sealed_what: { en: "What sealed means: a sealed run is a test whose answers must not leak, so this page shows only how many documents are done and how long it has taken. It can still be cancelled, and its questions can still be answered. See the desk guide, section 3.", tr: "Mühürlü ne demek: mühürlü çalışma, yanıtlarının dışarı sızmaması gereken bir sınav çalışmasıdır; bu yüzden sayfa yalnızca kaç belgenin bittiğini ve ne kadar süre geçtiğini gösterir. Yine de iptal edilebilir ve soruları yanıtlanabilir. Bkz. kullanım kılavuzu, bölüm 3." },
-  sealed_tip: { en: "A sealed run is a test whose answers must not leak: counts and timings only.", tr: "Mühürlü çalışma, yanıtlarının dışarı sızmaması gereken bir sınavdır: yalnızca sayılar ve süreler gösterilir." },
+  sealed_what: { en: "What sealed means: a sealed run is a test whose answers must not leak, so this page shows only how many documents are done and how long it has taken. It can still be cancelled, and its questions can still be answered. See the desk guide, section 3.", tr: "Mühürlü ne demek: mühürlü çalışma, yanıtlarının dışarı sızmaması gereken bir test çalışmasıdır; bu yüzden sayfa yalnızca kaç belgenin bittiğini ve ne kadar süre geçtiğini gösterir. Yine de iptal edilebilir ve soruları yanıtlanabilir. Bkz. sayfanın kılavuzu (DESK_GUIDE_TR.md), bölüm 3." },
+  sealed_tip: { en: "A sealed run is a test whose answers must not leak: counts and timings only.", tr: "Mühürlü çalışma, yanıtlarının dışarı sızmaması gereken bir testtir: yalnızca sayılar ve süreler gösterilir." },
   not_known: { en: "not known", tr: "bilinmiyor" },
   none_yet: { en: "none yet", tr: "henüz yok" },
   run_h: { en: "Run", tr: "Çalışma" },
@@ -158,9 +159,9 @@ var DESK_TEXT = {
   in_progress: { en: "in progress", tr: "sürüyor" },
   not_finished: { en: "not finished", tr: "bitmedi" },
   no_document_yet: { en: "No document has reached the review phase yet.", tr: "Henüz inceleme aşamasına gelen belge yok." },
-  cost_note: { en: "The cost of this run and its full report are in the full console.", tr: "Bu çalışmanın maliyeti ve raporun tamamı tam konsoldadır." },
+  cost_note: { en: "The cost of this run and its full report are in the full console.", tr: "Bu çalışmanın maliyeti ve raporunun tamamı tam konsolda yer alır." },
   findings_h: { en: "Findings", tr: "Bulgular" },
-  findings_none: { en: "No findings were recorded for this run. This does not certify a clean review.", tr: "Bu çalışma için bulgu kaydedilmedi. Bu, incelemenin temiz olduğu anlamına gelmez." },
+  findings_none: { en: "No findings were recorded for this run. This does not mean the document has no problems.", tr: "Bu çalışma için bulgu kaydedilmedi. Bu, belgede sorun olmadığı anlamına gelmez." },
   findings_count: { en: "Findings ({n})", tr: "Bulgular ({n})" },
   th_document: { en: "Document", tr: "Belge" },
   th_unit: { en: "Unit", tr: "Birim" },
@@ -170,31 +171,31 @@ var DESK_TEXT = {
   th_explanation: { en: "Explanation", tr: "Açıklama" },
   written_model: { en: "model.", tr: "model." },
   written_python: { en: "Python", tr: "Python" },
-  model_findings_h: { en: "Model findings, not promoted ({n})", tr: "Model bulguları, kesinleşmiş bulguya yükseltilmedi ({n})" },
+  model_findings_h: { en: "Model findings, not promoted ({n})", tr: "Model bulguları, değişiklik önerisine dönüştürülmedi ({n})" },
   reviewed_h: { en: "Reviewed document: {id}", tr: "İncelenmiş belge: {id}" },
   all_deliverables: { en: "All deliverables", tr: "Tüm çıktılar" },
   cancel_run: { en: "Cancel this run", tr: "Bu çalışmayı iptal et" },
   cancel_note: { en: "Cancelling stops further work and deletes nothing; partial output stays.", tr: "İptal etmek kalan işi durdurur, hiçbir şeyi silmez; o ana kadarki çıktı yerinde kalır." },
-  log_show: { en: "Show the end of the log", tr: "Kaydın sonunu göster" },
+  log_show: { en: "Show the end of the log", tr: "Günlüğün sonunu göster" },
   download: { en: "Download (zip):", tr: "İndir (zip):" },
   cancel_done: { en: "Nothing was deleted; whatever the run wrote before the stop stays in its folder.", tr: "Hiçbir şey silinmedi; çalışmanın durmadan önce yazdığı her şey kendi klasöründe kalır." },
   waiting_h: { en: "Waiting for your decision", tr: "Kararınızı bekliyor" },
   sealed_question: { en: "Sealed run: the question is not shown, timings only. Asked {time}.", tr: "Mühürlü çalışma: soru gösterilmez, yalnızca süreler. Sorulduğu an: {time}." },
-  no_question_message: { en: "The run recorded no message for this question. Read the log before answering.", tr: "Çalışma bu soru için mesaj kaydetmedi. Yanıtlamadan önce kaydı okuyun." },
+  no_question_message: { en: "The run recorded no message for this question. Read the log before answering.", tr: "Çalışma bu soru için mesaj kaydetmedi. Yanıtlamadan önce günlüğü okuyun." },
   timeout_default: { en: "With no answer by {time}, it defaults to {default}.", tr: "{time} saatine kadar yanıt gelmezse {default} uygulanır." },
   rationale: { en: "Rationale (optional)", tr: "Gerekçe (isteğe bağlı)" },
   approve: { en: "Approve", tr: "Onayla" },
   deny: { en: "Deny", tr: "Reddet" },
   decision_recorded: { en: "Decision recorded: {decision}.", tr: "Karar kaydedildi: {decision}." },
-  decision_note: { en: "Recorded is not resumed: the run reads the decision the next time it checks, and its state here changes when it does.", tr: "Kaydedilmesi çalışmanın devam ettiği anlamına gelmez: çalışma kararı bir sonraki kontrolünde okur ve buradaki durumu o zaman değişir." },
+  decision_note: { en: "Recorded does not mean resumed: the run reads the decision the next time it checks, and its state here changes when it does.", tr: "Kaydedilmesi çalışmanın devam ettiği anlamına gelmez: çalışma kararı bir sonraki kontrolünde okur ve buradaki durumu o zaman değişir." },
   no_message: { en: "no message", tr: "mesaj yok" },
   code_n: { en: "(code {n})", tr: "(kod {n})" },
-  log_end: { en: "End of the log ({n} lines)", tr: "Kaydın sonu ({n} satır)" },
+  log_end: { en: "End of the log ({n} lines)", tr: "Günlüğün sonu ({n} satır)" },
   archive_partial: { en: "Partial archive: the run has not finished successfully, so documents or files may be missing.", tr: "Eksik arşiv: çalışma başarıyla bitmediği için bazı belgeler ya da dosyalar eksik olabilir." },
   archive_complete: { en: "Complete archive.", tr: "Eksiksiz arşiv." },
-  confirm_cancel: { en: "Cancel run {id}? Further work stops; nothing is deleted.", tr: "{id} çalışması iptal edilsin mi? Sonraki iş durur; hiçbir şey silinmez." },
-  confirm_approve: { en: "Approve for run {id}? The run reads this answer the next time it checks.", tr: "{id} çalışmasının sorusu onaylansın mı? Çalışma bu yanıtı bir sonraki kontrolünde okur." },
-  confirm_deny: { en: "Deny for run {id}? The run reads this answer the next time it checks.", tr: "{id} çalışmasının sorusu reddedilsin mi? Çalışma bu yanıtı bir sonraki kontrolünde okur." }
+  confirm_cancel: { en: "Cancel run {id}? Further work stops; nothing is deleted.", tr: "{id} çalışması iptal edilsin mi? Kalan iş durur; hiçbir şey silinmez." },
+  confirm_approve: { en: "Approve the question from run {id}? The run reads this answer the next time it checks.", tr: "{id} çalışmasının sorusu onaylansın mı? Çalışma bu yanıtı bir sonraki kontrolünde okur." },
+  confirm_deny: { en: "Deny the question from run {id}? The run reads this answer the next time it checks.", tr: "{id} çalışmasının sorusu reddedilsin mi? Çalışma bu yanıtı bir sonraki kontrolünde okur." }
 };
 </script>
 <script>
@@ -211,7 +212,7 @@ var DeskViews = (function () {
   }
   // Turkish-only display maps; English text is left as the server sent it.
   function modeLabel(m) { return LANG === "tr" ? ({ wide: "geniş", paired: "eşli" }[m] || m) : m; }
-  function defaultLabel(d) { return LANG === "tr" && d === "DEFERRED" ? "ERTELENDİ" : d; }
+  function defaultLabel(d) { return LANG === "tr" ? ({ DEFERRED: "ERTELEME", APPROVE: "ONAY", DENY: "RET" }[d] || d) : d; }
   function decisionLabel(d) {
     if (LANG !== "tr") { return d; }
     var s = String(d).toUpperCase();
@@ -556,7 +557,7 @@ var DeskViews = (function () {
   function repaintAll() { Object.keys(views).forEach(render); }
 
   // The page's own fixed texts: element id, key.
-  var STATIC = { "desk-title": "title", "t-language": "language", "t-alpha-head": "alpha_head", "t-alpha-body": "alpha_body",
+  var STATIC = { "desk-title": "title", "t-language": "language", "t-alpha-head": "alpha_head", "t-alpha-body": "alpha_body", "t-pipeline-only": "pipeline_only",
     "t-intro": "intro", "t-intro-pre": "intro_pre", "t-intro-post": "intro_post", "t-token": "token", "t-connect": "connect",
     "t-in-place": "in_place", "t-start": "start_h", "t-start-note": "start_note", "t-files": "files", "t-question": "question",
     "t-privacy": "privacy", "t-normal": "normal", "t-sensitive": "sensitive", "t-confirm": "confirm_plan",

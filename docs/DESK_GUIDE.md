@@ -1,6 +1,6 @@
 # The review desk: a short guide
 
-The review desk is one plain page for running a single review and reading its results. The review desk was built for v1.0-alpha (the current state of the code, not a release that reached its targets) and was fixed after the alpha freeze, on 22 November 2026. It does everything through the same server as the full console, so a review started here is
+The review desk is one plain page for running a single review and reading its results. The review desk was built for the v1.0-alpha freeze of 22 November 2026 (an older naming scheme) and fixed after it; it is part of the research preview, version 0.9.0 (3 December 2026, tag v0.9-preview), a freeze of the code, not a release that met its targets. It does everything through the same server as the full console, so a review started here is
 the same review the console would start. The desk is in English by default and in Turkish when you choose it in the **Language** field at the top of the page (the choice is kept in your browser only, and nothing is sent to the server when you switch). This guide is in English; the Turkish version is [DESK_GUIDE_TR.md](DESK_GUIDE_TR.md). The top of the page says where the review runs: Local (the review runs on the computer that runs this server, with a local model; document text is not sent to model providers and there are no provider charges) or Cloud (document text goes to the configured model providers and usage is charged). Costs and run reports are in the full console.
 
 For installing Shimmer and putting your material in place, see the [operator guide](USER_GUIDE.md),
@@ -18,9 +18,10 @@ sections 1 to 3.
 3. Only when the page asks for it: paste the token into **Token** and press **Connect**. The status beside
    the button changes to "connected".
 
-Alpha: keyless for local trial only (loopback); a non-local address needs the token. The desktop
+In this research preview, keyless mode is for local trial only (loopback); a non-local address needs the token. The desktop
 starter runs the server on 127.0.0.1 in keyless local mode, so the desk connects by itself with no
-token ("connected (local trial: no token needed on this computer)") and step 3 is not needed. While
+token ("connected (local trial: no token needed on this computer)") and step 3 is not needed. In keyless
+local mode the Token field is hidden. While
 keyless mode is on, it opens every protected route of this server with no token, not only the desk:
 the full console's data, starting runs, answering a run's questions, logs and downloads. Any program or
 other user on this computer can use them; other computers are refused. The server refuses keyless mode
@@ -31,7 +32,7 @@ address bar or saved by the page.
 
 ## 2. The screens, top to bottom
 
-**In place** lists the files already in `input/conventions`, `input/context` and `input/operational`
+**Inputs already in place** lists the files already in `input/conventions`, `input/context` and `input/operational`
 (names and sizes only, never their content) and the review rules compiled so far, by id.
 
 **Start a review**
@@ -41,11 +42,10 @@ address bar or saved by the page.
    target. Reference and rules files are sent the same way: the server reads each one and decides whether it is a
    rules file.
 3. **Framing question** (optional): a question the review should keep in mind.
-4. **Privacy**: choose **Normal** or **Sensitive**. Sensitive is refused while the privacy layer is not
+4. **Privacy**: choose **Normal** or **Sensitive**. Sensitive is refused while the privacy protection is not
    switched on; the page says so before anything is sent.
 5. Read the plan the page shows, tick **I have read this plan**, then press **Start the review**. Nothing
    is sent before you tick the box, and any change to the files, roles, privacy or question clears the tick.
-   In keyless local mode the Token field is hidden.
    The plan's **Expected time** is the number of documents times the median minutes per document of the
    earlier finished runs on this server; with no such run it says there is no estimate yet.
 
@@ -83,13 +83,15 @@ answered.
 |---|---|
 | "not connected: ... 401" | The token is wrong or was pasted with extra characters. Paste it again. |
 | "Choose Normal or Sensitive" | Pick a privacy choice before starting. |
-| Sensitive is refused | The privacy layer is not switched on; use Normal or ask the operator. |
+| Sensitive is refused | The privacy protection is not switched on; use Normal or ask the operator. |
 | "Refused, nothing started" | The server turned the plan down; the message says why. No review started. |
 | A run shows "stopped" with an outcome other than "succeeded" | Open it and read the end of the log. |
 | A button answers 403 | The run is sealed; only counts and timings are shown. |
 | An answer with code 403 in keyless mode | The request may also have been refused because it did not come from this computer (another address, a proxy or a tunnel). |
 
 ## 5. What the desk does not do
+
+A review started here runs the review pipeline only; the quote check and the bare model's answer, which with the pipeline have made up Shimmer since 2 December 2026, are combined afterwards.
 
 It does not delete anything or change your review rules. Whether document text is sent to model providers depends on the server's profile, shown at the top of the page (Local or Cloud).
 Costs, run reports and every other view (pairs, amendments, replies) are in the full console at `/console`.

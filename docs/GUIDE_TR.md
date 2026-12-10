@@ -4,7 +4,7 @@ Bu kılavuzun İngilizcesi: [GUIDE_EN.md](GUIDE_EN.md).
 
 Shimmer, bir belgeyi ve sizin yazdığınız kuralları okur; belgenin bu kurallara nerede uymadığını bildirir. Belgenin kendi sayılarından çıkarılabilen her şeyi Python hesaplar. Geriye kalan sorular bir dil modeline sorulur ve modelin yazdığı her şey açıkça işaretlenir.
 
-Bu kılavuz sizi kurulumdan ilk sonuçları okumaya kadar götürür. Her ekranın ayrıntısı [işletim kılavuzunda](RUNBOOK.md), kuralların nasıl yazılacağı [girdi biçimi belgesinde](INPUT_FORMAT.md), bir çalışmanın yazdığı dosyaların tamamı [çıktı biçimi belgesinde](OUTPUT_FORMAT.md) anlatılır. Bu üç belge İngilizcedir.
+Bu kılavuz sizi kurulumdan ilk sonuçları okumaya kadar götürür. Her ekranın ayrıntısı [çalıştırma el kitabında](RUNBOOK.md), kuralların nasıl yazılacağı [girdi biçimi belgesinde](INPUT_FORMAT.md), bir çalışmanın yazdığı dosyaların tamamı [çıktı biçimi belgesinde](OUTPUT_FORMAT.md) anlatılır. Bu üç belge İngilizcedir.
 
 ## Kurulum
 
@@ -37,7 +37,7 @@ Başlatma penceresindeki **Local** ve **Cloud** seçenekleri bunlardan ayrı şe
 
 Windows'ta `start_shimmer.bat` dosyasını çalıştırın. Küçük bir pencere açılır; bu pencere yalnızca İngilizcedir. **Local**'i (Shimmer'ın kendi modelleri; internete hiçbir şey gitmez, kendi bilgisayarınızda güçlü bir ekran kartı gerekir) ya da **Cloud**'u (sağlayıcı modelleri) seçin ve **Check and start** düğmesine basın. Eksik olduğu bildirilen bir şey varsa okuyun. Tarayıcınızda, tek bir incelemeyi başlatıp sonucunu okuyabileceğiniz sade bir sayfa açılır (sade inceleme sayfası; İngilizce adı "review desk"). Sayfa İngilizce açılır; üstündeki **Dil** alanından Türkçeyi seçebilirsiniz. Tam konsola bu sayfadaki bağlantıdan geçersiniz. Sayfayı kapatırsanız **Open review desk** düğmesi onu yeniden açar. Küçük pencereyi açık bırakın; Shimmer'ı durdurmak için **Stop Shimmer** düğmesine basın. Tarayıcıyı kapatmak sunucuyu durdurmaz.
 
-Bu sürümde (v1.0-alpha) başlatma penceresi sunucuyu yalnızca bu bilgisayardan bağlanılabilecek biçimde açar ve erişim kodu (token) istemeyen yerel deneme kipini kullanır. Bu yüzden sayfa kendiliğinden bağlanır; kod yapıştırmanız gerekmez. Bu kip açıkken yalnızca bu sayfa değil, normalde erişim koduyla korunan bütün bölümler de kodsuz açılır: tam konsolun verileri, çalışma başlatma, bir çalışmanın sorularını yanıtlama, kayıtlar ve indirmeler. Bu bilgisayardaki her program ve her kullanıcı bunları kullanabilir; başka bilgisayarlardan gelen istekler reddedilir. Bu kip açıkken sunucuyu başka bilgisayarların erişebileceği bir adreste başlatmaya çalışırsanız sunucu hiç başlamaz. Sayfanın erişim kodu sormasını isterseniz Shimmer'ı başlatmadan önce `SHIMMER_KEYLESS_LOCAL=0` olarak ayarlayın. O zaman **Copy access token** düğmesine basın, kodu sayfadaki erişim kodu alanına (**Erişim kodu**) yapıştırın ve **Bağlan** düğmesine basın. Sayfa İngilizce açıksa alanın adı Token, düğmenin adı Connect olur.
+Bu sürümde (araştırma önizlemesi 0.9.0) başlatma penceresi sunucuyu yalnızca bu bilgisayardan bağlanılabilecek biçimde açar ve erişim kodu (token) istemeyen yerel deneme modunu kullanır. Bu yüzden sayfa kendiliğinden bağlanır; kod yapıştırmanız gerekmez. Bu mod açıkken yalnızca bu sayfa değil, normalde erişim koduyla korunan bütün bölümler de erişim kodu olmadan açılır: tam konsolun verileri, çalışma başlatma, bir çalışmanın sorularını yanıtlama, günlükler ve indirmeler. Bu bilgisayardaki her program ve her kullanıcı bunları kullanabilir; başka bilgisayarlardan gelen istekler reddedilir. Bu mod açıkken sunucuyu başka bilgisayarların erişebileceği bir adreste başlatmaya çalışırsanız sunucu hiç başlamaz. Sayfanın erişim kodu sormasını isterseniz Shimmer'ı başlatmadan önce `SHIMMER_KEYLESS_LOCAL=0` olarak ayarlayın. O zaman **Copy access token** düğmesine basın, kodu sayfadaki erişim kodu alanına (**Erişim kodu**) yapıştırın ve **Bağlan** düğmesine basın. Sayfa İngilizce açıksa alanın adı Token, düğmenin adı Connect olur.
 
 Linux veya macOS'ta `./shimmer.sh` komutunu çalıştırıp 3 numaralı seçeneği seçin. Önce Local mi Cloud mu kullanılacağı sorulur: Local için Enter'a, Cloud için C'ye basın. Erişim kodu bir kez gösterilir, sonra sunucu başlar. Sade inceleme sayfasını açmak için konsol adresinin sonuna `?view=desk` ekleyin. Local ya da Cloud seçilmediği her durumda (komut satırından başlatılan bir çalışmada ya da `SHIMMER_BACKEND_PROFILE` ayarlanmamış bir sunucuda) Shimmer Local'i kullanır.
 
@@ -63,11 +63,13 @@ Belgeleri Markdown olarak yazmak en iyisidir. Word `.docx` dosyası da olur: izl
 
 1. **Görev** alanında **İnceleme: belge yükle** seçeneğini seçin.
 2. **Dosya seç** düğmesine basıp belgeyi, kurallarınızı ve varsa kaynak malzemeyi ekleyin.
-3. Her dosyaya bir rol verin: **İncelenecek belge**, **Kaynak malzemesi veya inceleme kuralları** ya da **Karşılaştırılacak önceki sürüm**.
+3. Her dosyaya bir rol verin: **İncelenecek belge**, **Kaynak malzeme ya da inceleme kuralları** ya da **Karşılaştırılacak önceki sürüm**.
 4. **Gizlilik** alanında **Normal: belgelerin hassas olmadığını beyan ediyorum** seçeneğini seçin. Gizlilik katmanı kapalı geldiği için **Hassas** seçeneği kabul edilmez. Hassas belgeleri Normal olarak göndermeyin.
 5. **Çıktı dili** alanını seçin, **Planı incele** düğmesine basın, planı okuyun ve **Onayla ve başlat** düğmesine basın.
 
-Çalışma **Çalışmalar** sayfasında görünür. Aynı anda yalnızca tek çalışma yürür ve Local bir çalışma uzun sürebilir. Bir çalışmanın bitmesi, her sorunun bulunduğu anlamına gelmez. Bulunanlara olduğu kadar reddedilenlere ve denetlenmeden bırakılanlara da bakın.
+Çalışma **Çalışmalar** sayfasında görünür. Çalışmalar sırayla, birer birer yürütülür ve Local bir çalışma uzun sürebilir. Bir çalışmanın bitmesi, her sorunun bulunduğu anlamına gelmez. Bulunanlara olduğu kadar reddedilenlere ve denetlenmeden bırakılanlara da bakın.
+
+Buradan başlatılan inceleme yalnızca inceleme hattını çalıştırır; 2 Aralık 2026'dan bu yana hatla birlikte Shimmer'ı oluşturan alıntı denetimi ve yalın modelin yanıtı sonradan birleştirilir.
 
 Sonuçlar `output/runs/` altında, her çalışmanın kendi klasöründedir. `_run_summary.md` dosyası çalışmanın içindekiler sayfasıdır; her belgenin ayrı bir klasörü vardır. İşe şu dosyalardan başlayın:
 
@@ -81,9 +83,9 @@ Sonuçlar `output/runs/` altında, her çalışmanın kendi klasöründedir. `_r
 
 ## Çok turlu bir müzakereyi inceleme
 
-Çok turlu çalışma, bir metnin art arda gelen sürümlerini sırayla okur. Vakayı bir vaka bildirimi dosyasında tanımlarsınız: turlar ve her turun belgeleri, taraflar, konular ve her tarafın tutumunu dile getiren metin parçalarının tam hali. Alanların tamamı [girdi biçimi belgesinin](INPUT_FORMAT.md) 12. bölümündedir.
+Çok turlu çalışma, bir metnin art arda gelen sürümlerini sırayla okur. Vakayı bir vaka bildirimi dosyasında tanımlarsınız: turlar ve her turun belgeleri, taraflar, konular ve her tarafın tutumunu dile getiren metin parçalarının tam hâli. Alanların tamamı [girdi biçimi belgesinin](INPUT_FORMAT.md) 12. bölümündedir.
 
-**Gönder** sayfasında yukarıdaki gibi inceleme görevini ve Normal gizliliği seçin, sonra **Gelişmiş dosya alımı ve inceleme seçenekleri** bölümünü açın. **Çok turlu konum analizi (modellerle doğrulanmadı)** kutusunu işaretleyin ve bildirimi **Vaka bildirimi JSON (yalnızca çok turlu analiz)** alanına yapıştırın.
+**Gönder** sayfasında yukarıdaki gibi inceleme görevini ve Normal gizliliği seçin, sonra **Gelişmiş dosya alımı ve inceleme seçenekleri** bölümünü açın. **Çok turlu tutum analizi (modellerle doğrulanmadı)** kutusunu işaretleyin ve bildirimi **Vaka bildirimi JSON (yalnızca çok turlu analiz)** alanına yapıştırın.
 
 Böyle bir çalışma değişiklik önermez; iki dosya yazar:
 
@@ -102,7 +104,7 @@ Aşağıdaki değişiklik önerisi aynı örnekten alınmıştır. Orada Ek II'd
 
 - **Birim** (`Unit`), bulgunun ilgili olduğu belge parçasıdır; çoğunlukla bir bölümdür.
 - **Kural** iki kez geçer. `CONV-005` Shimmer'ın verdiği numaradır, `CONV-H05` sizin verdiğiniz numara.
-- **Sayılar** Python'undur; birimleriyle birlikte en başta gelir. Ardından bir modelin cümlesi geliyorsa tırnak içinde ve modelin adıyla verilir. Yalnızca o alıntı modele aittir.
+- **Sayılar** Python'undur; birimleriyle birlikte en başta gelir. Ardından bir modelin cümlesi geliyorsa tırnak içinde verilir ve modele ait olduğu belirtilir. Yalnızca o alıntı modele aittir.
 - **REF numarası**, örneğin `REF-0219`, bulgunun dayandığı metin parçasını gösterir. Konsolda üzerine basarak o parçayı okuyabilirsiniz.
 
 Bulgu bir karar değil, sizin denetleyeceğiniz bir öneridir. Çalışmanın hesaplamayı reddettiği yerlere ve denetlemeden bıraktığı kurallara da bakın; `reviewed_document.md` bunları açıkça yazar.
@@ -114,6 +116,6 @@ Bulgu bir karar değil, sizin denetleyeceğiniz bir öneridir. Çalışmanın he
 | Kapsamı | Toplamlar, çarpımlar, aralıklar, eksik alanlar, önceki sürümle farklar | Python'un çözemediği her şey: sözcüklerin ne anlama geldiği, iki metin parçasının birbiriyle çelişip çelişmediği gibi |
 | Her seferinde aynı sonuç | Evet | Hayır; elle denetlenecek bir ipucu olarak düşünün |
 | Değişiklik önerisine dönüşür mü | Evet | Asla |
-| Nasıl anlarsınız | Python'un sayılarını ve kaynaklarını taşır | Şu işareti taşır: "Bir model tarafından yazıldı. Değişikliğe dönüştürülmedi. Python tarafından denetlenmedi." |
+| Nasıl anlarsınız | Python'un sayılarını ve kaynaklarını taşır | Şu işareti taşır: "Bir model tarafından yazıldı. Değişiklik önerisine dönüştürülmedi. Python tarafından denetlenmedi." |
 
 Local çalışmada Shimmer'ın hiçbir parçası internete çıkmaz. Her çalışma, modele yapılan her çağrının yanıtını kendi `audit/model_replies/` klasörüne kaydeder. Böylece modele ne sorulduğunu ve modelin ne yanıt verdiğini görebilirsiniz.

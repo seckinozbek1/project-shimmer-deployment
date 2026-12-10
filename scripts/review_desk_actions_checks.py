@@ -305,7 +305,7 @@ def _actions_once(page_text):
                 after = _views(page_text, [["approval", "approvalResultHtml", [answer.json()]],
                                            ["cancel", "cancelResultHtml", [cancelled.json()]],
                                            ["done", "actions", [cancelled.json()]]])
-                _need("Recorded is not resumed" in after["approval"] and "approved" not in after["approval"].lower(),
+                _need("Recorded does not mean resumed" in after["approval"] and "approved" not in after["approval"].lower(),
                       "the decision answer claims more than a record")
                 _need("Nothing was deleted" in after["cancel"] and after["done"]["cancel"] is None,
                       "the cancel answer or the cancelled run's actions are wrong")
