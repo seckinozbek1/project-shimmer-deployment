@@ -1,0 +1,37 @@
+{
+ "version": 1,
+ "note": "The two checks on a rented RunPod machine (docs/loop/stages/drafts/RUNPOD_CHECKS_PREP_20261210.md). Neither needs a secret; both read the public repository only. Image, disk, cards and price ceiling are config/runpod_model.json's, read when a launch is prepared.",
+ "repository": "https://github.com/seckinozbek1/project-shimmer-deployment.git",
+ "jobs": {
+  "gate": {"ref": "v0.9-preview", "commit": "a53cd9419efa6aee307c0f9fdcae14377bb7eb13", "checks": 637, "preparation_items": 4, "minutes": 60},
+  "install": {"ref": "v0.9-preview", "commit": "a53cd9419efa6aee307c0f9fdcae14377bb7eb13", "minutes": 60,
+   "fix_note": "Not yet public (order of 11 December 2026): laid over the public copy, each file only in place of exactly the public file of this SHA-256",
+   "fix": {"scripts/agent_wrapper.py": "f1e7e4abe75654bb8c060615ea845c7c038fb962e30f2d439219a7f10d2bb345"}}
+ },
+ "models": {
+  "unsloth/Qwen2.5-7B-Instruct-bnb-4bit": "bdd404162d94997f390efbfa660eb3f21cbbc81d",
+  "unsloth/Phi-3.5-mini-instruct-bnb-4bit": "5c20803aa197416f43fb455e55c85178775320cb",
+  "unsloth/phi-4-bnb-4bit": "098ea917f967c8811e6f579cc38872b2bf3d4bf4",
+  "BAAI/bge-m3": "5617a9f61b028005a4858fdac845db406aefb181"
+ },
+ "known": {
+  "28": "a fresh copy has no input/ folder (it is git-ignored)",
+  "31": "a fresh copy has no input/ folder (it is git-ignored)",
+  "118": "named by the lead; scripts/causal_probe_checks.py imports a module that is not under scripts/ (OPEN_ITEMS, 10 December 2026)",
+  "121": "named by the lead; the same module, and a test stub that does not import alone (OPEN_ITEMS, 10 December 2026)",
+  "146": "red on every rented gate since 21 November 2026 (D-902)",
+  "193": "red on every rented gate since 21 November 2026 (D-902)",
+  "257": "red on every rented gate since 21 November 2026 (D-902)",
+  "325": "red on every rented gate since 21 November 2026 (D-902)",
+  "333": "red on every rented gate since 21 November 2026 (D-902)",
+  "338": "red on every rented gate since 21 November 2026 (D-902)",
+  "348": "named by the lead; session_hook_checks.py was overwritten on 18 November (OPEN_ITEMS, 10 December 2026)",
+  "505": "named by the lead for the laptop; it was green on the rented machine on 3 December 2026, so it is expected green here",
+  "386": "reads old file versions that the public copy's cleaned history does not hold (run of 11 December 2026)",
+  "521": "its test replaces the system's sleep, which Linux also uses inside Python; the fault is the test's (run of 11 December 2026)"
+ },
+ "known_source": "tools/loop/freeze_tag.py KNOWN_RED (eleven checks, D-902), equal to the last rented gate (commit 935d6673, 3 December 2026), plus 505 from the order of 10 December 2026",
+ "known_skips": [1, 145, 292, 306, 310, 341],
+ "slow_seconds": {"320": 726, "311": 306, "280": 251, "517": 224, "241": 167, "243": 116, "240": 108, "797": 100, "329": 61, "64": 59, "808": 45, "321": 45, "505": 43, "356": 38},
+ "slow_seconds_note": "seconds on the rented A10, 3 December 2026; every other check counts 1.5; used only to share the checks out evenly"
+}

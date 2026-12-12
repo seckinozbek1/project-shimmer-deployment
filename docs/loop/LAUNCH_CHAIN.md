@@ -1,5 +1,12 @@
 # Launch chain
 
+Retired, 10 December 2026 (cut plan, stage 1): the task ShimmerLaunchChain is off and no longer registered, the watchdog
+no longer reads or starts the chain, and no launch tool launches on Lambda. A real chain pass, `light_run.py` (run,
+run-set), a launch folder's `preflight` of its request, seal and parts, the console's cloud mode and the provider
+adapter itself refuse through `cloud_run_common.lambda_launch_refusal`. The one override is Seckin's, by hand, for one
+day: `SHIMMER_LAMBDA_LAUNCH_OVERRIDE` set to today's date (YYYY-MM-DD). `--dry-run`, `--clear`, status, listings and
+terminations still work. The text below is the record of how it ran.
+
 Seckin, 18 November 2026 13:40 ("Bekletilmesin"): nothing ready may wait, and that is a mechanism, not a rule.
 `tools/loop/launch_chain.py` runs every 3 minutes (task ShimmerLaunchChain). It reads a declared plan file,
 `chain.json`, placed beside `launch.py` in each launch folder under `external/s05/<FOLDER>/` (outside git), and
@@ -102,7 +109,7 @@ below on fixture folders, each proof neutralised, failed, restored and passed.
   holds one `NN_*/collected_evidence.tar.gz` per bundle whose `evidence/result.json` has `pipeline_exit_code` 0;
   otherwise failed, the reason naming the count (e.g. "7 of 10 batch evidences"). A part of one bundle run in
   batch form (`admitted/<first>/batch_manifests.json` exists, or the folder holds `batch_<step>.json`) is read the
-  same way, never from a top-level `workload_return` it does not write (beta item 26, OPEN_ITEMS 184,
+  same way, never from a top-level `workload_return` it does not write (research preview item 26, OPEN_ITEMS 184,
   QUICK_READ_ALPHA_B r1). While the ledger already shows the termination but the controller is still cleaning up
   (phase `terminate_instance`, no `controller_failure`, the phase written less than 15 minutes ago, its time taken
   from the status line when it carries one, else from the latest attempt's run folder `<first>.N`) a batch part
@@ -123,7 +130,7 @@ below on fixture folders, each proof neutralised, failed, restored and passed.
 - `watch` (ledger steps, default true): start `watch.py <step>` detached after the launch.
 - `"template": true` (top level, OPEN_ITEMS 159): the folder is a template copied by hand; the chain never plans
   or launches it (its copies carry no marker).
-- `"measurement": true` with `"reading_check"` (top level, NEG-READING-A, beta item 18): a folder whose steps make a
+- `"measurement": true` with `"reading_check"` (top level, NEG-READING-A, research preview item 18): a folder whose steps make a
   measurement says so, and names its own reading self-check, a non-empty Python file of the folder (relative, no
   `..`, no link). The chain runs it in the folder right after `launch.py preflight`, before every launch of the
   folder's steps; it must exit 0 and print PASS on its last line, else the step is held like a failed preflight
@@ -136,7 +143,7 @@ below on fixture folders, each proof neutralised, failed, restored and passed.
 
 ## Earlier parts (hand launches too)
 
-A part launched by hand is held exactly as the chain would hold it (beta item 25, OPEN_ITEMS 174): every launch
+A part launched by hand is held exactly as the chain would hold it (research preview item 25, OPEN_ITEMS 174): every launch
 folder's `launch.py` loads `tools/loop/prior_parts.py` from the main checkout by path and, for a part step, adds its
 refusal to preflight's problems, so `launch.py <part>` and `launch.py preflight <part>` both stop while an earlier
 part of this folder, or of another arm of the same measurement (plan.json `prior_arms`, or a sibling folder whose

@@ -335,8 +335,11 @@ def assemble(config, prompt, row, *, raw=None, arm=None):
     texts = _texts(item)
     trades = clean["trades"]
     view, how = gate_view(row, clean, raw) if readable else (clean, {})
-    gates = neg_quote_gate.gate_reply(config, prompt, view) if readable else {}
+    gates = nd.held_back(row, neg_quote_gate.gate_reply(config, prompt, view)) if readable else {}
     strategy = strategy_of(row) if readable else None
+    # A marked answer (neg_advisor_marked.py): Python's marks and the whole reply beside each entry, and no give and
+    # hold, since Python adds marks to that form and nothing else.
+    marked = isinstance(row.get("marks"), dict)
     proposals = []
     for pid, art, n, title, text in proposal_rows(item):
         own = npc.own_positions(item, art, n)
@@ -360,6 +363,8 @@ def assemble(config, prompt, row, *, raw=None, arm=None):
                "red_line": pid in red,
                "record": [{"id": p["id"], "round": p.get("round"), "quote": p.get("quote", ""),
                            "red_line": p["id"] in red_ids} for p in own]}
+        if marked:
+            rec["marks"], rec["raw_reply"] = row["marks"].get(pid) or [], (row.get("raw") or {}).get(pid)
         if entry is not None:
             reasons = [r for r in entry.get("reasons") or [] if isinstance(r, str)]
             rec["entry"] = {k: entry[k] for k in ("stance", "conflict", "wording", "rationale", "basis",
@@ -369,7 +374,8 @@ def assemble(config, prompt, row, *, raw=None, arm=None):
                 rec["model_conflict"] = conflict_model[pid]
             if isinstance(entry.get("from"), dict):
                 rec["from"] = dict(entry["from"])
-            rec["give_hold"] = give_hold(entry, pid, own, red, trades) if status == ADVICE else []
+            rec["give_hold"] = (give_hold(entry, pid, own, red, trades)
+                                if status == ADVICE and not marked else [])
             own_ids = {p["id"] for p in own}
             links = []
             for rid in reasons:
@@ -480,7 +486,8 @@ def record_lines(p):
 
 def entry_lines(p):
     """The assembled lines of one proposal (everything below its heading), each saying who supplied it."""
-    lines = [_t("Status: {status}.", status=_t(STATUS_TEXT[p["status"]])),
+    lines = _marks(p) + [
+             _t("Status: {status}.", status=_t(STATUS_TEXT[p["status"]])),
              _t(MARK["article"], id=p["article"], title=p["article_title"]),
              _t("Proposal text, as on record: {text}", text=p["text"])]
     e = p.get("entry")
@@ -534,6 +541,20 @@ def entry_lines(p):
     return lines + _audit_lines(p)
 
 
+def _marks(p, loud_only=False):
+    """Python's marks on one proposal (a marked answer's record only)."""
+    if not p.get("marks"):
+        return []
+    import neg_advisor_marked
+    return neg_advisor_marked.mark_lines(p["marks"], loud_only)
+
+
+def _fenced(raw):
+    """A whole reply in a Markdown fence longer than any run of backticks in it."""
+    fence = "`" * max([3] + [len(r) + 1 for r in re.findall(r"`+", raw)])
+    return [fence, raw, fence]
+
+
 def _audit_lines(p):
     return ([_t("Second model's audit of this advice: {label}.", label=localization.label(p["audit"]))]
             if p.get("audit") else [])
@@ -581,6 +602,10 @@ def render_md(record):
         out.append(_t("Arm: {arm}.", arm=record["arm"]))
     out += [_t("Advice for {persona}, round {round}.", persona=record["persona"] or "?", round=record["round"]),
             "", _t("Every line says who supplied it: the model, Python, or the record of the document."), ""]
+    loud = [line for p in record["proposals"] for line in _marks(p, loud_only=True)]
+    if loud:
+        import neg_advice_docx as nd
+        out += ["## " + nd.marked_heading("loud"), ""] + ["**%s**" % line for line in loud] + [""]
     if not record["readable"]:
         out += [_t("The advice reply could not be read, so no advice is shown."), ""]
     head, lines = strategy_lines(record)
@@ -590,6 +615,12 @@ def render_md(record):
     for p in record["proposals"]:
         if p["status"] in NOT_ADVICE:
             apart.append(p)
+            continue
+        if "marks" in p:   # a marked answer: several lines of free text stay inside their list item
+            out += ["### " + _proposal_head(p), ""] + _bullets(l.replace("\n", "\n  ") for l in entry_lines(p)) + [""]
+            if p["raw_reply"] is not None:
+                import neg_advice_docx as nd
+                out += [nd.marked_heading("one", id=p["id"]), ""] + _fenced(p["raw_reply"]) + [""]
             continue
         out += ["### " + _proposal_head(p), ""] + _bullets(entry_lines(p)) + [""]
     if apart or record["malformed"]:
@@ -681,6 +712,7 @@ def docx_builder_class():
             entry = p.get("entry")
             if not (checked and entry):
                 pe.append(self._make_run(proposal["text"]))
+                self._bold(_marks(p, loud_only=True))
                 return
             change = nd._is_change(entry, checked)
             mark = nd.QUOTE_CHECKED_MARK if change else nd.QUOTE_CHECKED_COMMENT_MARK
@@ -696,6 +728,7 @@ def docx_builder_class():
                 pe.append(self._make_run(proposal["text"]))
             pe.append(self._make_comment_range_end(cid))
             pe.append(self._make_comment_reference(cid))
+            self._bold(_marks(p, loud_only=True))
 
         @localization.presentation
         def build(self, output_path):
@@ -705,6 +738,7 @@ def docx_builder_class():
             self._plain(_t("Advice for {persona}, round {round}.", persona=rec["persona"] or "?", round=rec["round"]))
             self._plain(_t("Every line says who supplied it: the model, Python, or the record of the document."),
                         italic=True)
+            self._loud_section()
             self._ensure_comments_part()
             head, lines = strategy_lines(rec)
             self._add_header(head)
@@ -746,7 +780,7 @@ def docx_builder_class():
             if missing:
                 self._plain(_t("No advice was given on: {ids}.", ids=", ".join(p["id"] for p in missing)))
                 for p in missing:
-                    for line in record_lines(p):
+                    for line in _marks(p) + record_lines(p):
                         self._plain("%s: %s" % (p["id"], line))
             apart = [p for p in rec["proposals"] if p["status"] in (DROPPED, RED_LINE_WITHDRAWN)]
             if apart or rec["malformed"]:
@@ -762,6 +796,7 @@ def docx_builder_class():
             if closing:
                 self._apart(_t("Rest of the reply, written by the model"), closing)
             self._plain(completeness_line(rec), italic=True)
+            self._whole_replies()
             self._flush_comments()
             output_path = Path(output_path)
             output_path.parent.mkdir(parents=True, exist_ok=True)

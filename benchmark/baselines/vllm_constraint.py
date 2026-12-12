@@ -80,7 +80,10 @@ class Slot:
         self.ids = []
         self.started = False
         eos = [int(e) for e in args["eos"]]
-        if args.get("agent") is not None and args.get("contract"):
+        if args.get("schema") is not None:      # #264: a schema group's reply (scripts/schema_decoding.py)
+            import schema_decoding
+            self.constraint = schema_decoding.constraint(args["source"], args["schema"], tok, 0, eos, args["source"])
+        elif args.get("agent") is not None and args.get("contract"):
             # The runner's own contract for this agent (the wrapper's, carried in the request), so both
             # engines build the very same envelope grammar (D-630 A4).
             self.constraint = contract_decoding.envelope_constraint(args["agent"], tok, 0, eos, "rendered_prompt",
@@ -122,7 +125,8 @@ class ShimmerConstraint(_Base):
     @classmethod
     def validate_params(cls, sampling_params):
         args = (getattr(sampling_params, "extra_args", None) or {}).get(KEY)
-        if args is not None and not {"prompt", "prompt_tokens", "eos", "key"} <= set(args):
+        named = {"schema", "source"} if "schema" in (args or {}) else {"prompt"}
+        if args is not None and not named | {"prompt_tokens", "eos", "key"} <= set(args):
             raise ValueError("a shimmer constraint names its prompt, prompt tokens, stop ids and key")
 
     def add_request(self, req_idx, sampling_params):

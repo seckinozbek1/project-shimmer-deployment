@@ -454,7 +454,9 @@ class FakeCurl:
         """Replace only curl, in the two adapter modules; the adapter code itself runs."""
         process = SimpleNamespace(run=self.run, CompletedProcess=subprocess.CompletedProcess)
         which = SimpleNamespace(which=lambda name: 'curl-fixture' if name.startswith('curl') else None)
-        with patch.object(provider_adapter, 'subprocess', process), patch.object(provider_adapter, 'shutil', which), \
+        # as on a day the operator allows a Lambda launch (cloud_run_common.lambda_launch_refusal; check 517 proves the refusal)
+        with patch.dict(os.environ, {'SHIMMER_LAMBDA_LAUNCH_OVERRIDE': time_module.strftime('%Y-%m-%d')}), \
+                patch.object(provider_adapter, 'subprocess', process), patch.object(provider_adapter, 'shutil', which), \
                 patch.object(cloud_run_watchdog, 'subprocess', process), patch.object(cloud_run_watchdog, 'shutil', which):
             yield self
 
@@ -922,6 +924,7 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
         import lambda_experiment_provider as adapter
         instance = adapter.LambdaExperiment.__new__(adapter.LambdaExperiment)
         instance.credential_file = self.base / 'absent-credential'
+        self.enterContext(patch.dict(os.environ, {'SHIMMER_LAMBDA_LAUNCH_OVERRIDE': time_module.strftime('%Y-%m-%d')}))
         return adapter, instance
 
     def test_launch_allowlist_admits_one_filesystem_and_refuses_every_other_field(self):
@@ -1290,7 +1293,8 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
         import lambda_experiment_provider as adapter
         body = dict(region_name='us-east-1', instance_type_name='gpu_1x_a10', ssh_key_names=['k'], quantity=1,
                     name='n', image={'id': 'i'})
-        with patch.object(adapter.shutil, 'which', lambda *_: None):
+        with patch.object(adapter.shutil, 'which', lambda *_: None), \
+                patch.dict(os.environ, {'SHIMMER_LAMBDA_LAUNCH_OVERRIDE': time_module.strftime('%Y-%m-%d')}):
             probe_adapter = adapter.LambdaExperiment.__new__(adapter.LambdaExperiment)
             probe_adapter.credential_file = self.base / 'absent'
             with self.assertRaisesRegex(Exception, 'exactly one bounded filesystem attach required'):
@@ -1303,7 +1307,7 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
     def test_generated_commands_run_detached_on_a_real_linux_shell(self):
         """The exact launch and poll strings, through one shell layer as `ssh host cmd` runs them.
 
-        Needs a local Linux shell (WSL Ubuntu); skipped, and recorded as skipped, where absent.
+        Needs a Linux shell; skipped, and recorded as skipped, on the Windows laptop (its WSL is retired).
         Twelve launches in a row must all detach and finish with their own exit code, the
         collected output must be the command's own, and a wrapper killed without an exit
         code must read DEAD. Before the launch guards, one launch in four died at once."""
@@ -1357,7 +1361,7 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
         one shell call so the poll often straddles the wrapper's last steps. A wrapper that wrote its
         exit code must never be read DEAD; the old poll (exit code read once, before `kill -0`) read
         DEAD for a phase that ended well in 23 of 40 trials. A trial whose pid is gone at launch is
-        not counted (it would test the launch, not the poll). Needs WSL Ubuntu; skipped where absent."""
+        not counted (it would test the launch, not the poll). Needs a Linux shell; skipped on Windows."""
         linux = linux_shell()
         if linux is None:
             self.skipTest('no local Linux shell to exercise the remote commands')
@@ -1466,7 +1470,7 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
                 raise AssertionError(name + ' called at import')
             return record
         names = ('ordinary_final_cloud', 'ordinary_final_status', 'ordinary_final_bound_preflight',
-                 'ordinary_final_v3_preflight', 'ordinary_final_rehearsal')
+                 'ordinary_final_v3_preflight')
         loaded = {}
         try:
             with patch.object(agent_wrapper, 'resolve_config_path', recorder('resolve_config_path')), \
@@ -1484,7 +1488,6 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
         self.assertEqual(sorted(loaded), sorted(names))
         for name, module in loaded.items():
             self.assertFalse(hasattr(module, 'CREDENTIAL'), name + ' still fixes a credential path at import')
-        self.assertFalse(hasattr(loaded['ordinary_final_rehearsal'], 'LINUX_ROOT'))
 
     def test_no_key_value_is_ever_printed(self):
         """(e) S1 Part 3: no key is ever printed. A fixture operator file assigns a
@@ -1569,51 +1572,6 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
         self.assertTrue(written)
         self.assertEqual([p.name for p in written if sentinel.encode() in p.read_bytes()], [],
                          'sentinel written to a run file')
-
-    def test_rehearsal_removes_only_its_own_folder_under_the_linux_home(self):
-        """(d) The rehearsal's folder is <Linux home>/shimmer-rehearsal, read at run time,
-        and every rm -rf it computes targets that folder or a path below it."""
-        import ordinary_final_rehearsal as rehearsal
-        commands = []
-        home = dict(value='/home/fixture')
-
-        def fake_linux(command, timeout=600, stdin=None):
-            commands.append(command)
-            return subprocess.CompletedProcess(args=command, returncode=0, stdout=home['value'].encode(), stderr=b'')
-        root = '/home/fixture/shimmer-rehearsal'
-        with patch.object(rehearsal, 'linux', fake_linux):
-            layout = rehearsal.resolve_layout()
-            self.assertEqual(commands, ['printf %s "$HOME"'])  # one lookup, through the Linux shell
-            self.assertEqual(layout.root, root)
-            for path in (layout.remote, layout.phases, layout.mount):
-                self.assertTrue(path.startswith(root + '/'), path)
-            # The removal the rehearsal issues before each controller run, executed.
-            commands.clear()
-            with patch.object(controller, 'execute', lambda: None):
-                rehearsal.run_controller(self.base, True, layout)
-            targets = []
-            for command in commands:
-                for segment in re.split(r';|&&', command):
-                    words = shlex.split(segment)
-                    if words[:2] == ['rm', '-rf']:
-                        targets.extend(words[2:])
-            self.assertEqual(sorted(targets), sorted([layout.remote, layout.phases]))
-            for path in (layout.root, layout.remote, layout.phases, layout.mount):
-                self.assertEqual(shlex.split(rehearsal.remove_command(layout, path)), ['rm', '-rf', path])
-            for target in targets:
-                self.assertTrue(target == root or target.startswith(root + '/'), target)
-            # A parent, the root, a sibling or an escape is refused.
-            for bad in ('/home/fixture', '/home', '/', '', root + '-other', root + '/../x', root + '/./x', root + '//x'):
-                with self.assertRaisesRegex(RuntimeError, 'Removal outside the rehearsal folder refused'):
-                    rehearsal.remove_command(layout, bad)
-            # An empty, root or relative home is refused before any folder is named.
-            for value in ('', '/', '//', ' ', 'home/fixture', '/home/../', '/home/fix ture'):
-                home['value'] = value
-                with self.assertRaisesRegex(RuntimeError, 'Linux home unusable'):
-                    rehearsal.resolve_layout()
-        # Every rm -rf in the rehearsal is built by remove_command and nowhere else.
-        source = Path(rehearsal.__file__).read_text(encoding='utf-8')
-        self.assertEqual(source.count("'rm -rf "), 1)
 
     # ---- S2c items 5 and 6, R4 and R5: the loop launch, the guard and the ledger -----------
 
@@ -3290,7 +3248,8 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
     # ---- S2c item 13: named extras of the cloud source archive ----------------------------
 
     def test_named_archive_extras_enter_the_source_archive_or_fail_in_one_line(self):
-        names = ['scripts/pipeline.py', 'scripts/foo_checks.py', 'config/x.json', 'benchmark/baselines/bare_model.py',
+        # scripts/archived/ holds retired tools kept as a record: never shipped, as a check file never is.
+        names = ['scripts/pipeline.py', 'scripts/foo_checks.py', 'scripts/archived/old.py', 'config/x.json', 'benchmark/baselines/bare_model.py',
                  'benchmark/baselines/fixtures/item.json', 'tools/run_local_demo.py', 'tools/other.py', 'README.md']
         self.assertEqual(sealer.archive_names(names, extras=()),
                          ['scripts/pipeline.py', 'config/x.json', 'tools/run_local_demo.py'])
@@ -3800,55 +3759,7 @@ class ControllerChecks(RecordChecks, ActivationChecks, AuxEnvChecks, ImageChecks
         multi-round Review under reference_serial), held by this gate's proof."""
         self.assertTrue(self.run_preparation_test('test_actual_parser_ordinary_flags'))
 
-    # ---- follow-ups: the rehearsal under the loop launch, and R3 with no cap default ------
-
-    def test_rehearsal_plan_and_manifest_launch_under_the_loop_guard(self):
-        """The rehearsal builds a manifest with the IV.3 budget fields and this tree's controller
-        binding from a bundle sealed before S2, and a launch plan whose shimmer-loop- launch
-        passes the budget guard on its own temporary ledger. Proven by running the real
-        controller with that plan, name and manifest against the mocked provider and transport
-        (the rehearsal's WSL target is not used)."""
-        source = self.root / 'source_bundle'
-        work = self.root / 'rehearsal_work'
-        source.mkdir()
-        work.mkdir()
-        for name in ('ordinary_final_run.py', 'ordinary_final_summary.py', 'cloud_run_observer.py', 'topology.json',
-                     'install.lock', 'runtime.candidate.lock', 'provider_inventory.json'):
-            (source / name).write_text('fixture\n', encoding='utf8')
-        (source / 'project.tar.gz').write_bytes(b'project fixture')
-        (work / 'assets.tar').write_bytes(b'rehearsal assets fixture')
-        old = fixture_manifest(source / 'project.tar.gz', work / 'assets.tar',
-                               local_control_hashes={'tools/ordinary_final_cloud.py': '0' * 64})
-        for key in ('instance_candidates', 'a10_reference_rate', 'per_run_cap_usd', 'workload_stop_reserve_seconds',
-                    'termination_reserve_seconds'):
-            old.pop(key)
-        write(source / 'execution_manifest.json', old)
-        assets = dict(filename='assets.tar', sha256=sha(work / 'assets.tar'), bytes=(work / 'assets.tar').stat().st_size)
-        with patch.object(rehearsal, 'SOURCE_BUNDLE', source), patch.object(rehearsal, 'WORK', work):
-            base = rehearsal.make_bundle('fixture', assets, [])
-        manifest = read(base / 'execution_manifest.json')
-        for key in ('instance_candidates', 'a10_reference_rate', 'per_run_cap_usd', 'workload_stop_reserve_seconds',
-                    'termination_reserve_seconds', 'soft_budget_usd', 'hard_ceiling_usd'):
-            self.assertIn(key, manifest)
-        self.assertEqual(manifest['local_control_hashes'], {'tools/ordinary_final_cloud.py': sha(ROOT / 'tools/ordinary_final_cloud.py')})
-        name = rehearsal.rehearsal_name()
-        self.assertTrue(name.startswith(guard.PREFIX))
-        plan = rehearsal.rehearsal_plan(base)
-        decision = guard.check(ledgers=[plan['ledger']], forecast_minutes=plan['forecast_minutes'], hourly_rate=1.29,
-                               storage_forecast_usd=plan['storage_forecast_usd'], now_epoch=time_module.time(),
-                               reserve_minutes=manifest['workload_stop_reserve_seconds'] / 60, reaped=plan['reaped'])
-        guard.require_reaped(plan['ledger'], plan['reaped'])
-        self.assertGreaterEqual(decision['cap_usd'] + 1e-9, manifest['hard_ceiling_usd'])
-
-        def launch():
-            with patch.object(controller, 'INSTANCE_NAME', name), patch.object(controller, 'credential_path', rehearsal.no_credential):
-                controller.execute()
-        transport, console, failure = self.execute(root=ROOT, base=base, plan=plan, call=launch)
-        self.assertIsNone(failure, failure)
-        self.assertEqual(FakeProvider.state['launch_body']['name'], name)
-        events = [r['event'] for r in ledger_rows(plan['ledger']) if r['event'] != 'budget_open']
-        self.assertEqual(events, ['launch_intent', 'launch', 'termination'])
-        self.assertEqual(read(base / 'CURRENT_PHASE.json')['phase'], 'terminated_and_cleaned')
+    # ---- follow-up: R3 with no cap default ------
 
     def test_general_path_caps_are_passed_never_defaulted(self):
         """R3 finished: budget_deadlines has no cap default; the general path's watchdog takes
@@ -4520,13 +4431,13 @@ def shlex_quote(value):
 
 
 def linux_shell():
-    """A callable running one command through exactly one Linux shell, or None if unavailable."""
+    """A callable running one command through exactly one Linux shell, or None on Windows (the laptop's WSL is
+    retired, 10 December 2026) and where bash or setsid is missing."""
     import shutil
-    exe = shutil.which('wsl.exe') or shutil.which('wsl')
-    if exe is None:
+    if os.name == 'nt' or not shutil.which('setsid') or not shutil.which('bash'):
         return None
     def run(command, raw=False, timeout=60):
-        r = subprocess.run([exe, '-d', 'Ubuntu', '-e', 'bash', '-c', command], capture_output=True, timeout=timeout)
+        r = subprocess.run(['bash', '-c', command], capture_output=True, timeout=timeout)
         if raw:
             return r.returncode, r.stdout
         return r.returncode, (r.stdout + r.stderr).decode('utf8', 'replace')
@@ -4597,8 +4508,6 @@ def read_without_the_controller_binding(path):
     return value
 
 
-# Imported here, after FakeProvider and INSTANCE exist, because the rehearsal imports them.
-import ordinary_final_rehearsal as rehearsal
 import analyze_ordinary_final_run as analysis
 import deploy_cloud_run
 import run_remote_experiment
@@ -5094,9 +5003,6 @@ NEUTRALIZATIONS = [
     # load_credential), so patching the watchdog alone never reaches an adapter call.
     ('test_no_key_value_is_ever_printed', cloud_run_watchdog, 'load_credential', printing_load_credential),
     ('test_no_key_value_is_ever_printed', provider_adapter, 'load_credential', printing_load_credential),
-    # A widened removal target: the Linux home itself instead of the rehearsal folder under it.
-    ('test_rehearsal_removes_only_its_own_folder_under_the_linux_home', rehearsal, 'rehearsal_root',
-     lambda home: home.strip().rstrip('/') or '/'),
     # S2 (loop stage S2b and S2c), one mechanism per proof.
     # S2c item 6, R5: a ledger line carrying run content.
     ('test_ledger_lines_carry_the_iv3_fields_and_the_name_and_deadline_precede_the_launch', guard, 'undeclared',
@@ -5141,6 +5047,9 @@ NEUTRALIZATIONS = [
     # S2c item 13: named extras ignored.
     ('test_named_archive_extras_enter_the_source_archive_or_fail_in_one_line', sealer, 'archive_names',
      archive_names_ignoring_extras),
+    # The retired tools under scripts/archived/ shipped again.
+    ('test_named_archive_extras_enter_the_source_archive_or_fail_in_one_line', sealer, 'gate_check_file',
+     lambda name: name.endswith('_checks.py') or '/fixtures/' in name),
     # S2c item 14: a declaration accepted for any bundle.
     ('test_asset_copy_match_needs_this_bundles_own_declaration_and_the_upload_is_forecast', controller,
      'asset_copy_declaration', declaration_for_any_bundle),
@@ -5161,8 +5070,6 @@ NEUTRALIZATIONS = [
      declaration_written_when_absent),
     ('test_flipped_preparation_test_admits_a_declared_multi_round', runner, 'argv_for', lambda manifest: runner.ARGV),
     ('test_flipped_preparation_test_parses_the_sealed_multi_round_flags', runner, 'argv_for', lambda manifest: runner.ARGV),
-    # Follow-up: the rehearsal manifest without the IV.3 budget fields (its pre-S2 shape).
-    ('test_rehearsal_plan_and_manifest_launch_under_the_loop_guard', rehearsal, 'rehearsal_budget', lambda: {}),
     # Follow-up, R3: the general watchdog's deadlines from fixed caps instead of the passed ones.
     ('test_general_path_caps_are_passed_never_defaulted', cloud_run_watchdog, 'budget_deadlines',
      lambda rate, epoch, reserve_seconds=120, *, soft_usd, hard_usd:

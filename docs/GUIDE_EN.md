@@ -8,19 +8,39 @@ This guide takes you from a clean install to reading your first results. The [ru
 
 ## Install
 
-You need Python 3.12 and a copy of this repository. From its folder, on Windows:
+You need Python 3.12, git and a copy of this repository. Get the copy and go into its folder:
+
+```
+git clone https://github.com/seckinozbek1/project-shimmer-deployment.git
+cd project-shimmer-deployment
+```
+
+Then, on Windows:
 
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-On Linux or macOS, use `python3.12 -m venv .venv` and `.venv/bin/python` in the same commands. The packages take several gigabytes, because PyTorch is among them.
+On Linux or macOS:
 
-To check an install without a model, a GPU or a provider key, run this from a fresh copy, naming a new folder outside the repository:
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+The packages take several gigabytes, because PyTorch is among them.
+
+To check an install without a model, a GPU or a provider key, run this from a fresh copy, naming a new folder outside the repository. On Windows:
 
 ```powershell
 py -3.12 tools/clean_install_check.py --venv ..\shimmer_check_env
+```
+
+On Linux or macOS:
+
+```bash
+python3.12 tools/clean_install_check.py --venv ../shimmer_check_env
 ```
 
 It creates a new environment, installs the packages, runs Shimmer's computing layer on the worked case with no model, starts the console and stops it. It prints each step's result and exits with 0 only if all of them passed. It says nothing about a review with a model.
@@ -28,10 +48,38 @@ It creates a new environment, installs the packages, runs Shimmer's computing la
 ## Three ways in
 
 - Demo: no installation, saved examples. A static page of the two worked cases' saved results, with nothing to install and nothing to type: `tools/build_demo.py` builds it into a demo folder, opened with open_demo.bat, with no server and no token. Your documents go nowhere, because the demo shows only the saved examples. No built demo ships in this repository yet; the console's footer names it.
-- On your own computer with a strong graphics card. Shimmer reviews your documents with models on your machine. Your documents stay on your computer. It needs the configured model files in the model cache and a CUDA graphics card, and the packages above do not include those files. All our measured runs used a rented card with 24 GB of memory; on an 8 GB laptop card a run takes hours. To see what is missing, run `python scripts/preflight.py --check-startup --backend-profile local`, which changes nothing.
+- On your own computer with a strong graphics card. Shimmer reviews your documents with models on your machine. Your documents stay on your computer. It needs the configured model files in the model cache and a CUDA graphics card, and the packages above do not include those files. All our measured runs used a rented card with 24 GB of memory; on an 8 GB laptop card a run takes hours. The next section says how to get them.
 - On a rented cloud machine. A machine is rented for the run and shut down after it. Your documents go to the rented machine and are deleted with it. The console has this mode (`docs/CLOUD_CONSOLE.md`), but it is proven on fakes only and has not yet started a real machine; until it has, a rented run is started with the operator tools in `docs/CLOUD_RUN_PREPARATION.md`.
 
 The starter window's **Local** and **Cloud** choices are something else again, and they are not about where Shimmer runs. Local means models inside Shimmer's own run, with nothing sent to the internet: no web search and no provider call, whether the run is on your computer or on a rented machine. Cloud means provider models instead: the text of your documents then goes to the providers, and each call is charged. It needs Anthropic and OpenAI keys in a file outside the repository, found through `SHIMMER_CONFIG_PATH`, a sibling `../api_keys/config.py`, or a path named in `.env_path`. Never put a key in the repository.
+
+## Get the model files for Local
+
+Only a Local run on your own machine needs this. First see what is missing; this changes nothing. On Windows:
+
+```powershell
+.venv\Scripts\python.exe scripts/preflight.py --check-startup --backend-profile local
+```
+
+On Linux or macOS:
+
+```bash
+.venv/bin/python scripts/preflight.py --check-startup --backend-profile local
+```
+
+Its line on local models names every review model the run needs; if any is missing, it lists them all without saying which. Download each one by the name it shows, in place of `MODEL_NAME`; files you already have are not downloaded again. On Windows:
+
+```powershell
+.venv\Scripts\huggingface-cli.exe download MODEL_NAME
+```
+
+On Linux or macOS:
+
+```bash
+.venv/bin/huggingface-cli download MODEL_NAME
+```
+
+One more model, which compares passages, is not named there: `BAAI/bge-m3`. A run downloads it on first use when the machine is online; download it the same way now, in place of `MODEL_NAME`, so that a run never has to. As shipped that makes four models: the review models the check names, and this one. The files take many gigabytes in all. Run the check again until it says the model files are cached.
 
 ## Start the console
 
@@ -39,7 +87,7 @@ On Windows, run `start_shimmer.bat`. A small window opens. Choose Local (models 
 
 In this version (research preview 0.9.0) the starter runs the server so that only this computer can connect, in the keyless local trial mode: the page connects by itself and you do not paste an access token. While this mode is on, every route the access token normally protects is open without it, not only the desk: the full console's data, starting runs, answering a run's questions, logs and downloads. Any program or user on this computer can use them, and other computers are refused. If you try to start the server on an address other computers can reach while this mode is on, it does not start. To make the page ask for the token, set `SHIMMER_KEYLESS_LOCAL=0` before starting Shimmer; then click **Copy access token**, paste it into the **Token** field and click **Connect**.
 
-On Linux or macOS, run `./shimmer.sh` and choose option 3. It first asks which backend to use: press Enter for Local, or C for Cloud. It shows the token once, and then starts the server. To open the review desk, add `?view=desk` to the end of the console address. Wherever no backend is chosen (a command-line run, or the server with `SHIMMER_BACKEND_PROFILE` unset), Shimmer uses Local.
+On Linux or macOS, run `bash shimmer.sh`. It first asks which backend to use: press Enter for Local, or C for Cloud. It then checks that the machine is ready. If it finds a problem, it lists it and asks whether to continue to the menu anyway: if a model file is missing, answer N and download it first; otherwise read the list and answer Y to go on. In the menu, choose option 3. If no access token is set yet, it offers to make one: press Enter. It shows the token once, and then starts the server. To open the review desk, add `?view=desk` to the end of the console address. Wherever no backend is chosen (a command-line run, or the server with `SHIMMER_BACKEND_PROFILE` unset), Shimmer uses Local.
 
 The review desk is in English by default and in Turkish when you choose it in the **Language** field at the top of the page; the choice is kept in your browser only. Its short guide is [DESK_GUIDE.md](DESK_GUIDE.md), with a Turkish version in [DESK_GUIDE_TR.md](DESK_GUIDE_TR.md). The rest of this guide describes the full console.
 

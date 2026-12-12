@@ -13,8 +13,8 @@
   "for_seckin": "docs/loop/private/FOR_SECKIN.md",
   "answers": "docs/loop/private/panel_answers.json",
   "labels": "docs/loop/private/panel_labels.json",
-  "reaper_status": "docs/loop/private/reaper_status.json",
-  "spend_limits": "config/loop_spend_limits.json",
+  "runpod_private": "docs/loop/private",
+  "runpod_limits": "config/runpod_limits.json",
   "coverage": "docs/loop/private/backup_coverage_last.json",
   "bars_glob": "docs/loop/private/BARS_STATUS_*.md",
   "v105_plan_glob": "docs/loop/private/V105_PLAN_*.md",
@@ -35,7 +35,7 @@
  "targets": {
   "plan_done_percent": 100,
   "v105_done_percent": 100,
-  "spend_cap_usd_from": "remaining_baseline_usd + remaining_limit_usd of config/loop_spend_limits.json",
+  "spend_cap_usd_from": "hard_limit_usd of config/runpod_limits.json",
   "coverage_percent": 100
  },
  "v105_prefix": "v105:",

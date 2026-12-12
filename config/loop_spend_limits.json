@@ -1,15 +1,15 @@
 {
   "version": 1,
-  "decision": "D-1339",
-  "source": "Seckin 18:49, 3 December 2026 (relayed SUPERVISOR_INBOX G-20261203-1851): \"765 yaparız şeyi de.\" The hard limit rises from 755 to 765 USD (rented machines only, the D-1288 scope; the live-session reserve kept) (D-1339).",
+  "decision": "D-1384",
+  "source": "Seckin 13:10, 9 December 2026 (relayed SUPERVISOR_INBOX G-20261209-1310): \"Su an ucuz bir secenege gecene kadar ucret sinirini kaldiriyorum. Kaydi tutulsun ama sinir yok.\" Until the work moves to a cheaper provider there is no money cap on rented machines; the 765 USD hard stop of D-1339 is lifted. The guard and the reaper read figures, not a switch, so the cap is lifted by figures: remaining limit 9803 USD from the 197 USD baseline (ceiling 10000 USD) and a ledger hard stop of 10000 USD, neither reachable by the planned work. Every spend is still recorded in the ledgers exactly as before. A single step above the 50 USD pre-approval cites D-1384 as its approval (D-1384).",
   "step_preapproved_usd": 50.0,
-  "remaining_limit_usd": 568,
+  "remaining_limit_usd": 9803,
   "remaining_baseline_usd": 197.0,
   "remaining_baseline_utc": "2026-11-13T09:37:00+00:00",
   "max_running_machines": 5,
   "max_running_machines_decision": "D-1327",
   "max_running_machines_source": "Seckin 18:10, 3 December 2026 (relayed SUPERVISOR_INBOX G-20261203-1811b): \"5 makine olsun sinir da 755 olsun nolur nolmaz.\" The hard limit rises to 755 USD (rented machines only, the D-1288 scope) and at most 5 loop machines run at once for today's work (D-1327). Rule 27 (at most 3 requested at once from one provider, waves 60 s apart) unchanged.",
-  "counted": "Lambda spend only, by the reaper's own reading of the ledgers the guard reads (instance_reaper.ledger_view), plus the running caps, the storage forecast, the overrun reserve and the forecast of the launch asked for; the API spend has its own ceiling in the spend store (D-S121) and is not counted here. The baseline is the spend D-599 is counted from (FOR_SECKIN 16 Nov 17:34: 197 USD on 13 November; the reaper's reading at 13 Nov 09:37 UTC, the time of D-599, is 197.94 USD, so 197 is the lower, safer figure). The guard admits a launch only while baseline + limit (750 USD since D-1164; 730 under D-1160; 700 under D-1127; 565 under D-1123; 525 under D-1094; 510 under D-1005, 500 under D-978, 475 under D-945, 435 under D-826, 400 under D-749, 337 before) is not passed.",
+  "counted": "The retired Lambda route only (D-1433): RunPod spend has its own limits in config/runpod_limits.json. Lambda spend only, by the reaper's own reading of the ledgers the guard reads (instance_reaper.ledger_view), plus the running caps, the storage forecast, the overrun reserve and the forecast of the launch asked for; the API spend has its own ceiling in the spend store (D-S121) and is not counted here. The baseline is the spend D-599 is counted from (FOR_SECKIN 16 Nov 17:34: 197 USD on 13 November; the reaper's reading at 13 Nov 09:37 UTC, the time of D-599, is 197.94 USD, so 197 is the lower, safer figure). The guard admits a launch only while baseline + limit (750 USD since D-1164; 730 under D-1160; 700 under D-1127; 565 under D-1123; 525 under D-1094; 510 under D-1005, 500 under D-978, 475 under D-945, 435 under D-826, 400 under D-749, 337 before) is not passed.",
   "step_rule": "The step is the launch's IV.3 forecast (the measured basis x the live price x 1.3). A forecast at or below step_preapproved_usd is admitted with no question; above it the launch needs the operator's approval of at least the forecast, naming its decision (loop_budget_guard.step_rule). The per-run cap may still reach 1.5 x the forecast, as IV.3 has it.",
   "history": [
     {
@@ -115,6 +115,13 @@
       "time": "2026-12-03T18:50:25+03:00",
       "remaining_limit_usd": 568,
       "step_preapproved_usd": 50.0
+    },
+    {
+      "decision": "D-1384",
+      "time": "2026-12-09T14:58:15+03:00",
+      "remaining_limit_usd": 9803,
+      "total_cap_usd": 10000,
+      "source": "Seckin 13:10, G-20261209-1310: cap lifted until a cheaper provider; 10000 USD stands for no cap; every spend recorded"
     }
   ],
   "step_rule_note_D1127": "1 Dec 2026, Seckin 15:59 and 16:03 (G-20261201-1600, -1604): every spend under the 700 USD hard limit is approved; the single-step pre-approval rises from 5 to 50 USD so no step waits for a question (the 1.5 x forecast cap and the total limit still hold).",

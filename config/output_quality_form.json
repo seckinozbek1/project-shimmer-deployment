@@ -1,0 +1,5 @@
+{
+ "decision": "D-1491",
+ "note": "Markdown-aware quote reading of the change-list form (tools/output_quality.py markdown_quotes): a line mark at the start of a quote is not looked for, one may stand between two quoted words, and a quote may run past its line. Off as shipped; on only for a run whose documents carry Markdown marks.",
+ "markdown_quotes": "off"
+}

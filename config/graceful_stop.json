@@ -1,21 +1,26 @@
 {
- "note": "D-916: tools/loop/graceful_stop.py. stop = Windows tasks that START new work, disabled by --execute and re-enabled by --resume. keep = tasks that finish or close work safely, never touched. Nothing here kills a process or ends an instance.",
- "stop": [
-  "ShimmerLaunchChain",
-  "ShimmerUntScitabPrepare",
-  "ShimmerUntContradocPrepare",
-  "ShimmerDevpStart",
-  "ShimmerNscoreStart"
- ],
+ "note": "D-916: tools/loop/graceful_stop.py. stop = Windows tasks that START new work, disabled by --execute and re-enabled by --resume (none is left). keep = tasks that finish or close work safely, never touched. retired = tasks of the retired Lambda route and stale one-shots (cut plan of 10 December 2026, stage 1): never disabled into the record and never re-enabled by --resume, whatever a record names. Nothing here kills a process or ends an instance.",
+ "stop": [],
  "keep": [
+  "ShimmerMechanismWatchdog"
+ ],
+ "retired": [
   "ShimmerLoopReaper",
+  "ShimmerLoopSessionEnd",
+  "ShimmerLaunchChain",
+  "ShimmerChainBoard",
   "ShimmerFreezeTag",
-  "ShimmerUntScitabAfter",
-  "ShimmerUntContradocAfter",
   "ShimmerDevCdAfter",
-  "ShimmerBScore",
-  "ShimmerMechanismWatchdog",
   "ShimmerNuntAfter",
-  "ShimmerChainBoard"
+  "ShimmerUntContradocPrepare",
+  "ShimmerUntContradocAfter",
+  "ShimmerUntScitabPrepare",
+  "ShimmerUntScitabAfter",
+  "ShimmerDevpStart",
+  "ShimmerNscoreStart",
+  "ShimmerNcloudRun",
+  "ShimmerNcmpbBuild",
+  "ShimmerNcmpbAfter",
+  "ShimmerBScore"
  ]
 }

@@ -9,6 +9,7 @@ failure, restores it and requires a pass.
 """
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -27,6 +28,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import standing_orders_check as soc  # noqa: E402
 import session_start  # noqa: E402
 import instance_reaper  # noqa: E402
+import api_spend_warning  # noqa: E402
+import mechanism_common  # noqa: E402
+import resource_reading  # noqa: E402
+import cloud_run_common  # noqa: E402
 from cloud_run_common import no_window  # noqa: E402
 
 LOOP = 'loop/fixture'
@@ -108,6 +113,11 @@ SCOREBOARD_HEAD = ('## Benchmark rows\n\n| Row | Time | Primary metric (D-S99) |
                    'Gap to (a) / (b) |\n|---|---|---|---|---|---|\n')
 
 
+# Order 3 as on a day the operator allows a Lambda launch (the retired Lambda half is read too), and as on any other.
+LAMBDA_ON = patch.object(soc, 'lambda_launch_refusal', lambda: None)
+LAMBDA_OFF = patch.object(soc, 'lambda_launch_refusal', lambda: cloud_run_common.lambda_launch_refusal(environ={}))
+
+
 class StandingOrdersChecks(unittest.TestCase):
     def setUp(self):
         if shutil.which('git') is None:
@@ -158,6 +168,7 @@ class StandingOrdersChecks(unittest.TestCase):
 
     # the registered checkers
 
+    @LAMBDA_ON
     def test_image_every_east_launch_since_5_november_starts_from_the_copy(self):
         root = self.fx.root
         match = {'declared': True, 'state': 'MATCH', 'used': True}
@@ -323,6 +334,7 @@ class StandingOrdersChecks(unittest.TestCase):
                 os.environ['SHIMMER_CONFIG_PATH'] = before
         self.assertNotIn(soc.WRAPPER_MODULE, sys.modules)
 
+    @LAMBDA_ON
     def test_budget_marks(self):
         fx = self.fx
         budget = lambda b, h, w=270: json.dumps(dict({'event': 'budget_change', 'budget_usd': b, 'hard_stop_usd': h,
@@ -372,6 +384,28 @@ class StandingOrdersChecks(unittest.TestCase):
         self.assertEqual(state(soc.check_budget(fx.ctx())), 'broken')   # an untimed intent counts as after
         fx.write('FOR_SECKIN.md', '# For Seckin\n\n' + warning + '\n' + crossed + '\nSeckin: devam (20:10)\n')
         self.assertEqual(state(soc.check_budget(fx.ctx())), 'kept')     # his answer stands under the heading
+
+    @LAMBDA_OFF
+    def test_budget_with_lambda_retired_reads_the_api_half_alone(self):
+        """D-1433: with no budget line, no reaper status and no Lambda warning anywhere order 3 is the API ceiling's
+        answer, as strict as ever (no ceiling line is unable and blocks; past the ceiling, or at its warning with no
+        entry, is broken); on a day the operator allows a Lambda launch the same records refuse again."""
+        fx = self.fx
+        fx.write('FOR_SECKIN.md', '# For Seckin\n')
+        ceiling = json.dumps({'event': 'ceiling', 'time_utc': '2026-11-09T20:00:00+00:00', 'ceiling_usd': 60,
+                              'warning_usd': 50})
+        spent = lambda usd: json.dumps({'event': 'close', 'run_id': 'r', 'spent_usd': usd,
+                                        'time_utc': '2026-11-09T21:00:00+00:00'})
+        fx.write('cloud_reference_spend.jsonl', '')
+        self.assertEqual([(n, s) for n, s, _ in soc.launch_refusals(fx.ctx(), numbers=(3,))], [(3, 'unable')])
+        for usd, want in ((52, 'broken'), (61, 'broken'), (10, 'kept')):
+            fx.write('cloud_reference_spend.jsonl', ceiling + '\n' + spent(usd) + '\n')
+            verdict, evidence = soc.check_budget(fx.ctx())
+            self.assertEqual(state((verdict, evidence)), want, evidence)
+            self.assertIn('API', evidence)
+        self.assertIn('the Lambda half is retired', evidence)
+        with LAMBDA_ON:
+            self.assertEqual(state(soc.check_budget(fx.ctx())), 'broken')     # no budget line
 
     def test_budget_line_fields_cover_the_real_lines(self):
         """D-464 item 3: every field the loop's budget lines carry (named here from the lines as written
@@ -440,10 +474,12 @@ class StandingOrdersChecks(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in fx.private.glob('FOR_SECKIN.md.*')), [])   # no tmp, no lock left
         self.assertEqual(target.read_text(encoding='utf-8'), text)
 
+    @LAMBDA_ON
     def test_budget_reads_both_ceilings_and_the_reaper_writes_both_warnings(self):
         """D-S121, D-464 items 3 and 4: Lambda 300 / 299 / 270 from the budget line, the API 60 / 50 from
-        the store's ceiling line; at each warning the reaper's pass writes one FOR_SECKIN entry, once,
-        in the form order 3 reads, and order 3 then holds."""
+        the store's ceiling line; at each warning one FOR_SECKIN entry is written, once, in the form order 3
+        reads, and order 3 then holds: the Lambda one by the reaper's pass, the API one by
+        api_spend_warning (the resource reading's, cut plan stage 0.4), never by the reaper, so one writer each."""
         fx = self.fx
         now = datetime.now(timezone.utc)
         fx.write('budget_ledger.jsonl', json.dumps({'event': 'budget_change', 'budget_usd': 300, 'hard_stop_usd': 299,
@@ -466,11 +502,13 @@ class StandingOrdersChecks(unittest.TestCase):
         fx.write('cloud_reference_spend.jsonl', ceiling + '\n' + spent(52) + '\n')
         status['total_spend_usd'] = 280.0
         fx.write('reaper_status.json', json.dumps(status))
-        with patch.object(instance_reaper, 'FOR_SECKIN', fx.private / 'FOR_SECKIN.md'):
+        target = fx.private / 'FOR_SECKIN.md'
+        with patch.object(instance_reaper, 'FOR_SECKIN', target):
             written = instance_reaper.note_warnings(status, store, now)
-            again = instance_reaper.note_warnings(status, store, now)
-        text = (fx.private / 'FOR_SECKIN.md').read_text(encoding='utf-8')
-        self.assertEqual((sorted(written), again), (['API', 'Lambda'], []))
+            api = api_spend_warning.note_api_warning(store, target, now)
+            again = instance_reaper.note_warnings(status, store, now) + api_spend_warning.note_api_warning(store, target, now)
+        text = target.read_text(encoding='utf-8')
+        self.assertEqual((written, api, again), (['Lambda'], ['API'], []))
         self.assertTrue(text.startswith('# For Seckin\n\n## '))
         self.assertIn('an older entry', text)
         self.assertEqual(text.count('UYARI:'), 2)
@@ -482,7 +520,9 @@ class StandingOrdersChecks(unittest.TestCase):
             status['total_spend_usd'] = 100.0
             fx.write('cloud_reference_spend.jsonl', ceiling + '\n' + spent(10) + '\n')
             self.assertEqual(instance_reaper.note_warnings(status, store, now), [])   # below both warnings
+            self.assertEqual(api_spend_warning.note_api_warning(store, target, now), [])
 
+    @LAMBDA_ON
     def test_warning_once_per_crossing_and_names_the_hard_stop(self):
         """Audit G-20261202-1320 item 4d: the Lambda warning names the hard stop (750), not the budget (751); a raised
         limit whose new warning the spend already passed writes no second entry and order 3 holds; a later real
@@ -512,6 +552,56 @@ class StandingOrdersChecks(unittest.TestCase):
         self.assertEqual(at(700.0, 663.19), [])                       # below the new warning: nothing due
         self.assertEqual(at(700.0, 705.0), ['Lambda'])                # a real crossing: written again
         self.assertEqual((fx.private / 'FOR_SECKIN.md').read_text(encoding='utf-8').count('UYARI:'), 2)
+
+    @LAMBDA_ON
+    def test_the_api_warning_has_one_writer_the_resource_reading(self):
+        """Cut plan stage 0.4: the Claude API warning is written by the 30-minute resource reading (no provider
+        call) from the spend store, once per crossing, and named in its trace line; a reaper pass on a mock
+        provider at the same figures, before and after, writes no API entry; order 3 then holds on the one entry."""
+        fx = self.fx
+        now = datetime.now(timezone.utc)
+        store = fx.private / 'cloud_reference_spend.jsonl'
+        target = fx.private / 'FOR_SECKIN.md'
+        ledger = fx.private / 'budget_ledger.jsonl'
+        fx.write('budget_ledger.jsonl', json.dumps({'event': 'budget_change', 'budget_usd': 300, 'hard_stop_usd': 299,
+                                                    'warning_usd': 270, 'time_utc': '2026-11-09T14:30:00+00:00'}) + '\n')
+        fx.write('cloud_reference_spend.jsonl', json.dumps({'event': 'ceiling', 'time_utc': '2026-11-09T20:00:00+00:00',
+                                                            'ceiling_usd': 60, 'warning_usd': 50}) + '\n'
+                 + json.dumps({'event': 'close', 'run_id': 'r52', 'spent_usd': 52, 'time_utc': '2026-11-09T21:00:00+00:00'})
+                 + '\n')
+        fx.write('FOR_SECKIN.md', '# For Seckin\n\n## 2026-11-09 19:00 +0300: an older entry\n')
+        mock = fx.private / 'mock_provider.json'
+        mock.write_text(json.dumps({'instances': []}), encoding='utf-8')
+        traces = []
+
+        def reaper_pass():
+            with patch.object(instance_reaper, 'FOR_SECKIN', instance_reaper.FOR_SECKIN), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                return instance_reaper.main(['--mock-state', str(mock), '--ledger', str(ledger), '--append-to', str(ledger),
+                                             '--status', str(fx.private / 'reaper_status.json'), '--now', now.isoformat(),
+                                             '--for-seckin', str(target), '--spend-store', str(store)])
+
+        def reading():
+            mc, rr = mechanism_common, resource_reading
+            with patch.object(api_spend_warning, 'default_paths', lambda: (store, target)), \
+                    patch.object(mc, 'trace', lambda name, result, **kw: traces.append(kw)), \
+                    patch.object(mc, 'alert', lambda key, text: False), patch.object(mc, 'read_trace', lambda: []), \
+                    patch.object(mc, 'memory', lambda: {'ram_free_gib': 8.0}), patch.object(rr, 'processes', lambda: {}), \
+                    patch.object(rr, 'pagefile_gib', lambda: None), patch.object(rr, 'gpu', lambda: None), \
+                    patch.object(rr, 'top_memory', lambda n=5: []), patch.object(rr, 'watch', lambda reading, t: {}):
+                self.assertEqual(rr.main(), 0)
+            return traces[-1]['api_spend_warning']
+        self.assertEqual(reaper_pass(), 0)
+        self.assertNotIn('UYARI:', target.read_text(encoding='utf-8'))      # the reaper writes no API warning
+        self.assertEqual(reading(), {'written': ['API']})
+        self.assertEqual(reading(), {'written': []})                          # once per crossing
+        self.assertEqual(reaper_pass(), 0)
+        text = target.read_text(encoding='utf-8')
+        self.assertEqual((text.count('UYARI: API harcaması 50 USD'), text.count('UYARI:')), (1, 1))
+        self.assertIn('API harcaması 52.00 USD; uyarı 50 USD, durma 60 USD.', text)
+        self.assertTrue(text.startswith('# For Seckin\n\n## '))
+        verdict, evidence = soc.check_budget(fx.ctx())
+        self.assertEqual(state((verdict, evidence)), 'kept', evidence)
 
     def test_the_fresh_read_waits_for_a_passing_row(self):
         fx = self.fx
@@ -606,30 +696,31 @@ class StandingOrdersChecks(unittest.TestCase):
         with patch.object(soc.subprocess, 'run', done(1)):
             self.assertEqual(state(soc.check_states(self.fx.ctx())), 'broken')
 
-    def test_the_reaper_runs_and_the_sign_out_task_runs_the_main_hook(self):
+    def test_the_runpod_watchman_stands_in_for_the_reaper(self):
+        """Order 35 (D-1433): nothing open is nothing to check yet, whatever the Lambda reaper's record says; with a
+        stop ordered, no heartbeat, a late one and one that is not ok are broken and a fresh ok one is kept. Read
+        only: nothing is alerted and no Windows task is asked for."""
         fx = self.fx
-        hook = fx.root / 'tools' / 'loop' / 'session_end_salvage.py'
-        hook.parent.mkdir(parents=True, exist_ok=True)
-        hook.write_text('# hook\n', encoding='utf-8')
-        other = fx.root.parent / 'lane' / 'session_end_salvage.py'
-        other.parent.mkdir(parents=True, exist_ok=True)
-        other.write_text('# hook\n', encoding='utf-8')
-        fresh = datetime.now(timezone.utc).isoformat()
-        (fx.private / 'reaper_status.json').write_text(json.dumps({'last_run_utc': fresh, 'error': None}), encoding='utf-8')
-        task = lambda script: (lambda name: '<Task><Exec><Arguments>-X utf8 "%s" --event-id $(eventId)</Arguments>'
-                                            '</Exec></Task>' % script)
-        with patch.object(soc, 'schtasks_xml', task(hook)):
-            self.assertEqual(state(soc.check_salvage_tasks(fx.ctx())), 'kept')
-        with patch.object(soc, 'schtasks_xml', task(other)):
-            self.assertEqual(state(soc.check_salvage_tasks(fx.ctx())), 'broken')
-        with patch.object(soc, 'schtasks_xml', task(fx.root / 'gone.py')):
-            self.assertEqual(state(soc.check_salvage_tasks(fx.ctx())), 'broken')
-        with patch.object(soc, 'schtasks_xml', lambda name: None if name == soc.SESSION_TASK else '<Task/>'):
-            self.assertEqual(state(soc.check_salvage_tasks(fx.ctx())), 'broken')
-        old = (datetime.now(timezone.utc) - timedelta(minutes=40)).isoformat()
-        (fx.private / 'reaper_status.json').write_text(json.dumps({'last_run_utc': old, 'error': None}), encoding='utf-8')
-        with patch.object(soc, 'schtasks_xml', task(hook)):
-            self.assertEqual(state(soc.check_salvage_tasks(fx.ctx())), 'broken')
+        check = lambda: soc.check_watchman(fx.ctx())
+        fx.write('reaper_status.json', json.dumps({'last_run_utc': '2026-11-01T00:00:00+00:00', 'error': 'gone'}))
+        alerts = []
+        with patch.object(mechanism_common, 'alert', lambda *a, **k: alerts.append(a)):
+            self.assertEqual(state(check()), 'nothing_yet')
+            folder = fx.private / 'runpod'
+            folder.mkdir()
+            (folder / 'STOP_ALL').write_text('fixture', encoding='utf-8')
+            self.assertEqual(state(check()), 'broken')
+            now = datetime.now(timezone.utc)
+            for minutes, status, want in ((0, 'ok', 'kept'), (40, 'ok', 'broken'), (0, 'error', 'broken')):
+                (folder / 'reaper_heartbeat.json').write_text(json.dumps(
+                    {'finished_utc': (now - timedelta(minutes=minutes)).isoformat(), 'status': status, 'execute': True,
+                     'alert_failed': False}), encoding='utf-8')
+                verdict, evidence = check()
+                self.assertEqual(state((verdict, evidence)), want, evidence)
+            self.assertIn('watchman', evidence)
+        self.assertEqual(alerts, [])
+        self.assertEqual(soc.judge({'number': 35, 'order': '(renumbered)', 'proof': 'script: x', 'kind': 'script'},
+                                   fx.ctx())[0], 'unable')
 
     # the run, the command line and the session-start block
 
@@ -729,6 +820,17 @@ class StandingOrdersChecks(unittest.TestCase):
         self.assertEqual(fourteen['orders'][0]['state'], 'unable')
         self.assertTrue(fourteen['ok'])
 
+    @LAMBDA_OFF
+    def test_order_1_waits_while_lambda_is_retired(self):
+        """D-1433: an uploading launch breaks order 1 on a day the operator allows a Lambda launch, and then refuses
+        it; with Lambda retired there is nothing to check."""
+        launch_folder(self.fx.root, 'upload', AFTER, {'declared': False, 'state': None}, uploaded=True)
+        self.assertEqual(state(soc.check_image(self.fx.ctx())), 'nothing_yet')
+        with LAMBDA_ON:
+            self.assertEqual(state(soc.check_image(self.fx.ctx())), 'broken')
+            self.assertEqual([n for n, _, _ in soc.launch_refusals(self.fx.ctx(), numbers=(1,))], [1])
+
+    @LAMBDA_ON
     def test_order_1_from_the_launch_checks_landing_with_the_history_once(self):
         fx = self.fx
         root = fx.root
@@ -812,6 +914,11 @@ NEUTRALISED = (
     (soc, 'warning_figure', lambda rows: 270.0, ('test_budget_marks',)),
     (soc, 'api_budget', lambda ctx, seckin: (True, 'API 52.00 of 60'), ('test_budget_reads_both_ceilings_and_the_reaper_writes_both_warnings',)),
     (instance_reaper, 'note_warnings', lambda status, store, now: ['API', 'Lambda'], ('test_budget_reads_both_ceilings_and_the_reaper_writes_both_warnings',)),
+    (api_spend_warning, 'api_due', lambda store: [], ('test_budget_reads_both_ceilings_and_the_reaper_writes_both_warnings',
+                                                       'test_the_api_warning_has_one_writer_the_resource_reading')),
+    (resource_reading, 'spend_warning', lambda: {'written': []}, ('test_the_api_warning_has_one_writer_the_resource_reading',)),
+    (instance_reaper, 'warnings_due', lambda status, store=None: [('API', 50.0, 52.0, 60.0)],
+     ('test_the_api_warning_has_one_writer_the_resource_reading',)),
     (instance_reaper, 'warnings_due', lambda status, store: [], ('test_budget_reads_both_ceilings_and_the_reaper_writes_both_warnings',)),
     (instance_reaper, 'BUDGET_LINE_FIELDS', instance_reaper.BUDGET_LINE_FIELDS[:9], ('test_budget_line_fields_cover_the_real_lines',)),
     (soc, 'REAPER_STALE_MINUTES', 10 ** 6, ('test_budget_marks',)),
@@ -841,8 +948,10 @@ NEUTRALISED = (
     (soc, 'check_keys', NEVER, ('test_no_key_shaped_value_on_the_loop_branch',)),
     (soc, 'check_heldout', NEVER, ('test_heldout_openings_are_at_their_alpha',)),
     (soc, 'DISK_FLOOR', 0, ('test_free_disk_floor',)),
-    (soc, 'check_salvage_tasks', NEVER, ('test_the_reaper_runs_and_the_sign_out_task_runs_the_main_hook',)),
-    (soc, 'REAPER_STALE_MINUTES', 10 ** 6, ('test_the_reaper_runs_and_the_sign_out_task_runs_the_main_hook',)),
+    (soc, 'check_watchman', NEVER, ('test_the_runpod_watchman_stands_in_for_the_reaper',)),
+    (cloud_run_common, 'lambda_launch_refusal', lambda **kw: None,
+     ('test_budget_with_lambda_retired_reads_the_api_half_alone', 'test_order_1_waits_while_lambda_is_retired')),
+    (soc, 'api_budget', lambda ctx, seckin: (True, 'API'), ('test_budget_with_lambda_retired_reads_the_api_half_alone',)),
     (soc, 'check_states', NEVER, ('test_states_follow_the_status_check',)),
     (soc, 'KINDS', ('script', 'record', 'broken today'), ('test_a_script_not_built_yet_is_not_built_and_never_blocks',)),
     (soc, 'PUBLIC_TAG', '[private]', ('test_the_run_writes_its_result_and_the_session_start_prints_it',)),
@@ -874,7 +983,7 @@ def check():
                     'prints record orders as not checked by code, keeps check not built, unable to check (blocking orders 1 to 3 only) '
                     'and nothing to check yet apart from broken, cuts order 1 at the launch check landing with the history '
                     'once, reads order 10 since the last check with the guard_secrets rules, the order 3 warning in its '
-                    'form and the reaper freshness, fails on a broken order and writes its result, '
+                    'form, the API ceiling alone while Lambda is retired, order 35 from the RunPod watchman, fails on a broken order and writes its result, '
                     'which the session start prints with the tablet; neutralised, failed, restored, passed: '
                     + ', '.join(proofs))
 

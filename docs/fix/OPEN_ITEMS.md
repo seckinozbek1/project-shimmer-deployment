@@ -1176,14 +1176,14 @@ unseen, then fails restored. A suffix in no list is still not recognised as an a
 ## 125. A column with merged cells loses its per-value band checks too, and the refusal is in the pairing map only (lane/reader-docx, 16 November 2026)
 
 - **What.** `paired_review.extract_fields` takes no figure from a column the merged-cell line names, so the band checks on that column's other cells are not made either. The `sum_over_merged_cells` refusal is written to the pairing map's `relation_refusals`; the run summary states only the merged-cell count in the layer record. A header spanning two columns gives both the same label, and the first column's figures are still read. `docs/INPUT_FORMAT.md` does not yet describe the merged-cell line.
-- **Why left.** Refusing the whole column is the narrow safe reading (issue #281 gap 14: sums refused); reading each standing cell once is the v1.1 "full docx content" item; the input format guide is a frozen-before-seal draft the lead edits.
+- **Why left.** Refusing the whole column is the narrow safe reading (issue #281 gap 14: sums refused); reading each standing cell once is the 1.0 "full docx content" item; the input format guide is a frozen-before-seal draft the lead edits.
 - **What would settle it.** A per-cell reading of merged cells (the value once, at its top-left position) with its own proof, and an INPUT_FORMAT section 2 line on the merged-cell note. Renumbered 125 from 124 at the merge into lane/speed-lookback (123 was taken).
 
 ## 126. Content controls, text boxes, nested tables, headers and footers are counted, not read (lane/reader-docx, 16 November 2026)
 
 - **What.** `docx_layers` counts each and names it in the layer record's `lost`; none of their text reaches the main text. A tracked change inside a content control is counted in the change layers but its text is not in the main text.
-- **Why left.** Their full reading is listed for v1.1 in issue #281 (item 14, "full docx content").
-- **What would settle it.** The operator's word on v1.1, then each part read into the main text where Word shows it, with a proof per part. Renumbered 126 from 125 at the merge into lane/speed-lookback (123 was taken).
+- **Why left.** Their full reading is listed for 1.0 in issue #281 (item 14, "full docx content").
+- **What would settle it.** The operator's word on 1.0, then each part read into the main text where Word shows it, with a proof per part. Renumbered 126 from 125 at the merge into lane/speed-lookback (123 was taken).
 
 ## 127. The reader's records reach only the run's own corpus load (lane/reader-pdf-html, 16 November 2026)
 
@@ -1243,8 +1243,8 @@ unseen, then fails restored. A suffix in no list is still not recognised as an a
 ## 136. Date forms are found by shape, and only on units a duration rule is checked on (lane/audit-numbers-dates, 16 November 2026)
 
 - **What.** `paired_review.other_date_forms` finds three numbers joined by one repeated mark, a day and a four-digit year on either side of a word, and an ISO date and time with a zone. A month written before a year with no day (`March 2026`), a two-digit year after a word, an ordinal suffix, or an ISO time with a zone that the ISO reader does read (`2026-03-01 09:30+03:00`, read as 09:30 with the zone dropped) are not found. The `date_form_not_read` row is written only on a unit where a rule with a duration bound is checked, so a document with no such rule says nothing about its dates; and a number run inside a written date (`15.03.2026`) is refused as a figure and not listed, so a label line holding one keeps no figure.
-- **Why left.** Reading more forms, and their day-month order, is the v1.1 item of #281 (more date forms and a locale declaration) and waits for the operator; listing dates no rule asks about would add rows no reader acts on.
-- **What would settle it.** The operator's word on the v1.1 date forms; then the zoned-time case read or refused explicitly, with a fixture per form. Renumbered 136 from 124 at the merge into lane/speed-lookback.
+- **Why left.** Reading more forms, and their day-month order, is the 1.0 item of #281 (more date forms and a locale declaration) and waits for the operator; listing dates no rule asks about would add rows no reader acts on.
+- **What would settle it.** The operator's word on the 1.0 date forms; then the zoned-time case read or refused explicitly, with a fixture per form. Renumbered 136 from 124 at the merge into lane/speed-lookback.
 
 ## 137. A rule band with a third number is refused even when the third is plainly not a bound (lane/audit-numbers-dates, 16 November 2026)
 
@@ -1692,3 +1692,64 @@ unseen, then fails restored. A suffix in no list is still not recognised as an a
 
 - 2026-12-03 12:24 +0300 (lead, SYNC-WATCH-A): tools/loop/sync_watch.py issue_check reads `gh issue list --state all --limit 30`, the 30 newest-created issues, so an update posted on an older open issue (#271, #312, #319 on 3 Dec 11:20) is not seen and "issue update due" fires anyway; the lead posted the same state on #344 to satisfy it. Fix needs a watcher change (sort by updated, or read the sweep record): not done here.
 - 2026-12-03 12:24 +0300 (lead, laptop RAM): free RAM stayed under the 2 GiB floor from 11:43 (0.43 to 0.99 GiB) with the operator's own sessions, the desktop app and Chrome holding most of it; the scheduled branch_backup skipped at 12:00 and the lead ran backup_private.py by hand. A RAM floor for an unattended backup that the loop cannot meet by closing its own processes is not fixed here.
+
+- 2026-12-04 00:51 +0300 (lead, D-1376): role S still waits for 2.1 GiB free RAM before its steps (restore2 held at 23:48; restore3 parked from about 00:00 at about 1 GB available); D-1376 says laptop RAM never stops work. The floor lives in the role's own standing text, which the lead does not edit; role requests should carry a D-1376 line telling the role not to wait. Not fixed here.
+- 2026-12-04 00:51 +0300 (lead): backup_private.py refused 6 refs on 3 Dec ('pushed refs could not be read'); the key branches are on backup-private. Not investigated.
+- 2026-12-04 00:51 +0300 (lead): nd36c3_launch.py check-state reads state.json while light_run.py writes launch_state.json; checked by hand tonight. Not fixed.
+- 2026-12-04 00:51 +0300 (lead): unused placements left as written: ND36C3_BUILD (wrong folder name), ND36_RESTORE, ND36_RESTORE2 work folders, start_s_contradoc_look.cmd; nothing deleted.
+- 2026-12-04 00:51 +0300 (lead): Corr2Cause c2c machine (light-20261203T231126-e8e591ff) stopped item rx1_m1a after 8 of 10 calls with remote exit 0 and failure counter 0; the 2 count wrong under rule 20. Cause not read.
+
+- 10 Dec 2026: gate checks 118 and 121 fail on scripts/causal_probe_checks.py (it imports causal_probe_cloud, not found under scripts/) and fixtures/vllm_link_stub.py; not from the cut work.
+- 10 Dec 2026: check 698 (a measurement launch must pass its own reading check first) went with the Lambda launch chain; nothing enforces that rule on RunPod yet. Add it to tools/runpod before the first measurement.
+- 10 Dec 2026: the next sealed bundle would pack scripts/archived; leave it out of the sealer's list (cut plan 2.2).
+- 10 Dec 2026: check 348 errors (session_hook_checks.py was overwritten on 18 November); its task is now disabled, so retire the check with stage 3. The Lambda storage line in the ledger view keeps charging daily on paper (plan 4.2). tools/loop/register_backup_task.py still finds the main checkout through the Lambda salvage module.
+- 10 Dec 2026: the English guide does not work as written on Linux: shimmer.sh is not executable (mode 100644); the install check is given for Windows only; preflight uses another Python than the one installed; it does not say where the copy and the model files come from (RUNPOD_CHECKS_PREP_20261210.md).
+- 10 Dec 2026: negotiation advisor, preview version: the step that takes the bare model's answers can bring back an accept that Python withdrew on a red line; and with written reasons on, Python fills in quotes before the quote check reads them, so that check nearly always passes (found while preparing #373; unchanged).
+- 11 Dec 2026: fixed on the lead branch: the English guide items of 10 December above (b8566204); not on public main yet.
+- 11 Dec 2026: tools/loop/onedrive_archive_checks.py: the neutralise steps of proof_links_never_followed and proof_manifest_sha_equals_tar_member_bytes fail on FileNotFoundError, never reaching their own assertion, so they prove little (found at cut 2.4).
+- 11 Dec 2026: config/drive_no_download.json, drive_archive_exclusions.json and backup_extra_roots.json still name the retired Drive tools in prose, and the disabled task ShimmerDriveBackup points at a moved file (cut plan stage 3).
+- 11 Dec 2026: the config prose item above is fixed (D-1448); the disabled task ShimmerDriveBackup still points at a moved file.
+- 11 Dec 2026: RunPod, held-out items: rp_model.py now refuses items with held-out marks at prepare, pack and spec; rp_work.py send and rp_launch.py still do not test for them, and the `_xfer` root and the N folder are not closed there. Fix before any held item could be near a RunPod run.
+- 11 Dec 2026: rules not enforced on RunPod yet (D-1448): sealed runs; saving evidence before a stop, and the usage and silence triggers; the reading check, standing-orders check and API spend check before a launch; one machine type per comparison; gate parity and a sealed tree; alerts for a late or failed launch; step cost and progress readers; any route for seals, admits, leakage builds and embeddings. Also: a run's kind (smoke or paid) is self-declared, and pod_gate.py installs without hashes.
+- 11 Dec 2026: config/launch_ram_floors.json watch step is the one Lambda step that does not refuse (it only reads). The stale 553 and 750 USD figures stay in CLAUDE.md as history.
+- 11 Dec 2026: docs/loop/private/STANDING_ORDERS.md has 13 rows standing_orders_check cannot read (from before today; cells missing), so it always ends FAIL.
+- 11 Dec 2026: the OneDrive backup leaves docs/loop/private/runpod/ledger.jsonl out every day: the account id counts as a known key value. Harmless, but the ledger then rests on the private git backup alone.
+- 11 Dec 2026: a local review is slow on an RTX A5000: 7 model calls took 35 minutes, 8.6 tokens a second measured on the first (4,096 tokens, cut at its limit); the worked case of the install check never finished (check-install-3). Cause not looked for; the per-step decoding constraint is one suspect.
+- 11 Dec 2026: after a review in a fresh copy, git shows durable/ as untracked (check-install-3, public v0.9-preview): not ignored there.
+- 11 Dec 2026: an ordinary local run (not report_optimized) sends the instruct model raw text, no chat template (scripts/agent_wrapper.py, `template_applied` only under `_optimized_semantics`); in check-install-3 all 7 calls ran to their cap and repeated themselves. Likely cause of the unfinished worked case; settle it by one run with the template on. The chat window's same fault is issue #116. Replaces the 'slow' line above as the first suspect.
+- 11 Dec 2026: the decoding constraint cuts local speed from about 20 to about 8.5 tokens a second on an RTX A5000 (check-install-3).
+- 11 Dec 2026: the marked advice form (benchmark/baselines/neg_advisor_marked.py) cannot be launched yet, and nothing turns bill rows into its items; "no change" shows to a reader only inside the whole reply (needs a Turkish entry in scripts/ui/).
+- 11 Dec 2026: tools/score_neg_advisor.py applies two steps to the system arm alone (lines 1879 to 1884); old comparisons with other arms mix them in. Not edited: frozen; the new scorer is tools/neg_alike_score.py. Neither new check file is in the gate yet.
+- 11 Dec 2026: backup coverage ends 1 every day since the Drive archives went to the trash: about 115 parts hold files the OneDrive key scan leaves out (model archives, code archives, old code-check outputs, machine keys). Either declare those kinds regenerable (config/drive_archive_exclusions.json) or find why the scan flags them; do not empty the Drive trash on the strength of a file's name alone if it might be a result.
+
+## 11 December 2026: found beside the chat template fix, not fixed
+
+- JUDGE (phi-4, backend local_auditor) decodes under another model's stop tokens (Phi-3.5's 32000 and 32007): an unconstrained JUDGE reply would not stop on its own end token. Harmless while JUDGE only answers by probability; fix before the in-run step is turned on.
+- The producer's frozen policy stops on 151645 only; the model's own list also names 151643.
+- scripts/chat.py still sends its local model bare text (issue #116).
+- tools/report_recommendations_mutations.py's raw_local mutant no longer fails: that proof is empty. tools/local_inference_probe.py can no longer compare raw with templated calls.
+- The install check's "unchanged" step counts the run's own durable/ folder as a change.
+- choice_decision_checks.py fails on the laptop, with the fix and without it (BASELINE_FAILED).
+
+## 11 December 2026: the vLLM wiring (#264), off as shipped, left open
+
+- Turning it on is refused for an ordinary two-arm run: B1, the document judge, the replay pass and the causal probe sit in files a preregistration pins by SHA-256. Opening them needs Seckin's word and a decision id.
+- With it on, PROCESSOR's last-ask retry (D-1036) fails every time, loudly: the server never sets refusal_withheld. Fix before the first vLLM run.
+- Check 852 finds the common forms of a local generation call only (not self._mdl.generate, a new LocalBackend caller, AutoModelForSeq2SeqLM or pipeline()).
+
+## 12 December 2026: the retired-mechanism cut, stages 2.1 to 3.1 continued, left open
+
+- Still in tools/ and kept on purpose: the sealed controller path (ordinary_final_cloud, bound_cloud, run, watchdog, status, live, seal_route, seal_route_driver, asset_build, image_layers, run_remote_experiment, prepare_remote_experiment, deploy_cloud_run, prepare_cloud_run, cloud_run_remote, lambda_experiment_provider, cloud_run_watchdog, console_cloud_inventory). The sealer, the controller checks, score_negotiation.py, beta_read.py and console_cloud.py import them, and CONTROL_FILES stays until the controller is retired (D-1439); moving them forces a re-seal and waits for a RunPod sealed path.
+- Kept: the reaper, session_end_salvage and loop_budget_guard (live users: api_spend_warning, console_cloud, the panel, standing order 2); light_run, light_remote and cloud_run_observer (the RunPod tools import them); causal_b_check.py (the CLadder background adapter names it); step_cost.py (STEP-COST-A).
+- The old September to October experiment scripts (tools/*_remote.py, prepare_auditor_*, analyze_*, report_auditor_*) stay: config/vllm_sites.json lists them (check 852) and benchmark/baselines/producer_train.py and judge_train.py import producer_v3_remote; they are not Lambda-only.
+- launch_floors.py keeps lambda_launch_floor_gib and the where: lambda kinds: only the retired seal route reads them, so a provider-neutral name would claim a rented-launch floor no RunPod step reads. They leave with the seal route.
+- tools/loop/standing_orders_check.py (a bound file) still names tools/loop/asset_copy_launch_check.py and upload_losses.py in its text; git still finds the landing at the old path. tools/ordinary_final_controller_checks.py INSTANCE_SIDE_LOOP still names the moved gate_job.py and leakage_job.py (no effect: they are no longer under tools/loop).
+- Check 174 fails on config/tier0_jury.json (28 domain terms); not from the cut work.
+- Not in this worktree, so not edited: docs/loop/private/STANDING_ORDERS.md (orders 1, 3, 34, 35, 46, 68, 72, 73, 77, 91, 98, 99, 101 name Lambda or Drive; they are Seckin's orders), the loop prompt's dated retirement note (prompts/, gitignored), the scaled-build-practice skill (cut plan 3.3).
+
+## Tier 0 unreadable writer replies and the Markdown input (D-1490, D-1491, 12 December 2026)
+
+- Found: every unreadable reply of the saved Tier 0 runs (9, all in tier0-form3-1, the untrained BEFORE writer; 0 in tier0-train-2 and tier0-train-r2-1; 0 of the 259 training targets) is a CHANGE line that quotes a sentence and gives no new words. None fails at a list mark, a heading or a line break. By structure: 2 of 13 documents with marks, 4 of 61 with bare heading or list lines, 3 of 21 plain prose: no cluster. Now refused under its own reason, change_without_new_words (answer_form.NO_NEW_WORDS), and counted in `unread` where the reply has other readable lines. No saved figure changes: the 9 stay unreadable under both readings.
+- Found, not fixed: the document text loses its structure at extraction. benchmark/baselines/output_quality/documents.json and output_quality_ogl.Blocks keep a list item or a heading as a bare paragraph (l01's four bullets, t15's heading). The frozen sets stay as they are; tools/tier0_markdown.py rebuilds the marks from the source page for new runs only.
+- Not fixed: under the Markdown-aware reading (config/output_quality_form.json, off as shipped) a quote that leaves out a line mark between its words is placed over the mark, and new words that leave it out too remove it from the built text. It is the reply's own wording; counted by the checks that read the built text.
+- Not fixed: l20's second CHANGE line is a rewritten sentence that stands nowhere in the document, after a line quoting the original; pairing two one-sided lines into one change would guess at intent, so both stay unread.

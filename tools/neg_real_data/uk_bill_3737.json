@@ -1,0 +1,17 @@
+{
+  "dataset": "uk_pbc_3737",
+  "document_id": "uk-bill-3737",
+  "bill_id": 3737,
+  "bill_title": "Employment Rights Bill",
+  "committee_stage_id": 19061,
+  "print_before": {"label": "Bill 11 2024-25 (as introduced)", "url": "https://publications.parliament.uk/pa/bills/cbill/59-01/0011/240011.xml"},
+  "print_after": {"label": "Bill 163 2024-25 (as amended in Public Bill Committee)", "url": "https://publications.parliament.uk/pa/bills/cbill/59-01/0163/240163.xml"},
+  "print_report": {"label": "HL Bill 81 (as brought from the Commons, after report stage)", "url": "https://bills-api.parliament.uk/api/v1/Publications/59737/Documents/6211/Download"},
+  "hansard": {
+    "search_term": "Employment Rights Bill",
+    "title_contains": "Employment Rights Bill (",
+    "section": "Public Bill Committees",
+    "start": "2024-11-25",
+    "end": "2025-01-17"
+  }
+}

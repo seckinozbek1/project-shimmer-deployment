@@ -132,6 +132,34 @@ class DiskSweepChecks(unittest.TestCase):
         with patch.object(ds.os, 'listdir', side_effect=AssertionError('listed')):
             self.assertEqual(idx.exists(ds.norm(top + '/named/__pycache__/n.pyc')), True)  # the cached listing
 
+    def test_a_missing_folder_costs_no_disk_call_and_is_not_kept(self):
+        """The daily sweep ran into its two-hour limit (28 November to 10 December 2026): every missing folder a
+        manifest names was asked of the disk and kept in memory. Its parent's listing now answers for it."""
+        idx = ds.Index()
+        top = ds.norm(self.root)
+        self.assertFalse(idx.exists(top + '/nowhere/x'))
+        kept = len(idx._dirs)
+        with patch.object(ds.os, 'listdir', side_effect=AssertionError('listed')):
+            for n in range(50):
+                self.assertFalse(idx.exists('%s/missing_%d/deep/deeper/x.json' % (top, n)))
+        self.assertEqual(len(idx._dirs), kept)
+        self.assertTrue(idx.exists(top + '/named/__pycache__/n.pyc'))
+
+    def test_the_reference_patterns_find_what_they_found(self):
+        """The two patterns, made to start only where a run of name characters starts, find exactly what the plain
+        patterns found, on text built from every character they treat apart."""
+        import random
+        import re
+        plain_path = re.compile(
+            rb'(?:[A-Za-z]:)?[\\/]{0,4}(?:[A-Za-z0-9_.@+=\-]+[\\/]{1,4})+[A-Za-z0-9_.@+=\-]+')
+        plain_file = re.compile(rb'[A-Za-z_][A-Za-z0-9_\-]*\.[A-Za-z][A-Za-z0-9]{0,7}')
+        rng = random.Random(5)
+        for _ in range(20000):
+            text = bytes(rng.choice(b'aB0_-.@+=/\\/:C \n"x') for _ in range(rng.randint(1, 24)))
+            want = [(m.group(0), True) for m in plain_path.finditer(text)]
+            want += [(m.group(0), False) for m in plain_file.finditer(text)]
+            self.assertEqual(list(ds._tokens(text)), want, text)
+
     def test_a_path_a_seal_names_is_kept(self):
         result = sweep(self.root, self.ledger, self.log, True)
         self.assertTrue(self.exists('named/__pycache__/n.pyc'))

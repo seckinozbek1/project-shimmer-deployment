@@ -1,15 +1,13 @@
 """Check 530: a Lambda launch is never refused for laptop RAM; each step kind holds its own declared floor.
 
 Seckin, 18 Nov 18:54 (the lead 18:58). tools/loop/launch_floors.py reads config/launch_ram_floors.json at each call;
-each launch folder's launch.py loads it by path and asks it for its step's floor; the launch chain names the step it
-preflights. Proofs, each run as built, neutralised (must fail), restored (must pass), on fixtures, no provider call:
+each launch folder's launch.py loads it by path and asks it for its step's floor. Proofs,
+each run as built, neutralised (must fail), restored (must pass), on fixtures, no provider call:
 
   kinds_hold_their_floors   at 0.6 GiB free the request, the seal, a part and the watch pass, the admission, a local
                             step and a bare preflight are refused, and an unreadable reading is refused
   read_at_call_time         a floor changed in the file takes effect on the next call; an unreadable file falls back
                             to the D-726 floor, never lower
-  chain_names_the_step      a launch chain pass at 0.6 GiB free launches a part (its preflight told the step) and
-                            holds an admission on its preflight
   shipped_floors_declared   the repository's declaration names every kind: the Lambda kinds under the fallback, the
                             laptop kinds at or above it (a laptop floor is raised, never lowered below the fallback;
                             the admit floor is 2.0 since G-20261201-1658)
@@ -27,30 +25,20 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import launch_floors as lf  # noqa: E402
-import launch_chain as lc  # noqa: E402
-import launch_chain_checks as lcc  # noqa: E402
 
 FLOORS = {'fallback_gib': 1.2, 'kinds': {'request': {'floor_gib': 0.5}, 'seal': {'floor_gib': 0.3},
                                          'part': {'floor_gib': 0.3}, 'watch': {'floor_gib': 0.3},
                                          'admit': {'floor_gib': 1.2}, 'local': {'floor_gib': 1.2}}}
-
-HELPER_PREFLIGHT = r'''
-if step == 'preflight' and 'ram_gib' in S:
-    sys.path.insert(0, S['tools_loop'])
-    import launch_floors
-    told = sys.argv[2] if len(sys.argv) > 2 else 'preflight'
-    problem = launch_floors.ram_problem(told, S['ram_gib'], S.get('lambda_steps', []), S.get('floors_config'))
-    print('preflight: free RAM %.2f GiB; %s' % (S['ram_gib'], problem or 'all checks hold'))
-    raise SystemExit(1 if problem else 0)
-'''
 
 
 def write_floors(path, cfg):
@@ -100,35 +88,6 @@ def neutralise_read_at_call_time():
             cache['cfg'] = real(path)
         return cache['cfg']
     return patch.object(lf, 'load', once)
-
-
-def _helper_folder(f, name, status, admitted, cfg):
-    d = f.folder(name, lcc.gate_chain(), status, admitted=admitted, ram_gib=0.6, tools_loop=str(HERE),
-                 lambda_steps=['seal', 'part'], floors_config=str(cfg))
-    fake = lcc.FAKE_LAUNCH.replace("if step == 'status':\n", HELPER_PREFLIGHT + "if step == 'status':\n", 1)
-    (d / 'launch.py').write_text(fake, encoding='utf-8')
-    return d
-
-
-def observe_chain_names_the_step():
-    with lcc.Fixture() as f:
-        cfg = write_floors(f.base / 'floors.json', FLOORS)
-        part = _helper_folder(f, 'P1', {'seal': lcc.ENDED, 'part': lcc.NOT}, True, cfg)
-        admit = _helper_folder(f, 'P2', {'seal': lcc.ENDED, 'part': lcc.NOT}, False, cfg)
-        lc.run_once(f.root)
-        return f.launches(part), f.launches(admit), 'preflight_failed' in f.results()
-
-
-def expected_chain_names_the_step():
-    return ['part'], [], True
-
-
-def neutralise_chain_names_the_step():
-    real = lc.call_launch
-
-    def unnamed(folder, args, timeout):
-        return real(folder, args[:1] if args[:1] == ['preflight'] else args, timeout)
-    return patch.object(lc, 'call_launch', unnamed)
 
 
 def observe_shipped_floors_declared():
@@ -232,6 +191,8 @@ def observe_resource_reading_alerts_at_margin():
                     patch.object(mc, 'trace', lambda name, result, **kw: traces.append(kw)), \
                     patch.object(mc, 'memory', lambda: {'ram_free_gib': 8.0}), patch.object(mc, 'read_trace', lambda: []), \
                     patch.object(rr, 'processes', lambda: {}), patch.object(rr, 'pagefile_gib', lambda: None), \
+                    patch.object(rr, 'spend_warning', lambda: {'written': []}), \
+                    patch.object(rr, 'watch', lambda reading, t: {}), \
                     patch.object(rr.shutil, 'disk_usage', lambda p, _f=free: types.SimpleNamespace(free=_f * mc.GIB)):
                 rr.main()
             out.append((len(alerts), bool(alerts) and ('%d GiB margin' % margin) in alerts[0], traces[0]['below_floor']))
@@ -247,7 +208,7 @@ def neutralise_resource_reading_alerts_at_margin():
     return patch.object(lf, 'margin_gib', lambda path=None: (30.0, 'config'))
 
 
-PROOFS = ['kinds_hold_their_floors', 'read_at_call_time', 'chain_names_the_step', 'shipped_floors_declared',
+PROOFS = ['kinds_hold_their_floors', 'read_at_call_time', 'shipped_floors_declared',
           'disk_footprint_plus_margin', 'disk_rule_read_at_call_time', 'resource_reading_alerts_at_margin']
 
 
@@ -263,7 +224,9 @@ def run_all(names=None):
     for name in names or PROOFS:
         observe, expected, neutralise = space['observe_' + name], space['expected_' + name], space['neutralise_' + name]
         try:
-            with contextlib.redirect_stderr(io.StringIO()):
+            # the RAM proofs run as on a day the operator allows a Lambda launch (the refusal is check 517's proof)
+            with contextlib.redirect_stderr(io.StringIO()), \
+                    patch.dict(os.environ, {'SHIMMER_LAMBDA_LAUNCH_OVERRIDE': time.strftime('%Y-%m-%d')}):
                 first = observe()
                 with neutralise():
                     broken = caught(observe)

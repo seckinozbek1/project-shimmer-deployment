@@ -2059,10 +2059,10 @@ def proof_unmarked_bodies_as_before(mod=cr):
 
 def proof_batch_close_line_read_by_the_readers(mod=cr):
     """A batch run's close line (route, rates, batch_ids, custom-id prefixes) is read as spend by the
-    spend reader (state, api_room), passes the standing-orders API check, and counts in the reaper's
-    API warning; its fields are all declared in CLOSE_LINE_FIELDS."""
+    spend reader (state, api_room), passes the standing-orders API check, and counts in the API
+    warning (tools/loop/api_spend_warning.py); its fields are all declared in CLOSE_LINE_FIELDS."""
     import cloud_reference_spend as spend
-    import instance_reaper
+    import api_spend_warning
     import standing_orders_check
     with sandbox() as box:
         m = go_batch(box, FakeBatchClient(), cap=5.0, name="readers", mod=mod)
@@ -2075,13 +2075,13 @@ def proof_batch_close_line_read_by_the_readers(mod=cr):
         lines = box.store.read_text(encoding="utf-8")
         box.store.write_text(lines + json.dumps({"event": "ceiling", "time_utc": "2026-11-13T12:00:00+00:00",
                                                  "ceiling_usd": 60.0, "warning_usd": 0.01}) + "\n", encoding="utf-8")
-        due = instance_reaper.warnings_due({}, box.store)
+        due = api_spend_warning.api_due(box.store)
         undeclared = sorted(set(close) - set(cr.CLOSE_LINE_FIELDS))
         ok = (close["route"] == "batch" and close["batch_ids"] == ["msgbatch_fixture1", "msgbatch_fixture2"]
               and abs(figures["spent_usd"] - m["spent_usd"]) < 1e-9 and room["ok"]
               and abs(room["spent_usd"] - m["spent_usd"]) < 1e-9 and api_ok and not undeclared
               and any(k == "API" and abs(s - m["spent_usd"]) < 1e-9 for k, _, s, _ in due))
-        return ok, "state %.4f, api_room ok %s, api check %s (%s), reaper API warning %s, undeclared %s" % (
+        return ok, "state %.4f, api_room ok %s, api check %s (%s), API warning %s, undeclared %s" % (
             figures["spent_usd"], room["ok"], api_ok, api_detail[:60], [d[0] for d in due], undeclared)
 
 
@@ -2233,7 +2233,7 @@ PROOFS = [
     ("D-610: a batch over the recorded limits is refused before it is sent", proof_batch_limits_refuse),
     ("D-610: cache writes whose durations do not add up stop the run", proof_cache_write_split_must_add_up),
     ("D-610: unmarked single-route bodies are the bodies before D-610", proof_unmarked_bodies_as_before),
-    ("D-610: a batch close line is read by the spend reader, the API check and the reaper's warning",
+    ("D-610: a batch close line is read by the spend reader, the API check and the API warning",
      proof_batch_close_line_read_by_the_readers),
     ("D-610: an interrupt while the batch is followed cancels it and keeps every call a no_answer at its worst",
      proof_interrupt_while_following),

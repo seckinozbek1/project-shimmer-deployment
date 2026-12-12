@@ -1,0 +1,21 @@
+{
+ "schema": "score-completeness-spec-v1",
+ "name": "runpod_trial",
+ "prereg": "docs/loop/stages/drafts/RUNPOD_MODEL_TRIAL_20261210.md: a repeat on another machine, no score",
+ "rule29": "report",
+ "note": "Inputs: docs (the JSON list of document ids rp_model.py spec wrote beside the launch spec), rows (arms.jsonl of the fetched launch).",
+ "items": {"input": "docs", "kind": "json_list"},
+ "arms": {
+  "B3": {
+   "records": {"layout": "jsonl_rows", "input": "rows", "item_field": "item", "where": {"arm": "B3", "integrity_passed": true}},
+   "required": ["exit_code", "seconds", "reply_records"],
+   "text": {"none": "every call's full reply is in the launch's evidence/<document>.tar.gz"}
+  },
+  "B1": {
+   "records": {"layout": "jsonl_rows", "input": "rows", "item_field": "item", "where": {"arm": "B1", "integrity_passed": true}},
+   "required": ["exit_code", "seconds", "reply_records"],
+   "text": {"none": "every call's full reply is in the launch's evidence/<document>.tar.gz"}
+  }
+ },
+ "measures": [{"name": "seconds", "needs": {"*": ["seconds"]}}]
+}

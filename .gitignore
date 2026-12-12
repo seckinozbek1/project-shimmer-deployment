@@ -70,9 +70,10 @@ node_modules/
 # tooling configuration, not part of the public product.
 .claude/
 
-# Durable protected tree (INFRA-030). The folders + .gitkeep placeholders are
-# tracked (so they exist on a fresh clone), and the small committed domain-seed
-# assets stay tracked, but RUNTIME-GENERATED durable contents are ignored
+# Durable protected tree (INFRA-030). Nothing under durable/ is tracked (git
+# ls-files durable lists nothing, 12 December 2026): no .gitkeep placeholder and no
+# seed asset, so a fresh clone has no durable/ and the code creates its folders
+# (durable_paths.ensure_dirs). The RUNTIME-GENERATED durable contents are ignored
 # (large caches + per-deployment learnings + governance ledgers stay local):
 durable/cache/embedding_store.pkl
 durable/learnings/institution_registry.json
@@ -92,6 +93,18 @@ durable/governance/redaction_format_warnings.jsonl
 # because the layer is inactive, and it is ignored here so it can never be committed
 # once it does. Governance state, never source.
 durable/governance/exposure_ledger.jsonl
+# The rest of scripts/durable_paths.py's runtime files, which the list above did not
+# name. Nothing under durable/ is tracked (a fresh clone has no durable/ at all), so
+# one review of the worked case on a clean install (check-install-4, 11 December
+# 2026) left durable/ untracked and the install check's "the copy's own files are as
+# they were" step failed. Each path is the one durable_paths.py gives; state, never source.
+durable/cache/verification_cache.json
+durable/global/verification_cache_global.json
+durable/learnings/citation_convention.json
+durable/learnings/speech_acts_taxonomy.json
+durable/reference/LINGUISTIC_IDENTITY.md
+durable/reference/situational_awareness.md
+durable/governance/operator_decisions.jsonl
 
 # OGE ontology stores: the JSONL stores (provisions.jsonl, its immutable log
 # provisions_log.jsonl, delta_proposals.jsonl) are runtime state, untracked in this

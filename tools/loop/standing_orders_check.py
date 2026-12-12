@@ -36,21 +36,25 @@ The registered checkers, and what each reads:
                 the history since 5 November is reported once; an unreadable launch record is
                 unable to check, named with how to restore it (a moved or renamed record folder:
                 where it is now and its old name to move it back to; open item 155 b). Before the landing every launch since 5 November is read.
+                Retired with its route (D-1433): read only while the operator himself allows a Lambda launch.
   2  API key    every cloud_reference_spend.jsonl close line since D-S106 (9 Nov 14:44 UTC) names
                 a FOR_SECKIN heading with exactly one "Seckin: evet (...)" line, or the rule 4 standing-approval
                 line "Onay: kural 4, D-n (...)" (rules 3 and 4, 2 Dec 2026), under it, no two
                 run chains share a heading, and its key_source is a name of the repository's
                 credential rule (agent_wrapper.candidate_config_paths); earlier lines are counted
                 apart.
-  3  budget     D-S121's two ceilings, no figure in code. Lambda: the latest budget line gives the
-                budget, the hard stop and warning_usd (the reaper's rules; no warning_usd is unable
-                to check); the reaper's status is at most 15 minutes old (else unable to check); its
+  3  budget     D-S121's API ceiling, no figure in code: the spend store's latest ceiling line (none is
+                unable to check); spend past the ceiling is broken; spend and running caps at its warning
+                need an API warning in FOR_SECKIN in the warning's form (written by api_spend_warning.py).
+                The Lambda half is retired with its route (D-1433) and read only while the operator himself
+                allows a Lambda launch for the day (cloud_run_common.lambda_launch_refusal), so a launch he
+                allows still meets every old refusal, first of all a reaper that does not run:
+                the latest budget line gives the budget, the hard stop and warning_usd (the reaper's rules;
+                no warning_usd is unable to check); the reaper's status is at most 15 minutes old (else unable to check); its
                 Lambda spend is below the warning, or FOR_SECKIN holds the warning in its own form
                 (a heading naming the warning figure whose entry states the spend in USD and the
                 budget); at the budget or more, FOR_SECKIN holds "<budget> doları geçtik" and no
-                launch intent follows it. API: the spend store's latest ceiling line (none is unable
-                to check); spend past the ceiling is broken; spend and running caps at its warning
-                need an API warning in that form (the reaper writes both warnings).
+                launch intent follows it.
   4  states     tools/loop/status_evidence_check.py passes (`--skip issues`, and `--fetch-push-ref`
                 when this script is given it).
   6  fresh read no fresh-set read is recorded (docs/loop/FRESH_READS.md, or an attempt in
@@ -72,6 +76,9 @@ bullet opening `**Suspends.**` or `**Narrows.**` (or a line opening `Suspends:` 
 naming `order N`; the line must quote the reading it rests on (in double quotes or backticks)
 with its time (HH:MM or an ISO time). A marker line without both makes order N broken, whatever
 its own check says. Decisions are read from docs/loop/DECISIONS.md on the loop branch.
+  35 watchman   while a RunPod launch is open or a stop is ordered, the RunPod watchman's heartbeat is fresh
+                and "ok" (tools/runpod/rp_watch.py, records only); the Lambda reaper and sign-out task it
+                checked before are retired (D-1433).
   19 machine    the factor record's checks pass (tools/factor_record_checks.py: the same-type
                 refusal among them).
 Standard library and git only; the one network read is `--fetch-push-ref`, passed to order 4.
@@ -96,7 +103,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'tools'))
-from cloud_run_common import no_window  # noqa: E402
+from cloud_run_common import lambda_launch_refusal, no_window  # noqa: E402
 
 DEFAULT_LOOP_REF = 'loop/2026-10-27'
 PRIVATE = Path('docs') / 'loop' / 'private'
@@ -382,7 +389,10 @@ def fallback_recorded(receipt):
 
 
 def check_image(ctx):
-    """F1 (D-421, D-426, D-430): see the module header."""
+    """F1 (D-421, D-426, D-430): see the module header. The Lambda image is retired (D-1433): its launches are read,
+    and refuse as before, only on a day the operator himself allows a Lambda launch."""
+    if lambda_launch_refusal() is not None:
+        return 'nothing_yet', 'the Lambda image is retired (D-1433): no Lambda launch can be made'
     unreadable = []
     launches = image_launches(ctx.root, unreadable)
     if unreadable:
@@ -600,9 +610,9 @@ def api_budget(ctx, seckin):
     if figures['spent_usd'] > limits['ceiling_usd']:
         return False, 'API spend %.2f is past its ceiling %s' % (figures['spent_usd'], _figure(limits['ceiling_usd']))
     sys.path.insert(0, str(ROOT / 'tools' / 'loop'))
-    import instance_reaper
+    import api_spend_warning   # the API warning's own module, no longer the Lambda reaper (cut plan stage 0.4)
     if used >= limits['warning_usd'] and not (warning_entries(seckin, limits['warning_usd'], limits['ceiling_usd'], 'API')
-                                              or instance_reaper.announced('\n'.join(seckin), 'API', limits['warning_usd'])):
+                                              or api_spend_warning.announced('\n'.join(seckin), 'API', limits['warning_usd'])):
         return False, ('API spend and running caps %.2f are at or past its warning %s and FOR_SECKIN holds no API '
                        'warning in its form' % (used, _figure(limits['warning_usd'])))
     return True, 'API %.2f of %s (warning %s)' % (used, _figure(limits['ceiling_usd']), _figure(limits['warning_usd']))
@@ -619,6 +629,22 @@ def answered(lines, heading):
 
 
 def check_budget(ctx):
+    """Order 3: the Claude API ceiling; before it the retired Lambda half, only on a day the operator himself allows
+    a Lambda launch (that launch then still waits for a reaper that runs)."""
+    seckin = (ctx.private_text('FOR_SECKIN.md') or '').splitlines()
+    said = 'the Lambda half is retired (D-1433)'
+    if lambda_launch_refusal() is None:
+        state, said = lambda_budget(ctx, seckin)
+        if state is not True:
+            return state, said
+    api_state, api_said = api_budget(ctx, seckin)
+    if api_state is not True:
+        return api_state, api_said
+    return True, '%s; %s' % (said, api_said)
+
+
+def lambda_budget(ctx, seckin):
+    """(state, evidence) for the retired Lambda ceiling, from the ledger and the reaper's last reading."""
     rows = ctx.ledger_rows()
     budget, hard_stop = budget_figures(rows)
     if budget is None:
@@ -634,7 +660,6 @@ def check_budget(ctx):
     last = _iso(status.get('last_run_utc'))
     if last is None or (datetime.now(timezone.utc) - last).total_seconds() > REAPER_STALE_MINUTES * 60:
         return 'unable', 'the reaper\'s spend reading is stale (last pass %s)' % status.get('last_run_utc')
-    seckin = (ctx.private_text('FOR_SECKIN.md') or '').splitlines()
     # the stop a warning names is the hard stop (where every loop instance ends), not the budget one dollar above it;
     # one warning per crossing: an entry whose stated spend already passed this warning holds (audit G-20261202-1320 4d)
     stop = hard_stop if hard_stop is not None else budget
@@ -659,11 +684,8 @@ def check_budget(ctx):
                      and (_iso(r.get('time_utc')) is None or _iso(r.get('time_utc')) > min(crossed))]
             if later:
                 return False, '%d launch intent(s) after "%s" with no "Seckin:" answer under it' % (len(later), words)
-    api_state, api_said = api_budget(ctx, seckin)
-    if api_state is not True:
-        return api_state, api_said
-    return True, ('budget %s, hard stop %s, warning %s (the reaper\'s rule); Lambda spend %.2f; %s'
-                  % (budget, hard_stop, _figure(warning), spend, api_said))
+    return True, ('budget %s, hard stop %s, warning %s (the reaper\'s rule); Lambda spend %.2f'
+                  % (budget, hard_stop, _figure(warning), spend))
 
 
 def check_states(ctx):
@@ -883,53 +905,19 @@ def check_machine(ctx):
     return status == 'PASS', 'factor_record_checks: %s' % status
 
 
-# Order 35 (D-S84, D-S107 item 3, D-412 item 4): the reaper runs, and the sign-out task runs the
-# main checkout's hook, a file that exists, read again at every wake.
-REAPER_TASK = 'ShimmerLoopReaper'
-SESSION_TASK = 'ShimmerLoopSessionEnd'
-HOOK_SCRIPT = 'tools/loop/session_end_salvage.py'
-
-
-def schtasks_xml(name):
-    """The task's XML as schtasks prints it, or None when no such task is registered."""
-    try:
-        done = subprocess.run(['schtasks', '/Query', '/TN', name, '/XML'], capture_output=True, text=True, timeout=60,
-                              stdin=subprocess.DEVNULL, creationflags=no_window())
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    return done.stdout if done.returncode == 0 and '<Task' in done.stdout else None
-
-
-def check_salvage_tasks(ctx):
-    problems = []
-    try:
-        status = json.loads((ctx.private / 'reaper_status.json').read_text(encoding='utf-8'))
-        last = _iso(status.get('last_run_utc'))
-    except (OSError, ValueError, AttributeError):
-        status, last = {}, None
-    age = None if last is None else (datetime.now(timezone.utc) - last).total_seconds() / 60
-    if age is None or age > REAPER_STALE_MINUTES:
-        problems.append('the reaper last ran %s' % ('never (no readable reaper_status.json)' if age is None
-                                                    else '%d minutes ago (at most %d)' % (age, REAPER_STALE_MINUTES)))
-    elif status.get('error'):
-        problems.append('the reaper\'s last pass recorded an error')
-    if schtasks_xml(REAPER_TASK) is None:
-        problems.append('%s is not registered' % REAPER_TASK)
-    xml = schtasks_xml(SESSION_TASK)
-    if xml is None:
-        problems.append('the sign-out task %s is not registered' % SESSION_TASK)
-    else:
-        found = re.search(r'<Arguments>[^<]*?"([^"<]+)"', xml)
-        script = Path(found.group(1)) if found else None
-        main = (ctx.root / HOOK_SCRIPT).resolve()
-        if script is None or not script.is_file():
-            problems.append('the sign-out task runs %s, which does not exist' % (script or 'no script'))
-        elif script.resolve() != main:
-            problems.append('the sign-out task runs %s, not the main checkout\'s %s' % (script, HOOK_SCRIPT))
-    if problems:
-        return False, '; '.join(problems)
-    return True, 'the reaper ran %d minutes ago; %s registered; %s runs the main checkout\'s %s' % (
-        age, REAPER_TASK, SESSION_TASK, HOOK_SCRIPT)
+def check_watchman(ctx):
+    """Order 35: if Claude stops, the RunPod watchman still ends what should not run (RULES rule 24). Read from its
+    records by the watchdog's own reader; nothing is alerted from here."""
+    if str(ROOT / 'tools' / 'runpod') not in sys.path:
+        sys.path.append(str(ROOT / 'tools' / 'runpod'))
+    import rp_watch
+    said = []
+    result = rp_watch.check(rp_watch.core.Ctx(private=ctx.private, alert=lambda key, text: said.append(text)))['result']
+    if result == 'idle':
+        return 'nothing_yet', 'no RunPod launch is open and no stop is ordered'
+    if result == 'ok':
+        return True, 'the RunPod watchman\'s heartbeat is fresh and ok'
+    return False, '; '.join(said) or 'the RunPod watchman\'s check answered %r' % result
 
 
 def _ledger_tool(ctx, script, extra=()):
@@ -997,7 +985,7 @@ CHECKERS = {
     19: ('machine type', check_machine),
     30: ('not now', check_deferral_issues),
     31: ('request ledger', check_ledger),
-    35: ('salvage', check_salvage_tasks),
+    35: ('if Claude stops', check_watchman),
     48: ('verbatim', check_ledger_rows),
     85: ('instance seal', check_instance_seal),
 }

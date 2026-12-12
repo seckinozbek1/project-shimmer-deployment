@@ -65,7 +65,7 @@ for _p in (ROOT / 'tools', ROOT / 'tools' / 'loop', ROOT / 'scripts'):
         sys.path.append(str(_p))
 
 import loop_budget_guard as guard  # noqa: E402
-from cloud_run_common import credential_locations, no_window  # noqa: E402
+from cloud_run_common import credential_locations, lambda_launch_refusal, no_window  # noqa: E402
 import shimmer_system  # noqa: E402  (the one reader of config/shimmer_system.json)
 
 REMOTE_SCRIPT = Path(__file__).resolve().parent / 'light_remote.py'
@@ -681,6 +681,8 @@ def scp_from(state, source, target, timeout=1800):
 
 def launch(purpose, hold_minutes, types, pin, timing, holder=None):
     """Guard, intent line, ssh key, launch, launch line, detached watchdog; returns the machine's state."""
+    refusal = lambda_launch_refusal()
+    refuse(refusal is None, refusal)
     prov = provider()
     fs = filesystem_record()
     guard.require_purpose(purpose)
@@ -1017,6 +1019,8 @@ def command_run(args):
 def command_run_set(args):
     """One light run per chunk of the set's fixed item order, each on its own machine, started a few seconds
     apart (the ledger lock admits one decision at a time). Each run is an ordinary `run` with --sealed-set."""
+    refusal = lambda_launch_refusal()
+    refuse(refusal is None, refusal)
     info = sealed_set_info(args.sealed_set)
     chunks = split_ids(info['order'], args.machines)
     logs = Path(args.logs)

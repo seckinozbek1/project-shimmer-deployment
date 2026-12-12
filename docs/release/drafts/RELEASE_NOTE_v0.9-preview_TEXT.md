@@ -88,7 +88,7 @@ The preview is a freeze of the code; the beta measures the finished system on ev
 - The sentence-splitter fix for ContraDoc and a sturdier paired blind reading: the beta.
 - Path-count link suggestion on the knowledge graph: planned for 1.0 (#308); its milestone on GitHub was not rechecked for this note.
 - Review desk access key, credentials and security: 1.0 (#340). Personal data checks, masking and sensitive mode: 1.0 (#313).
-- The live negotiation simulation session: after 9 December, separately.
+- The live negotiation simulation session: the first task of the beta, run on the preview version.
 
 ### Spend
 

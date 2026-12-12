@@ -70,6 +70,18 @@ def backends(sealed):
     return BACKENDS + ((PRODUCER_BACKEND,) if producer_admitted(sealed) else ())
 
 
+_BASES = {}
+
+
+def _verified_base(final_models, spec):
+    """The producer's base folder, its files hashed once in this process as one transformers load does; a routed
+    call would otherwise hash the whole base every time (#264)."""
+    key = (final_models.base_path, spec.get("revision"))
+    if key not in _BASES:
+        _BASES[key] = final_models.base_path("producer", spec)
+    return _BASES[key]
+
+
 def target_of(wrapper, model_id, sealed):
     """What one routed call is served from: the checkpoint, the adapter (or None), its LoRA rank, the
     sealed dtype, the model identity the reply record carries, and whether it is the tuned producer. The
@@ -86,7 +98,7 @@ def target_of(wrapper, model_id, sealed):
             rank = int(json.loads(Path(paths["adapter_config"]).read_text(encoding="utf-8"))["r"])
         except (OSError, ValueError, KeyError, TypeError):
             raise RouteRefused("the producer adapter's rank cannot be read from its adapter_config") from None
-        return {"checkpoint": final_models.base_path("producer", spec), "adapter": str(adapter), "lora_rank": rank,
+        return {"checkpoint": _verified_base(final_models, spec), "adapter": str(adapter), "lora_rank": rank,
                 "adapter_bytes": Path(paths["adapter"]).stat().st_size, "dtype": sealed["producer_dtype"],
                 "identity": dict(final_models.identity("producer", spec), runtime_engine="vllm"), "tuned": True,
                 "backend": wrapper.backend}
@@ -388,7 +400,8 @@ def same_constraint(runner, server):
     """The server's constraint is the runner's: the same declaration and the same contract."""
     if runner is None or server is None:
         return runner is None and server is None
-    keys = ("name", "version", "declaration_sha256", "contract_sha256")
+    # refusal_withheld (#321): a last ask decoded without the refusal, which the server does not build: refused.
+    keys = ("name", "version", "declaration_sha256", "contract_sha256", "refusal_withheld")
     return all(runner.get(k) == server.get(k) for k in keys)
 
 
@@ -402,7 +415,7 @@ def live_link(model_id, checkpoint_path, tok, log_dir, sealed, server_length, pl
     """The started server of this model, refused unless it loaded the sealed engine; the reply record's
     attention field names it (the field names the kernel and backend a call ran under; here the engine)."""
     adapter = (target or {}).get("adapter")
-    link = start(model_id, checkpoint_path, tok, log_dir, target=target) if adapter else \
+    link = start(model_id, checkpoint_path, tok, log_dir, target=target) if adapter or (target or {}).get("tuned") else \
         start(model_id, checkpoint_path, tok, log_dir)
     if getattr(link, "run_context", None) is None:      # where its hand-back events are written
         link.run_context = run_context
@@ -473,6 +486,7 @@ def call(wrapper, prompt, system, max_new_tokens, decoding, template_applied, se
     if why:
         raise RouteRefused(why)
     wrapper._model_identity = target["identity"]
+    template_applied = template_applied or aw.chat_template_applies(wrapper, tok)
     if template_applied:
         if not getattr(tok, "chat_template", None):
             raise ValueError("Configured local tokenizer has no chat template")

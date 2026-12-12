@@ -1,0 +1,26 @@
+{
+ "schema": "output-quality-jury-v1",
+ "note": "What the jury of open models is asked (tools/output_quality_jury.py): the operator's own five questions of page_tr.json in English, one question of one reply at a time. The prompt never says which model or which run a reply is from.",
+ "system": "You check changes proposed to documents. Judge strictly and only from what you are shown.",
+ "intro": "Someone reviewed the document below and proposed changes. In the document, [-words-] were taken out and {+words+} were put in. If there is more than one change, consider them all together.",
+ "document": "DOCUMENT WITH THE CHANGES MARKED",
+ "said": "WHAT THE REVIEWER SAID",
+ "change": "Change",
+ "reason": "Reason given:",
+ "no_reason": "No reason was given.",
+ "unsaid": "The reviewer changed this in the document without saying so.",
+ "no_place": "The words the reviewer wanted to change were not found in the document, or stand in it more than once.",
+ "remark": "Remark:",
+ "unchanged_said": "The reviewer changed nothing.",
+ "answer": "Answer with one word, Yes or No.",
+ "questions": {
+  "place": "Is the change in the right place?",
+  "reasonable": "Is the change sensible?",
+  "makes_sense": "Does the wording that was put in, or the remark that was written, make sense?",
+  "reason_belongs": "Does the reason given belong to this change?",
+  "reason_logical": "Is the reason given logical?"
+ },
+ "unchanged_question": "Was it right to change nothing?",
+ "pair_intro": "Two people reviewed the same document and each proposed changes. In each version, [-words-] were taken out and {+words+} were put in.",
+ "pair_question": "Which review is better: the changes in the right place and sensible, nothing right changed, each reason belonging to its change? Answer with one letter, A or B."
+}

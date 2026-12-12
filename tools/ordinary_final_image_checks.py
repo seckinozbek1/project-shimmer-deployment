@@ -709,11 +709,11 @@ class ImageChecks:
         """The collect's real command text, run by dash on a phase whose stdout is 5 MB ending in the
         tool's IMAGE_RESULT line: what comes back is under the pipe's limit, names the file it cut and
         still ends in that line. An output the size of every earlier launch's largest (the wheel
-        install, 12,266 bytes) is read whole, with no marker. On Windows the shell is WSL's Ubuntu;
+        install, 12,266 bytes) is read whole, with no marker. On Windows the shell is Git's dash;
         with no dash the check FAILS, it never skips. The collected text stays on the Linux side and
         only its size and the marked lines come back, so the neutralised command cannot hang the check."""
         dash = dash_runner()
-        self.assertIsNotNone(dash, 'no dash to run the collect command (WSL Ubuntu on Windows, dash on Linux)')
+        self.assertIsNotNone(dash, 'no dash to run the collect command (Git on Windows, dash on Linux)')
         work = '/tmp/shimmer-collect-proof'
         remote = work + '/run'
         phases = controller.phases_dir(remote)
@@ -979,10 +979,12 @@ class ImageChecks:
         that exits on TERM, one that ignores TERM so KILL is needed, and a missing pid file. The marker
         is printed only when the group is really gone, and never without a pid. dash's kill rejects
         `--` ("Illegal number: -"), so a command written with `kill -0 -- -pgid` reads the group as
-        gone at once, sends no signal and prints the marker over a live group. On Windows the shell is
-        WSL's Ubuntu; with no dash to run it the check FAILS, it never skips."""
+        gone at once, sends no signal and prints the marker over a live group. Skipped on Windows, which has
+        no Linux process groups (the laptop's WSL is retired); on Linux, with no dash to run it the check FAILS."""
+        if os.name == 'nt':
+            self.skipTest('no Linux process groups on Windows')
         dash = dash_runner()
-        self.assertIsNotNone(dash, 'no dash to run the stop command (WSL Ubuntu on Windows, dash on Linux)')
+        self.assertIsNotNone(dash, 'no dash to run the stop command')
         self.assertTrue(controller.phase_stopped(0, (controller.IMAGE_STOPPED_MARKER + '\n').encode()))
         self.assertFalse(controller.phase_stopped(0, b''))
         self.assertFalse(controller.phase_stopped(3, (controller.IMAGE_STOPPED_MARKER + '\n').encode()))
@@ -1034,21 +1036,23 @@ class ImageChecks:
 
 
 def dash_runner():
-    """A callable running one script through dash, or None: WSL's Ubuntu on Windows, dash itself
+    """A callable running one script through dash, or None: the one Git installs on Windows, dash itself
     elsewhere. Every start passes cloud_run_common.no_window (HIDDEN-A)."""
     from cloud_run_common import no_window
     if os.name == 'nt':
-        exe = shutil.which('wsl.exe') or shutil.which('wsl')
-        argv = [exe, '-d', 'Ubuntu', '--', 'dash', '-s'] if exe else None
+        git = shutil.which('git')      # <Git>/cmd/git.exe, /bin or /mingw64/bin: dash is in <Git>/usr/bin
+        exe = next((str(p / 'usr' / 'bin' / 'dash.exe') for p in (Path(git).resolve().parents if git else ())
+                    if (p / 'usr' / 'bin' / 'dash.exe').is_file()), None)
     else:
         exe = shutil.which('dash')
-        argv = [exe, '-s'] if exe else None
-    if argv is None:
+    if exe is None:
         return None
+    argv = [exe, '-s']
+    env = dict(os.environ, PATH=str(Path(exe).parent) + os.pathsep + os.environ.get('PATH', ''))
 
     def run(script, timeout=120):
         r = subprocess.run(argv, input=script.encode('utf8'), capture_output=True, timeout=timeout,
-                           creationflags=no_window(0))
+                           env=env, creationflags=no_window(0))
         return (r.stdout + r.stderr).decode('utf8', 'replace')
     try:
         ready = run('echo dash-ready\n', timeout=60)

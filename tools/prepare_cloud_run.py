@@ -328,9 +328,9 @@ RUNTIME_MODULES_NAMED_LIKE_CHECKS = ('scripts/relation_checks.py', 'benchmark/ba
 def gate_check_file(name):
     """Whether a tracked file is gate or fixture material that never travels in a source
     archive: a `*_checks.py` file (apart from the declared runtime modules), the verify
-    gate, or anything under a fixtures folder."""
+    gate, anything under a fixtures folder, or a retired tool kept as a record."""
     return ((name.endswith('_checks.py') and name not in RUNTIME_MODULES_NAMED_LIKE_CHECKS)
-            or name.startswith('scripts/verify_') or '/fixtures/' in name)
+            or name.startswith(('scripts/verify_', 'scripts/archived/')) or '/fixtures/' in name)
 
 
 def make_source(files, path):

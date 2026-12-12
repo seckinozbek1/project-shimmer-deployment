@@ -1027,116 +1027,46 @@ def real_provider():
     return LambdaTermination(str(path))
 
 
-TURKEY = timezone(timedelta(hours=3))
+# The warning's heading form, its once-per-crossing reading and the FOR_SECKIN writer live in
+# tools/loop/api_spend_warning.py (retired-mechanisms cut plan, stage 0.4), where the API warning now is written,
+# by tools/loop/resource_reading.py with no provider call. They are this module's names too, so the Lambda warning
+# and the salvage notes below keep one form and one lock with it.
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import api_spend_warning  # noqa: E402
+
+TURKEY = api_spend_warning.TURKEY
+figure = api_spend_warning.figure
+warning_marker = api_spend_warning.warning_marker
+warning_entry = api_spend_warning.warning_entry
+_ANNOUNCED = api_spend_warning._ANNOUNCED
+announced = api_spend_warning.announced
 
 
-def figure(value):
-    """A dollar figure as a heading writes it: 270 for 270.0, 50.5 for 50.5."""
-    return '%g' % float(value)
-
-
-def warning_marker(kind, warning):
-    """The part of a warning heading that names it once (D-464 item 4): its kind and its figure."""
-    return 'UYARI: %s harcaması %s USD uyarı eşiğinde' % (kind, figure(warning))
-
-
-def warning_entry(kind, warning, spent, stop, now):
-    """One FOR_SECKIN warning entry in the form order 3 reads (D-S103 item 2, D-S121): a heading
-    naming the warning figure, an entry stating the spend in USD and the stop."""
-    return ('## %s %s (D-S121)\n\n%s harcaması %.2f USD; uyarı %s USD, durma %s USD.\n'
-            % (now.astimezone(TURKEY).strftime('%Y-%m-%d %H:%M +0300'), warning_marker(kind, warning), kind,
-               spent, figure(warning), figure(stop)))
-
-
-_ANNOUNCED = re.compile(r'(Lambda|API) harcaması ([0-9]+(?:\.[0-9]+)?) USD; uyarı')
-
-
-def announced(text, kind, warning):
-    """True when FOR_SECKIN already holds a warning entry of this kind whose stated spend is at or past `warning`:
-    this crossing was said once, so a raised limit (a new warning figure the spend already passed) writes no second
-    entry (audit G-20261202-1320 item 4d: one warning per crossing, not one per limit change)."""
-    for match in _ANNOUNCED.finditer(text or ''):
-        if match.group(1) == kind and float(match.group(2)) >= float(warning):
-            return True
-    return False
-
-
-def warnings_due(status, store):
-    """[(kind, warning, spent, stop)] for each ceiling whose warning is reached: Lambda from this
-    pass's own status (accrued spend against the budget line's warning_usd), the API from the spend
-    store (closed spend and running caps against its latest ceiling line). Neither is a code figure.
-    The Lambda stop named is the ledger's hard stop (the spend at which every loop instance ends), not the
-    budget line's budget_usd one dollar above it (audit G-20261202-1320 item 4d); the budget only when no
-    hard stop is recorded."""
-    import cloud_reference_spend
+def warnings_due(status, store=None):
+    """[(kind, warning, spent, stop)] for the Lambda warning when reached, from this pass's own status (accrued
+    spend against the budget line's warning_usd), never a code figure. The API warning is no longer this pass's
+    (cut plan stage 0.4: tools/loop/api_spend_warning.py, written by the 30-minute resource reading, so there is
+    one writer); `store` is accepted and not read. The Lambda stop named is the ledger's hard stop (the spend at
+    which every loop instance ends), not the budget line's budget_usd one dollar above it (audit G-20261202-1320
+    item 4d); the budget only when no hard stop is recorded."""
     due = []
     if status.get('warning_usd') is not None and status.get('total_spend_usd') is not None \
             and status.get('budget_usd') is not None and status['total_spend_usd'] >= status['warning_usd']:
         stop = status['hard_stop_usd'] if status.get('hard_stop_usd') is not None else status['budget_usd']
         due.append(('Lambda', status['warning_usd'], status['total_spend_usd'], stop))
-    limits = cloud_reference_spend.ceiling(store)
-    if limits is not None:
-        figures = cloud_reference_spend.state(store)
-        spent = figures['spent_usd'] + figures['running_caps_usd']
-        if spent >= limits['warning_usd']:
-            due.append(('API', limits['warning_usd'], spent, limits['ceiling_usd']))
     return due
 
 
-FOR_SECKIN_LOCK_STALE_SECONDS = 120   # a writer holds it for one read and one move
-
-
-class ForSeckinLocked(Exception):
-    """FOR_SECKIN's lock is held by another writer; this pass writes nothing and the next retries."""
+FOR_SECKIN_LOCK_STALE_SECONDS = api_spend_warning.FOR_SECKIN_LOCK_STALE_SECONDS
+ForSeckinLocked = api_spend_warning.ForSeckinLocked
 
 
 def put_on_top(entries_for):
-    """Write FOR_SECKIN under its lock (`FOR_SECKIN.md.lock`, created exclusively; one older than
-    FOR_SECKIN_LOCK_STALE_SECONDS is replaced) by append-and-move: the file is read, the entries
-    `entries_for(old)` returns are put under its title, the result written beside it and moved over
-    it in one step, so no reader sees half a file (D-467 item 3). Returns the entries written. The
-    lead's own edits and the push stay the lead's step."""
-    target = Path(FOR_SECKIN)
-    lock = target.with_name(target.name + '.lock')
-    moving = target.with_name('%s.%d.tmp' % (target.name, os.getpid()))
-    for _ in range(2):
-        try:
-            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            break
-        except FileExistsError:
-            try:
-                age = time.time() - lock.stat().st_mtime
-            except FileNotFoundError:
-                continue
-            if age < FOR_SECKIN_LOCK_STALE_SECONDS:
-                raise ForSeckinLocked(lock.name)
-            try:
-                lock.unlink()
-            except FileNotFoundError:
-                pass
-    else:
-        raise ForSeckinLocked(lock.name)
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as handle:
-            handle.write(json.dumps({'pid': os.getpid(), 'epoch': time.time()}))
-        try:
-            old = target.read_text(encoding='utf-8')
-        except FileNotFoundError:
-            old = ''
-        entries = entries_for(old)
-        if entries:
-            head, _, rest = old.partition('\n')
-            block = '\n'.join(entries)
-            body = (head + '\n\n' + block + '\n' + rest.lstrip('\n')) if head.startswith('# ') else (block + '\n' + old)
-            moving.write_text(body, encoding='utf-8')
-            os.replace(moving, target)
-        return entries
-    finally:
-        for left in (moving, lock):   # a failed move leaves no tmp file behind (D-469)
-            try:
-                left.unlink()
-            except FileNotFoundError:
-                pass
+    """Write FOR_SECKIN (this module's FOR_SECKIN) under its lock by append-and-move (D-467 item 3), through
+    api_spend_warning.put_on_top with this module's stale-lock figure: one writer and one lock for every
+    FOR_SECKIN note. Returns the entries written. The lead's own edits and the push stay the lead's step."""
+    return api_spend_warning.put_on_top(entries_for, FOR_SECKIN, FOR_SECKIN_LOCK_STALE_SECONDS)
 
 
 SALVAGE_NOTE_ATTEMPTS = 5          # tries for FOR_SECKIN's lock before the fallback file
@@ -1164,10 +1094,11 @@ def note_salvage(entry, folder, sleep=time.sleep):
 
 
 def note_warnings(status, store, now):
-    """Put each warning reached at the top of FOR_SECKIN once (one entry per kind and figure),
-    through `put_on_top`; returns the kinds written. The guard's warning_reached and api_room's warn
-    mark the launch or run that would reach it; this pass writes the note once the spend or the
-    run's cap stands. A held lock raises ForSeckinLocked: nothing is written, the next pass retries."""
+    """Put the Lambda warning, when reached, at the top of FOR_SECKIN once (one entry per kind and figure),
+    through `put_on_top`; returns the kinds written. The guard's warning_reached marks the launch that would reach
+    it; this pass writes the note once the spend stands. The API warning is written by the resource reading
+    (cut plan stage 0.4), never here; `store` is accepted and not read. A held lock raises ForSeckinLocked:
+    nothing is written, the next pass retries."""
     due = warnings_due(status, store)
     entries = put_on_top(lambda old: [warning_entry(kind, warning, spent, stop, now)
                                       for kind, warning, spent, stop in due
@@ -1189,8 +1120,9 @@ def main(argv=None):
     parser.add_argument('--heartbeat', action='append', help='lead heartbeat file (repeatable; default the three records)')
     parser.add_argument('--report-dir', help='folder for SALVAGE_REPORT_<time>.md (default docs/loop/private)')
     parser.add_argument('--for-seckin', help='file that receives the top entry (default docs/loop/private/FOR_SECKIN.md)')
-    parser.add_argument('--spend-store', help='the API spend store read for its warning (default the main checkout\'s); '
-                                              'with --mock-state and no --for-seckin, no warning is written')
+    parser.add_argument('--spend-store', help='accepted and not read: the API warning moved to '
+                                              'tools/loop/api_spend_warning.py (cut plan stage 0.4); with --mock-state '
+                                              'and no --for-seckin, no Lambda warning is written')
     args = parser.parse_args(argv)
     global SALVAGE_DIR, LOOP_STATUS, HEARTBEATS, REPORT_DIR, FOR_SECKIN
     if args.salvage_dir:
@@ -1217,9 +1149,8 @@ def main(argv=None):
         code = 1
     if code == 0 and (args.for_seckin or not args.mock_state):
         try:
-            import cloud_reference_spend
-            store = Path(args.spend_store) if args.spend_store else cloud_reference_spend.store_path(ROOT)
-            status['warnings_written'] = note_warnings(status, store, now)
+            # the Lambda warning only; the API one is the resource reading's (cut plan stage 0.4)
+            status['warnings_written'] = note_warnings(status, args.spend_store, now)
         except Exception as exc:   # a warning note never stops the terminations
             status['warning_note_error'] = type(exc).__name__
     status_path.parent.mkdir(parents=True, exist_ok=True)

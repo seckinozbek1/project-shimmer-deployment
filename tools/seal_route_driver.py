@@ -59,7 +59,7 @@ EXPECTED_BYTES = {'seal': 512 * 2 ** 20, 'ordinary_final_bound_reverify.py': 16 
 WAIT_SECONDS = 30
 # Open item: an admission refused before anything was admitted, in a way a later admission will not trip on (the
 # budget ledger lock held by another launch, or the room read before the lock gone under it), exits with this code
-# and writes it into <out>.exit.json; tools/loop/launch_chain.py reads that file and tries the admission again after
+# and writes it into <out>.exit.json; the launch chain (retired, scripts/archived/launch_chain.py) tried it again after
 # RETRY_MINUTES instead of holding it unconfirmed. This file is not controller-bound (CONTROL_FILES), so no re-seal.
 ADMIT_RETRY_EXIT = 75
 ADMIT_EXIT_SUFFIX = '.exit.json'

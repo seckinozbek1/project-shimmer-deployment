@@ -4,7 +4,7 @@ import re
 import shutil
 import subprocess
 
-from cloud_run_common import InvalidPreparation, no_window, require, safe_metadata
+from cloud_run_common import InvalidPreparation, lambda_launch_refusal, no_window, require, safe_metadata
 from cloud_run_watchdog import LambdaTermination, load_credential
 
 
@@ -87,6 +87,11 @@ class LambdaExperiment(LambdaTermination):
                 require(isinstance(body['file_system_names'],list) and len(body['file_system_names'])==1
                         and isinstance(body['file_system_names'][0],str), 'exactly one bounded filesystem attach required')
                 label(body['file_system_names'][0])
+        if endpoint=='instance-operations/launch' or (endpoint=='ssh-keys' and body is not None):
+            # Lambda is retired: a launch, and the key registration that comes before one (so nothing is written
+            # or registered for a launch that cannot happen), are refused before any request.
+            refusal=lambda_launch_refusal()
+            require(refusal is None, refusal)
         stage='transport'
         status=None
         try:

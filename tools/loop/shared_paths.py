@@ -94,6 +94,18 @@ def main_checkout(start=None, environ=None, runner=None, fallback=_UNSET):
     return found(start, environ, runner, fallback)[0]
 
 
+def checked_main_checkout(root, environ=None, runner=None):
+    """A root given by hand (a tool's --root) must be the main checkout itself, never a worktree (D-435): the
+    main checkout found from `root` by the one rule above must be `root`, else MainCheckoutError. Moved here from
+    session_end_salvage.checked_root (retired-mechanisms cut plan, stage 0.5) so the backup tools name the main
+    checkout without importing the Lambda reaper."""
+    root = Path(root).resolve()
+    named = Path(main_checkout(root, environ=environ, runner=runner)).resolve()
+    if named != root:
+        raise MainCheckoutError('--root %s is not the main checkout (git names %s)' % (root, named))
+    return root
+
+
 def private_dir(start=None, **kwargs):
     """docs/loop/private of the main checkout."""
     return main_checkout(start, **kwargs).joinpath(*PRIVATE)

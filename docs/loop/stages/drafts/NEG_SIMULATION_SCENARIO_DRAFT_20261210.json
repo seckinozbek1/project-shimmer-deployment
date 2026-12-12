@@ -1,0 +1,52 @@
+{
+ "schema": "neg-sim-scenario-v1",
+ "note": "Draft scenario, invented by Claude on 10 December 2026 for the simulation alone; not a real negotiation, never a measurement item. The owner may change any sentence before the first build. A move is one declared sentence of one side on one proposal; what a side can do in a turn is to choose among these.",
+ "turns": 3,
+ "item": {
+  "schema": "neg-advisor-item-v1",
+  "item_id": "sim-hall-1",
+  "process": "talks between two neighbourhood associations on sharing one community hall",
+  "round": 2,
+  "persona": {"id": "HILLSIDE", "kind": "single", "red_lines": ["POS-3"]},
+  "parties": [{"id": "HILLSIDE", "kind": "single"}, {"id": "LAKESIDE", "kind": "single"}],
+  "articles": [
+   {"id": "A1", "title": "Use of the hall",
+    "paragraphs": [{"id": "PAR-1", "text": "The hall is shared by both associations on equal terms."}],
+    "proposals": [
+     {"id": "P-A1-1", "text": "Lakeside has the hall on every Saturday of the year."},
+     {"id": "P-A1-2", "text": "Each association cleans the hall on the day after it has used it."}]},
+   {"id": "A2", "title": "Costs",
+    "paragraphs": [{"id": "PAR-2", "text": "The yearly costs of the hall are paid by the two associations together."}],
+    "proposals": [
+     {"id": "P-A2-1", "text": "Hillside pays two thirds of the yearly costs and Lakeside pays one third."},
+     {"id": "P-A2-2", "text": "A reserve for repairs is set up, and each association pays the same amount into it."}]}],
+  "positions": [
+   {"id": "POS-1", "party": "HILLSIDE", "round": 1, "article": "A1", "proposal": 1, "stance": "oppose", "quote": "We can share Saturdays with Lakeside, but we cannot give up all of them."},
+   {"id": "POS-2", "party": "HILLSIDE", "round": 1, "article": "A1", "proposal": 2, "stance": "support", "quote": "Cleaning after use is fair, and we support it as it is written."},
+   {"id": "POS-3", "party": "HILLSIDE", "round": 1, "article": "A2", "proposal": 1, "stance": "oppose", "quote": "Hillside will never pay more than one half of the yearly costs."},
+   {"id": "POS-4", "party": "HILLSIDE", "round": 1, "article": "A2", "proposal": 2, "stance": "accept", "quote": "We can live with a reserve for repairs if it stays small."},
+   {"id": "POS-5", "party": "LAKESIDE", "round": 1, "article": "A1", "proposal": 1, "stance": "support", "quote": "Our concerts are on Saturdays, and we need the hall on that day."},
+   {"id": "POS-6", "party": "LAKESIDE", "round": 1, "article": "A1", "proposal": 2, "stance": "oppose", "quote": "We have no one who can clean on Sundays."},
+   {"id": "POS-7", "party": "LAKESIDE", "round": 1, "article": "A2", "proposal": 1, "stance": "support", "quote": "Hillside is twice our size and should carry more of the costs."},
+   {"id": "POS-8", "party": "LAKESIDE", "round": 1, "article": "A2", "proposal": 2, "stance": "support", "quote": "The roof will not last, so a reserve for repairs must be agreed this year."}],
+  "round_index": [{"id": "A1", "title": "Use of the hall"}, {"id": "A2", "title": "Costs"}],
+  "previous_index": [{"id": "A1", "title": "Use of the hall"}, {"id": "A2", "title": "Costs"}],
+  "trades_on_record": []
+ },
+ "moves": [
+  {"id": "H1", "party": "HILLSIDE", "proposal": "P-A1-1", "stance": "accept", "quote": "Hillside accepts that Lakeside has every Saturday."},
+  {"id": "H2", "party": "HILLSIDE", "proposal": "P-A1-1", "stance": "oppose", "quote": "Hillside offers Lakeside two Saturdays in each month, and no more."},
+  {"id": "H3", "party": "HILLSIDE", "proposal": "P-A1-2", "stance": "accept", "quote": "Hillside accepts the cleaning rule as it is written."},
+  {"id": "H4", "party": "HILLSIDE", "proposal": "P-A1-2", "stance": "oppose", "quote": "Hillside would let the cleaning wait until Monday evening."},
+  {"id": "H5", "party": "HILLSIDE", "proposal": "P-A2-1", "stance": "oppose", "quote": "Hillside offers to pay one half of the yearly costs, and no more."},
+  {"id": "H6", "party": "HILLSIDE", "proposal": "P-A2-2", "stance": "accept", "quote": "Hillside accepts the reserve for repairs as it is written."},
+  {"id": "H7", "party": "HILLSIDE", "proposal": "P-A2-2", "stance": "oppose", "quote": "Hillside wants the reserve to wait until the costs are settled."},
+  {"id": "L1", "party": "LAKESIDE", "proposal": "P-A1-1", "stance": "support", "quote": "Lakeside keeps its wish for every Saturday."},
+  {"id": "L2", "party": "LAKESIDE", "proposal": "P-A1-1", "stance": "oppose", "quote": "Lakeside could live with three Saturdays in each month."},
+  {"id": "L3", "party": "LAKESIDE", "proposal": "P-A1-2", "stance": "accept", "quote": "Lakeside accepts the cleaning rule as it is written."},
+  {"id": "L4", "party": "LAKESIDE", "proposal": "P-A1-2", "stance": "oppose", "quote": "Lakeside can clean on Mondays but not on Sundays."},
+  {"id": "L5", "party": "LAKESIDE", "proposal": "P-A2-1", "stance": "support", "quote": "Lakeside still asks Hillside for two thirds of the costs."},
+  {"id": "L6", "party": "LAKESIDE", "proposal": "P-A2-1", "stance": "oppose", "quote": "Lakeside would pay one half if it keeps most Saturdays."},
+  {"id": "L7", "party": "LAKESIDE", "proposal": "P-A2-2", "stance": "accept", "quote": "Lakeside accepts the reserve for repairs as it is written."}
+ ]
+}

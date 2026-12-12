@@ -83,10 +83,16 @@ def _load_state():
         return {}
 
 
+# A daily run's standing facts: the same files left out of the backup every night would bury a real alarm.
+SAME_TEXT_ONCE = ('onedrive_archive:left_out:',)
+
+
 def alert(key, text, every=ALERT_EVERY_S):
     """Put one dated line at the top of ALERT.md, at most once per `every` seconds for `key`.
-    Returns True when a line was written."""
+    A key of SAME_TEXT_ONCE is written again only when its text changes. Returns True when a line was written."""
     state = _load_state()
+    if key.startswith(SAME_TEXT_ONCE) and state.get(key + '#text') == text:
+        return False
     last = state.get(key)
     t = now()
     if last:
@@ -109,6 +115,8 @@ def alert(key, text, every=ALERT_EVERY_S):
     tmp.write_text(new, encoding='utf-8', newline='\n')
     os.replace(tmp, ALERT)
     state[key] = iso(t)
+    if key.startswith(SAME_TEXT_ONCE):
+        state[key + '#text'] = text
     ALERT_STATE.write_text(json.dumps(state, indent=1, sort_keys=True), encoding='utf-8', newline='\n')
     return True
 

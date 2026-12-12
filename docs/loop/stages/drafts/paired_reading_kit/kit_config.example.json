@@ -1,0 +1,143 @@
+{
+ "schema": "paired-kit-config-v1",
+ "_note": "Example only. The lead fills every TO_FILL from the records and the SURVEY hand-back (counts and field names only) before PREP. Paths are role S paths. No value here is an answer. Formats per D-1414: items set_dir with select_from_prompts; arms neg_answers (group, paths; a path may be {root, glob} for SURVEY only, PREP refuses it).",
+ "run": "PR1",
+ "roles_root": "<USER_HOME>\\local\\shimmer-roles",
+ "seckin_dir": "<USER_HOME>\\local\\shimmer-roles\\_seckin",
+ "main_checkout": "<USER_HOME>\\local\\shimmer-deployment",
+ "keys_dir": "<USER_HOME>\\local\\api_keys",
+ "items": {
+  "path": "TO_FILL: the 36-item v2dev_1 set file role S holds",
+  "format": "set_dir or jsonl, json_list, json_map",
+  "id_field": "TO_FILL",
+  "select_ids": [
+   "TO_FILL: the 26 P26 ids"
+  ],
+  "expect_items": 26,
+  "expect_sha256": "TO_FILL after SURVEY: the file SHA-256 recorded in DECISIONS",
+  "render_fields": [
+   "TO_FILL: parties, positions, red lines, proposals and articles, the party advised"
+  ],
+  "field_labels": {},
+  "key_paths": [
+   "TO_FILL: every key or label path, nested ones as a.b"
+  ],
+  "key_min_chars": 12,
+  "expect_ids_sha256": "TO_FILL for set_dir",
+  "select_from_prompts": {
+   "files": [
+    "TO_FILL"
+   ],
+   "files_sha256": [
+    "TO_FILL"
+   ],
+   "expect_ids_sha256": "TO_FILL"
+  }
+ },
+ "arms": {
+  "prefix": {
+   "format": "neg_answers",
+   "group": "system_advice",
+   "paths": [
+    {
+     "root": "TO_FILL absolute",
+     "glob": "TO_FILL (SURVEY only)"
+    }
+   ]
+  },
+  "c1": {
+   "path": "TO_FILL",
+   "format": "jsonl"
+  },
+  "c2": {
+   "path": "TO_FILL",
+   "format": "jsonl"
+  },
+  "c3": {
+   "path": "TO_FILL",
+   "format": "jsonl"
+  },
+  "bare": {
+   "format": "neg_answers",
+   "group": "b1",
+   "schema": "neg-advisor-answers-v2",
+   "paths": ["TO_FILL (reread_replies.py advisor output; schema v2)"]
+  },
+  "cloud": {
+   "path": "TO_FILL",
+   "format": "jsonl"
+  }
+ },
+ "answer_fields": {
+  "keep": [
+   "TO_FILL from the advice schema at each arm's commit"
+  ],
+  "drop": [
+   "TO_FILL: check annotations and metadata"
+  ],
+  "id_maps": ["TO_FILL: kept fields that are maps keyed by item ids"],
+  "entry_keep": [],
+  "entry_drop": []
+ },
+ "md": {
+  "item_heading": "^## Item (?P<id>\\S+)\\s*$",
+  "answer_start": "^### Answer\\s*$",
+  "answer_end": "^### ",
+  "keep_line": [],
+  "drop_line": []
+ },
+ "scrub": {
+  "words_ci": [
+   "shimmer",
+   "opus",
+   "sonnet",
+   "haiku",
+   "claude",
+   "fable",
+   "olmo",
+   "qwen",
+   "phi"
+  ],
+  "stems": [
+   "neg_advisor_prompt",
+   "coherent2",
+   "coherent3",
+   "att3base"
+  ],
+  "hex_ids": [
+   "814ce7f8",
+   "8b0e1adb",
+   "ce57a0e1d8b229113a25f340c08db8f779a8d90a",
+   "12166d2bc1d2b3e3a2f320c52c6f66dc9ebf1cc4",
+   "2d6762e4",
+   "3a0bef3b",
+   "d024ce25",
+   "9bcb3bc2"
+  ],
+  "patterns": [
+   "\\blight-2026\\d{4}T\\d{6}(?:-[0-9a-f]{8})?\\b"
+  ],
+  "max_answers_per_arm": 2
+ },
+ "session": {
+  "items_per_session": "auto",
+  "max_session_chars": 480000
+ },
+ "swap_items": 3,
+ "cloud_record": {
+  "root": "TO_FILL absolute, or path",
+  "glob": "TO_FILL",
+  "field": "TO_FILL"
+ },
+ "deny_extra": [
+  "TO_FILL: role S work and score folders, stored answer folders"
+ ],
+ "old_readings": {
+  "globs": [
+   {
+    "root": "TO_FILL absolute",
+    "glob": "TO_FILL"
+   }
+  ]
+ }
+}

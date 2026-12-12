@@ -1,5 +1,5 @@
 """Proofs for tools/loop/standing_delete.py (report only), on fixtures in a temporary folder; the real tree, ledger
-and Drive are never read. `check()` (gate check 711) runs every proof as built (passes), then neutralises each guard
+and the cloud folders are never read. `check()` (gate check 711) runs every proof as built (passes), then neutralises each guard
 in turn (the refusal must go, so the case fails), restores it (passes again).
 
     py -3.12 -X utf8 tools/loop/standing_delete_checks.py
@@ -58,16 +58,6 @@ def facts_b(**over):
     return f
 
 
-def facts_d(**over):
-    name = 'project-' + 'b' * 64 + '.tar.gz'
-    f = {'path': 'projects/' + name, 'regex': sd.re.compile(CFG['lambda_name_regex']),
-         'never_prefixes': CFG['lambda_never_prefixes'], 'listing_run': 'r1', 'drive_run': 'r1', 'listing_bytes': 10,
-         'manifest': {'bytes': 10, 'sha256': H}, 'drive': {'bytes': 10, 'sha256': H}, 'named_by': None,
-         'estimate': 1.0, 'limit': 5.0}
-    f.update(over)
-    return f
-
-
 # (guards, facts builder, mutation that must be refused, the guard that does it)
 GUARD_CASES = [
     (sd.GUARDS_A, facts_a, {'sources_ok': False}, '_a_sources_read'),
@@ -84,13 +74,6 @@ GUARD_CASES = [
     (sd.GUARDS_B, facts_b, {'nlink': 2}, '_b_single_link'),
     (sd.GUARDS_B, facts_b, {'original_exists': False}, '_b_original_remains'),
     (sd.GUARDS_B, facts_b, {'sha256': 'c' * 64}, '_b_equal_hash'),
-    (sd.GUARDS_D, facts_d, {'path': 'projects/assets-1234abcd'}, '_d_path_form'),
-    (sd.GUARDS_D, facts_d, {'drive_run': 'r2'}, '_d_same_run'),
-    (sd.GUARDS_D, facts_d, {'listing_bytes': None}, '_d_in_listing'),
-    (sd.GUARDS_D, facts_d, {'manifest': None}, '_d_manifest'),
-    (sd.GUARDS_D, facts_d, {'drive': {'bytes': 10, 'sha256': 'c' * 64}}, '_d_drive_match'),
-    (sd.GUARDS_D, facts_d, {'named_by': 'seal'}, '_d_no_seal'),
-    (sd.GUARDS_D, facts_d, {'estimate': 5.0}, '_d_estimate'),
 ]
 
 
@@ -219,35 +202,13 @@ def case_c(tmp):
     return []
 
 
-def case_d():
-    ok = 'project-' + 'b' * 64 + '.tar.gz'
-    bad = 'project-' + 'c' * 64 + '.tar.gz'
-    seal = 'project-' + 'd' * 64 + '.tar.gz'
-    man = {ok: {'bytes': 10, 'sha256': H}, bad: {'bytes': 10, 'sha256': H}, seal: {'bytes': 10, 'sha256': H}}
-    drive = {'run': 'r1', 'entries': [{'name': ok, 'bytes': 10, 'sha256': H}, {'name': bad, 'bytes': 10, 'sha256': 'f' * 64},
-                                      {'name': seal, 'bytes': 10, 'sha256': H}]}
-    listing = {'run': 'r1', 'entries': [{'path': 'projects/' + n, 'bytes': 10} for n in (ok, bad, seal)]
-               + [{'path': 'assets-8f0cbd81', 'bytes': 99}, {'path': 'image/env', 'bytes': 99}]}
-    texts = [('ledger', sd.norm('a planned seal names ' + seal))]
-    lines, skipped = sd.plan_d(CFG, {'listing': listing, 'drive': drive, 'manifest': man, 'estimate': 2.0}, texts)
-    errs = []
-    if [l['path'] for l in lines] != ['projects/' + ok]:
-        errs.append('class D lines %s' % [l['path'] for l in lines])
-    if len(skipped) != 4:
-        errs.append('class D skipped %d, wanted 4' % len(skipped))
-    over, _ = sd.plan_d(CFG, {'listing': listing, 'drive': drive, 'manifest': man, 'estimate': 5.5}, texts)
-    if over:
-        errs.append('class D listed lines at an estimate over the limit')
-    return errs
-
-
 def case_never_and_parts(tmp):
     main = Path(tmp) / 'mainn'
     wt = [str(main / '.claude' / 'worktrees' / 'w')]
     errs = []
     for path in (main / 'docs' / 'loop' / 'x', main / 'benchmark' / 'keys' / 'a.json', Path(tmp) / 'outside' / 'f',
                  main / 'a' / 'answer_key.json', main / 'a' / '750cf50d.bin', main / 'output' / 'runs' / 'r', main,
-                 Path(tmp) / 'shimmer-roles' / 'B' / 'f', Path(tmp) / 'Google Drive' / 'f',
+                 Path(tmp) / 'shimmer-roles' / 'B' / 'f', Path(tmp) / 'Google Drive' / 'f', Path(tmp) / 'OneDrive' / 'f',
                  main / 'a' / 'FINAL_STATUS.json', main / '.git' / 'HEAD'):
         if not sd.never_reason(CFG, main, wt, path):
             errs.append('never-delete list let through %s' % path)
@@ -341,6 +302,21 @@ def case_runtime_argv(tmp):
     return errs
 
 
+def case_class_d_refused(tmp):
+    """Class D (the Lambda project archives) is retired: asking for it is refused by name, exit 2, nothing written."""
+    import contextlib
+    import io
+    said = io.StringIO()
+    with contextlib.redirect_stdout(said):
+        code = sd.main(['--decision', 'D-1', '--classes', 'D', '--main', str(tmp)])
+    text = said.getvalue()
+    if code != 2 or 'class D, the Lambda project archives, was retired' not in text:
+        return ['class D was not refused: exit %s, %r' % (code, text[:200])]
+    if any(Path(tmp).rglob('D-1.json')):
+        return ['class D refusal wrote a decision file']
+    return []
+
+
 def case_out_path(tmp):
     main = Path(tmp) / 'mainout'
     folder = main / CFG['decision_dir_rel']
@@ -374,7 +350,7 @@ def passes():
         errs += case_never_and_parts(tmp)
         errs += case_runtime_argv(tmp)
         errs += case_out_path(tmp)
-    errs += case_d()
+        errs += case_class_d_refused(tmp)
     errs += case_no_delete()
     return errs
 
@@ -415,7 +391,7 @@ def check():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         if case_out_path(tmp):
             return 'FAIL', 'check_out_path restored: the --out proof does not pass'
-    return 'PASS', ('standing_delete computes classes A to D from records and writes only a decision file; each of %d '
+    return 'PASS', ('standing_delete computes classes A to C from records (D, Lambda, retired) and writes only a decision file; each of %d '
                     'guards refused its case, went when neutralised and came back restored (%s); the never-delete list, '
                     'the 15 GiB part split, the new-file-only write and a source with no delete call, no delete flag and '
                     'no fs_trim or shutil import hold; only the disk_sweep attributes load_config, make_context, contents_of and refusal and only git worktree list, status and branch -r --contains are used (disk_sweep.refusal reads safe_delete for its link scan only); --out takes only a new file in the decision folder' % (len(proofs), ', '.join(proofs)))

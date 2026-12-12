@@ -1,7 +1,7 @@
 """REPORT-ONLY standing delete planner (G-20261125-2220 items 2 to 4, D-956). It never deletes anything.
 
-It computes four classes of deletable things from records and writes ONE decision file, the exact path list with
-sizes, hashes, class and the reason per line. Another person or tool (safe_delete.py, fs_trim.py) deletes, after
+It computes three classes of deletable things from records and writes ONE decision file, the exact path list with
+sizes, hashes, class and the reason per line. Another person or tool (safe_delete.py) deletes, after
 fresh checks and three SAFE reports; this tool has no flag that deletes and imports no deleting call (check 711
 reads its own source for that).
 
@@ -9,16 +9,14 @@ reads its own source for that).
      task or planned step, untouched for the configured hours
   B  loop-made copies (a creation record row) whose SHA-256 equals a file that remains (link count 1)
   C  the regenerable kinds of config/disk_sweep.json, planned by disk_sweep's own scan, index and refusals
-  D  finished Lambda project archives: the Drive run folder matched by size and SHA-256 against the local
-     manifest, named by no live or planned seal, the listing taken in the same run, launch estimate under the
-     configured USD limit
+  (D, finished project archives on the Lambda file system, was retired on 12 December 2026 with that file system,
+     D-1394; it is refused by name.)
 
 Every line is kept out by the never-delete list first (docs/loop records, measurement evidence, answer keys,
-role folders, Drive, git, single copies named in config/standing_delete.json, anything outside the main
+role folders, Google Drive and OneDrive, git, single copies named in config/standing_delete.json, anything outside the main
 checkout and its worktrees, anything with no loop creation record). A set over max_part_gib is split into parts.
 
-    py -3.12 -X utf8 tools/loop/standing_delete.py --decision D-957 [--classes A,B,C,D]
-        [--lambda-listing F --drive-index F --local-manifest F --seal-text F ... --launch-estimate-usd N]
+    py -3.12 -X utf8 tools/loop/standing_delete.py --decision D-957 [--classes A,B,C] [--seal-text F ...]
         [--tasks-dump F]
 
 Output: <main>/docs/loop/private/standing_delete/<decision>.json, created new (an existing file is never replaced).
@@ -131,7 +129,7 @@ def never_reason(cfg, main, worktrees, path, local=True):
             return 'never-delete list: path names %s' % token
     for marker in cfg['drive_markers']:
         if marker in n:
-            return 'never-delete list: Drive'
+            return 'never-delete list: Google Drive or OneDrive'
     name = n.rsplit('/', 1)[-1]
     for glob in cfg['never_name_globs']:
         if fnmatch.fnmatch(name, glob.lower()):
@@ -250,60 +248,6 @@ def _b_equal_hash(f):
 
 
 GUARDS_B = ['_b_recorded', '_b_plain_file', '_b_single_link', '_b_original_remains', '_b_equal_hash']
-
-D_RE = re.compile(r'^projects/project-([0-9a-f]{8,64})\.tar\.gz$')
-
-
-def _d_path_form(f):
-    if not f['regex'].match(f['path']):
-        return 'not an exact projects/project-<hex>.tar.gz name'
-    for prefix in f['never_prefixes']:
-        if f['path'].startswith(prefix):
-            return 'never-delete list: %s' % prefix
-
-
-def _d_same_run(f):
-    if not f['listing_run'] or f['listing_run'] != f['drive_run']:
-        return 'the listing and the Drive index are not of the same run'
-
-
-def _d_in_listing(f):
-    m = f['manifest'] or {}
-    if not f['listing_bytes'] or f['listing_bytes'] <= 0:
-        return 'not in the listing of this run or no size'
-    if m and f['listing_bytes'] != m.get('bytes'):
-        return 'listing size differs from the manifest'
-
-
-def _d_manifest(f):
-    if not f['manifest']:
-        return 'no local manifest entry'
-
-
-def _d_drive_match(f):
-    m, d = f['manifest'], f['drive'] or {}
-    if not m:
-        return None            # _d_manifest owns that refusal
-    if not d:
-        return 'run folder not on Drive'
-    if d.get('bytes') != m.get('bytes') or d.get('sha256') != m.get('sha256') or not m.get('sha256'):
-        return 'Drive size or SHA-256 differs from the local manifest'
-
-
-def _d_no_seal(f):
-    if f['named_by']:
-        return 'named by %s' % f['named_by']
-
-
-def _d_estimate(f):
-    est = f['estimate']
-    if est is None or est >= f['limit']:
-        return 'launch estimate %s USD is not under %s' % (est, f['limit'])
-
-
-GUARDS_D = ['_d_path_form', '_d_same_run', '_d_in_listing', '_d_manifest', '_d_drive_match', '_d_no_seal',
-            '_d_estimate']
-
 
 # ------------------------------------------------------------------------------------------ collection
 
@@ -451,31 +395,6 @@ def plan_c(main, cfg, worktrees, disk_cfg=None, ledger=None):
     return lines, skipped
 
 
-def plan_d(cfg, inputs, texts):
-    lines, skipped = [], []
-    listing, drive, manifest = inputs['listing'], inputs['drive'], inputs['manifest']
-    regex = re.compile(cfg['lambda_name_regex'])
-    drive_by = {e['name']: e for e in drive.get('entries', [])}
-    for e in listing.get('entries', []):
-        path = e.get('path', '')
-        name = path.rsplit('/', 1)[-1]
-        f = {'path': path, 'regex': regex, 'never_prefixes': cfg['lambda_never_prefixes'],
-             'listing_run': listing.get('run'), 'drive_run': drive.get('run'), 'listing_bytes': e.get('bytes'),
-             'manifest': manifest.get(name), 'drive': drive_by.get(name), 'estimate': inputs.get('estimate'),
-             'limit': cfg['step_usd_limit'],
-             'named_by': named_in(texts, name, name[len('project-'):-len('.tar.gz')] if name.startswith('project-') else None)}
-        reason = never_reason(cfg, None, [], path, local=False) or run_guards(GUARDS_D, f)
-        if reason:
-            skipped.append({'path': path, 'class': 'D', 'reason': reason})
-        else:
-            lines.append({'path': path, 'bytes': f['listing_bytes'], 'sha256': f['manifest']['sha256'],
-                          'digest_kind': 'archive', 'class': 'D',
-                          'reason': 'finished project archive: Drive copy matches the local manifest by size and '
-                                    'SHA-256, named by no live or planned seal, listing of run %s, estimate %s USD '
-                                    'under %s' % (f['listing_run'], f['estimate'], f['limit'])})
-    return lines, skipped
-
-
 # ------------------------------------------------------------------------------------------ the decision file
 
 def drop_dependent(lines, skipped):
@@ -528,7 +447,7 @@ def build_decision(decision, lines, skipped, cfg, main, clock=None):
             'paths_sha256': paths_digest([l['path'] for l in kept]),
             'total_bytes': sum(l['bytes'] for l in kept),
             'note': 'REPORT ONLY: this file deletes nothing; a deletion needs fresh checks, three SAFE reports and '
-                    'safe_delete.py or fs_trim.py (G-20261125-2220 item 3)'}
+                    'safe_delete.py (G-20261125-2220 item 3)'}
 
 
 def check_out_path(out, main, cfg):
@@ -546,23 +465,15 @@ def write_new(path, doc):
         stream.write(json.dumps(doc, indent=2) + '\n')
 
 
-def load_json(path):
-    return json.loads(Path(path).read_text(encoding='utf-8'))
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--decision', required=True, help='decision id, for example D-957')
-    ap.add_argument('--classes', default='A,B,C,D')
+    ap.add_argument('--classes', default='A,B,C')
     ap.add_argument('--main', help='the main checkout (default: shared_paths rule)')
     ap.add_argument('--config')
     ap.add_argument('--out')
     ap.add_argument('--tasks-dump', help='text dump of the scheduled tasks (class A refuses without it)')
-    ap.add_argument('--lambda-listing')
-    ap.add_argument('--drive-index')
-    ap.add_argument('--local-manifest')
     ap.add_argument('--seal-text', action='append', default=[])
-    ap.add_argument('--launch-estimate-usd', type=float)
     args = ap.parse_args(argv)
     if not re.match(r'^D-\d+$', args.decision):
         print('standing_delete refused: decision id must look like D-957')
@@ -572,6 +483,9 @@ def main(argv=None):
         cfg = load_config(args.config)
         main_dir = Path(args.main) if args.main else shared_paths.main_checkout(ROOT, fallback=ROOT)
         classes = {c.strip().upper() for c in args.classes.split(',') if c.strip()}
+        if classes - {'A', 'B', 'C'}:
+            raise PlanError('unknown class %s (class D, the Lambda project archives, was retired on 12 December 2026)'
+                            % ','.join(sorted(classes - {'A', 'B', 'C'})))
         extra = list(args.seal_text) + ([args.tasks_dump] if args.tasks_dump else [])
         texts, texts_ok = read_text_sources(main_dir, cfg, extra)
         if not args.tasks_dump:
@@ -590,14 +504,6 @@ def main(argv=None):
             l, s = plan_c(main_dir, cfg, worktrees)
             lines += l
             skipped += s
-        if 'D' in classes:
-            if not (args.lambda_listing and args.drive_index and args.local_manifest and args.seal_text):
-                skipped.append({'path': '(class D)', 'class': 'D', 'reason': 'listing, Drive index, local manifest or seal text not given'})
-            else:
-                l, s = plan_d(cfg, {'listing': load_json(args.lambda_listing), 'drive': load_json(args.drive_index),
-                                    'manifest': load_json(args.local_manifest), 'estimate': args.launch_estimate_usd}, texts)
-                lines += l
-                skipped += s
         doc = build_decision(args.decision, lines, skipped, cfg, main_dir)
         out = Path(args.out) if args.out else Path(main_dir, cfg['decision_dir_rel'], args.decision + '.json')
         check_out_path(out, main_dir, cfg)

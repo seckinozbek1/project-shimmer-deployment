@@ -2,7 +2,7 @@
 
 Claude Code runs this before every Bash, PowerShell, Read, Grep, Glob, Edit and Write call
 (the project's .claude/settings.json). It reads the hook JSON on stdin and refuses the call
-by printing a PreToolUse "deny" decision when one of four rules matches:
+by printing a PreToolUse "deny" decision when one of these rules matches:
 
   delete                deletion commands (rm, rmdir, del, erase, rd, ri, Remove-Item,
                         Clear-Content, git clean, git worktree remove, git reset --hard,
@@ -30,6 +30,11 @@ by printing a PreToolUse "deny" decision when one of four rules matches:
                         refused too (open item 160, 18 Nov)
   push_hook             git push when the pre-push hook (core.hooksPath, file pre-push) is
                         missing or empty, and git push --no-verify
+  lambda_override       any command naming the Lambda launch override variable other than a text
+                        search or a git commit, log, grep, show or diff (the variable is the
+                        operator's alone, set by hand in his own shell), and an Edit or Write of
+                        a runnable or settings file (OVERRIDE_FILES) that sets it, the checks
+                        files (*_checks.py) excepted
 
 Every block is logged as one JSON line in docs/loop/private/command_guard_log.jsonl of the
 main checkout (time, tool, rule, the first 200 characters with the home folder replaced by
@@ -50,7 +55,17 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 REPO = HERE.parents[2]
 
-RULES = ('delete', 'safe_delete_approval', 'protected_read', 'push_hook', 'remote_trigger')
+RULES = ('delete', 'safe_delete_approval', 'protected_read', 'push_hook', 'remote_trigger', 'lambda_override')
+
+# cloud_run_common.LAMBDA_OVERRIDE, by its value or through the constant. Only the operator sets it, in his own shell.
+OVERRIDE_NAME = re.compile(r'shimmer_lambda_launch_override|\blambda_override\b')
+OVERRIDE_READERS = frozenset(('grep', 'egrep', 'fgrep', 'rg', 'findstr', 'select-string', 'sls'))
+OVERRIDE_GIT_READS = frozenset(('commit', 'log', 'grep', 'show', 'diff'))
+OVERRIDE_FILES = ('.cmd', '.bat', '.ps1', '.psm1', '.sh', '.py', '.pyw', '.json', '.env')
+OVERRIDE_SET = re.compile(
+    r'\b(?i:setx|export)\s+["\']?(?i:shimmer_lambda_launch_override)'
+    r'|(?i:shimmer_lambda_launch_override)["\'\]})\s]*(?:=(?!=)|:|,)'
+    r'|\bLAMBDA_OVERRIDE\s*(?:\]\s*=(?!=)|,)')
 
 ROLES_NAME = 'shimmer-roles'
 ROLE_DIRS = frozenset(('b', 'v', 'r', 'c', 's', 'n', '_seckin'))
@@ -972,6 +987,48 @@ def check_command(text, cwd, ctx, depth=0):
         check_command(sh, cwd, ctx, depth + 1)
 
 
+# ----------------------------------------------------------------------------- rule: the Lambda override
+
+def names_override(text):
+    """The override's name in `text`, also when broken up by quotes, escapes or string joining."""
+    low = text.lower()
+    return bool(OVERRIDE_NAME.search(low) or OVERRIDE_NAME.search(re.sub(r'["\'`^\\+\s]', '', low)))
+
+
+def check_override(text, depth=0):
+    """Fail closed: a command naming the override is refused unless every part naming it only reads."""
+    if depth > 5 or not names_override(text):
+        return
+    deny = Deny('lambda_override', 'the Lambda launch override is the operator\'s alone, set by hand in his own '
+                'shell; a session may search for its name but never set it')
+    body, data, shell, _code = heredoc_split(text)
+    seen = False
+    literal = any(names_override(x) for x in data + shell)
+    for seg in split_segments(body):
+        if not (names_override(seg) or (literal and ('<<' in seg or 'HEREDATA' in seg))):
+            continue
+        seen = True
+        toks = tokens(seg)      # no prefix stripped: an assignment or a wrapper in front is not a reader
+        prog = base(toks[0]) if toks else ''
+        if not (prog in OVERRIDE_READERS or
+                (prog == 'git' and len(toks) > 1 and toks[1] in OVERRIDE_GIT_READS)):
+            raise deny
+    if not seen:
+        raise deny
+    for m in re.finditer(r'\$\(([^()]*)\)|`([^`]*)`', body):   # run even inside a quoted message
+        check_override(m.group(1) or m.group(2) or '', depth + 1)
+
+
+def check_override_file(path, ti):
+    name = norm(str(path or '')).split('/')[-1]
+    if not name.endswith(OVERRIDE_FILES) or name.endswith('_checks.py'):
+        return
+    texts = [ti.get(k) for k in ('content', 'new_string', 'new_source')]
+    texts += [e.get('new_string') for e in ti.get('edits') or [] if isinstance(e, dict)]
+    if any(OVERRIDE_SET.search(t) for t in texts if isinstance(t, str)):
+        raise Deny('lambda_override', 'this file would set the Lambda launch override, which is the operator\'s alone')
+
+
 # ----------------------------------------------------------------------------- entry
 
 def evaluate(payload, ctx=None):
@@ -989,8 +1046,12 @@ def evaluate(payload, ctx=None):
             if (ti.get('trigger_id') or '') != EMERGENCY_TRIGGER:
                 raise Deny('remote_trigger', 'RemoteTrigger: only the emergency wake-up trigger is allowed')
             return None
+        if tool in ('Edit', 'Write', 'NotebookEdit') and ctx.on('lambda_override'):
+            check_override_file(ti.get('file_path') or ti.get('notebook_path'), ti)
         if tool in ('Bash', 'PowerShell'):
             cmd = ti.get('command') or ''
+            if ctx.on('lambda_override'):
+                check_override(cmd)
             if ctx.on('protected_read'):
                 check_command_paths(cmd, cwd, ctx)
             check_command(cmd, cwd, ctx)

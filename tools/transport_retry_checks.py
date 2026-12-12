@@ -11,7 +11,7 @@
   batch          a batch entry whose transport failed after its retries is recorded and the next entry runs; any
                  other failure stops the batch as before; a failed phase start stops it unless a poll reads the
                  phase dead; a second entry failing in a row stops it
-  start_once     (a Linux shell: bash with setsid here, else WSL Ubuntu; skipped and said so when neither exists)
+  start_once     (a Linux shell: bash with setsid; skipped and said so on Windows, whose WSL is retired)
                  retried_launch_command sent twice with one nonce starts the work once and returns the same pid; a new
                  nonce starts it again
   cat_file       archive_closure.Tree reads every file through one `git cat-file --batch` process, byte for byte what
@@ -171,19 +171,7 @@ def linux_runner():
             r = subprocess.run(["bash", "-c", command], capture_output=True, timeout=60)
             return r.returncode, (r.stdout + r.stderr).decode("utf8", "replace")
         return run
-    exe = shutil.which("wsl.exe") or shutil.which("wsl")
-    if exe is None:
-        return None
-
-    def run(command):
-        r = subprocess.run([exe, "-d", "Ubuntu", "-e", "bash", "-c", command], capture_output=True, timeout=60,
-                           creationflags=no_window())
-        return r.returncode, (r.stdout + r.stderr).decode("utf8", "replace")
-    try:
-        rc, out = run("echo linux-shell-ready")
-    except Exception:  # noqa: BLE001 - no shell
-        return None
-    return run if rc == 0 and "linux-shell-ready" in out else None
+    return None
 
 
 def observe_start_once():

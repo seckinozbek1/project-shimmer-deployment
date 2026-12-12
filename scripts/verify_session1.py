@@ -614,11 +614,17 @@ def check_20_run_summary():
     return _ok(f"summary ok; latest={summaries[-1].name}; docs={summary['input_documents']}")
 
 
+def _is_archived(path):
+    """A retired tool kept under scripts/archived/ as a record: never run or imported, so checks 21 (machine
+    paths), 118 (dependencies) and 121 (imports) leave it out. The key scan (check 23) and check 00 still read it."""
+    return Path(path).relative_to(SCRIPTS).parts[0] == "archived"
+
+
 def check_21_no_hardcoded_paths():
     pattern = re.compile(r"[A-Za-z]:\\\\|/Users/|/home/|C:/Users", re.IGNORECASE)
     bad = []
     for p in SCRIPTS.rglob("*.py"):
-        if p.resolve() == SELF_PATH: continue
+        if p.resolve() == SELF_PATH or _is_archived(p): continue
         for i, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1):
             if pattern.search(ln):
                 bad.append(f"{p.relative_to(ROOT)}:{i}: {ln.strip()[:80]}")
@@ -5940,12 +5946,13 @@ def check_118_module_level_imports_are_pinned():
     # (R6: unicodedata) and was reported as an unpinned third-party module.
     stdlib_ext_dirs = {Path(sysconfig.get_paths().get("platstdlib") or stdlib_dir).resolve(),
                        (Path(sys.base_prefix) / "DLLs").resolve()}
-    in_repo = {p.stem for p in SCRIPTS.rglob("*.py")}
+    in_repo = {p.stem for p in SCRIPTS.rglob("*.py") if not _is_archived(p)}
     in_repo |= {d.name for d in SCRIPTS.iterdir() if d.is_dir()}
     in_repo |= {d.name for d in ROOT.iterdir() if d.is_dir()}
 
     external = {}
     for path in sorted(SCRIPTS.rglob("*.py")):
+        if _is_archived(path): continue
         for root in _module_level_import_roots(path):
             if root in in_repo:
                 continue
@@ -6193,7 +6200,7 @@ def check_120_entry_point_parsers_build():
         # --operator-channel twice on a throwaway parser to prove argparse
         # raises. The gate's own REAL parser (main's --offline) is still covered,
         # by the runtime leg above, which calls verify_session1.main(["--help"]).
-        if path.resolve() == SELF_PATH:
+        if path.resolve() == SELF_PATH or _is_archived(path):
             continue
         tree = ast.parse(path.read_text(encoding="utf-8"))
         seen: dict = {}
@@ -6236,7 +6243,8 @@ def check_121_every_module_imports():
     check was written: scripts/archived/retry_corpus.py could not be imported at
     all (ModuleNotFoundError: download_corpus) because its ROOT was computed one
     level too shallow after the file was moved into archived/; fixed in STEP A
-    along with the same defect in two sibling files.
+    along with the same defect in two sibling files. Since 10 December 2026
+    scripts/archived/ is left out (_is_archived): retired code is never run.
 
     SHIMMER_OUTPUT_DIR and SHIMMER_TOKEN_HASH are pointed at throwaway values
     for the duration: importing scripts/server.py runs
@@ -6249,7 +6257,7 @@ def check_121_every_module_imports():
     saved_out = _os.environ.get("SHIMMER_OUTPUT_DIR")
     saved_tok = _os.environ.get("SHIMMER_TOKEN_HASH")
     failures = []
-    paths = sorted(SCRIPTS.rglob("*.py"))
+    paths = sorted(p for p in SCRIPTS.rglob("*.py") if not _is_archived(p))
     with _tempfile.TemporaryDirectory(prefix="shimmer_gate_stepA_") as tmp:
         _os.environ["SHIMMER_OUTPUT_DIR"] = str(Path(tmp) / "runs")
         _os.environ["SHIMMER_TOKEN_HASH"] = "0" * 64
@@ -25512,22 +25520,6 @@ def check_352_the_agent_assignment_layer_holds_the_floor():
     return check()
 
 
-def check_350_no_upload_while_the_asset_copy_could_be_used():
-    """Loop D-S107 item 1: tools/loop/asset_copy_launch_check.py reads every loop launch since 5
-    November 2026 through tools/loop/upload_losses.py (the budget ledger, each launch's bundle by its
-    instance name, its asset copy receipt and upload timing) and fails on each launch in us-east-1,
-    exposed, that uploaded the archive while the copy could have been used (no declaration, or the
-    digest already on the filesystem). Runs tools/loop/asset_copy_launch_check_checks.py on a fixture
-    ledger and fixture bundles, then neutralises the rule and the sealed-run exemption in turn,
-    requires a failure, restores and requires a pass. The real ledger is read by the tool's own CLI,
-    never by the gate."""
-    loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
-    if loop not in sys.path:
-        sys.path.insert(0, loop)
-    from asset_copy_launch_check_checks import check
-    return check()
-
-
 def check_385_disk_sweep_deletes_only_regenerable_files_by_declared_kinds():
     """D-611 (issue #266): tools/loop/disk_sweep.py deletes only a path a kind declared in
     config/disk_sweep.json matches and keeps everything else: a path named in a seal, manifest, FINAL_STATUS,
@@ -25545,13 +25537,13 @@ def check_385_disk_sweep_deletes_only_regenerable_files_by_declared_kinds():
     return check()
 
 
-def check_711_standing_delete_plans_classes_a_to_d_report_only():
-    """G-20261125-2220 item 2 (D-956): tools/loop/standing_delete.py computes the four delete classes (clean loop
-    worktrees, loop-made copies equal to a remaining file, disk_sweep's regenerable kinds, finished Lambda project
-    archives matched on Drive) from records, keeps out the never-delete list, splits sets over 15 GiB into parts and
+def check_711_standing_delete_plans_classes_a_to_c_report_only():
+    """G-20261125-2220 item 2 (D-956): tools/loop/standing_delete.py computes the delete classes (clean loop
+    worktrees, loop-made copies equal to a remaining file, disk_sweep's regenerable kinds; class D, the Lambda
+    project archives, was retired on 12 December 2026 with the Lambda file system) from records, keeps out the never-delete list, splits sets over 15 GiB into parts and
     writes only a new decision file; its source has no delete call and no delete flag. Runs
-    tools/loop/standing_delete_checks.py on fixtures in a temporary folder (the real tree, ledger and Drive are never
-    read), then neutralises each guard in turn, requires a failure, restores and requires a pass."""
+    tools/loop/standing_delete_checks.py on fixtures in a temporary folder (the real tree, ledger and the cloud folders are
+    never read), then neutralises each guard in turn, requires a failure, restores and requires a pass."""
     loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
     if loop not in sys.path:
         sys.path.insert(0, loop)
@@ -25575,27 +25567,6 @@ def check_343_status_evidence_check_refuses_unproven_done():
     if loop not in sys.path:
         sys.path.insert(0, loop)
     from status_evidence_check_checks import check
-    return check()
-
-
-def check_348_session_end_hook_salvages_with_no_password():
-    """D-S107 item 3: tools/loop/session_end_salvage.py, started by a Task Scheduler task that runs
-    only in the operator's own session (InteractiveToken, least privilege, no password;
-    tools/loop/register_session_hook.py) on sign-out, shutdown, sleep and modern standby events,
-    terminates first (D-412): a session-end episode naming every running loop instance, their
-    requests written, then every loop instance listed terminated at once with no wait (never
-    another), each in its own try, one ledger line each (R's ledger for R's launch, the append
-    ledger for an unrecorded one), the salvage report naming the event, the FOR_SECKIN entry and its
-    run log; one pass at a time; a stale session-end episode closed, never applied to a newer
-    launch (the reaper's rule too); every path the main checkout's through git's common directory;
-    registration refused without the main checkout's script or a pythonw.exe. Runs
-    tools/loop/session_hook_checks.py on the reaper's MockProvider, fixture files and a fixture git
-    repository with a second worktree, and on the registration's dry-run XML and a fake schtasks,
-    then neutralises each rule in turn, requires a failure, restores and requires a pass."""
-    loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
-    if loop not in sys.path:
-        sys.path.insert(0, loop)
-    from session_hook_checks import check
     return check()
 
 
@@ -26686,21 +26657,6 @@ def check_387_an_answer_is_never_dropped_for_its_form():
     return check()
 
 
-def check_395_the_filesystem_listing_launch_lists_names_and_sizes_only():
-    """D-705, standing order 99: tools/loop/fs_listing.py, a listing-only loop launch of the persistent file
-    system: the budget guard's decision under the ledger lock, its own cap (default 1, at most the per-step
-    pre-approval of config/loop_spend_limits.json, read at call time, 50 USD since D-1127), the
-    launch_intent line with a short deadline before the launch request, then launch and termination with
-    cost, the cheapest single-GPU type in us-east-1 with the file system attached, and over ssh only the
-    pinned df, du and find command set with validated name patterns. Runs tools/loop/fs_listing_checks.py on
-    a fake provider and a fake ssh (no network): each proof neutralised, failed, restored and passed."""
-    loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
-    if loop not in sys.path:
-        sys.path.insert(0, loop)
-    from fs_listing_checks import check
-    return check()
-
-
 def check_405_pdf_annotations_and_lost_layers_are_recorded():
     """#280 PDF part, #281 gaps 1 and 13 (D-666, D-667): scripts/pdf_layers.py reads each page's
     annotations (a note, free text, a highlight, a strike-out) with author, note and date, counts
@@ -26973,15 +26929,6 @@ def check_697_the_negotiation_scorer_checks_its_reading_before_any_figure():
     return _neg_reading_checks().run_check(697)
 
 
-def check_698_a_measurement_folder_without_its_own_reading_check_is_not_launched():
-    """NEG-READING-A (beta item 18): tools/loop/launch_chain.py refuses whole a launch folder whose chain.json declares
-    "measurement": true unless "reading_check" names a non-empty Python file of the folder, and runs that file
-    before every launch of its steps: a non-zero exit or a last line without PASS holds the step as a failed
-    preflight; a folder not declaring it loads and launches as before. Runs tools/neg_reading_checks.py group 698
-    on fixture folders: each proof neutralised, failed, restored and passed."""
-    return _neg_reading_checks().run_check(698)
-
-
 def check_699_the_movement_scorer_checks_its_reading_before_any_figure():
     """NEG-READING-A (beta item 18): tools/neg_reading_check.py movement-score puts the sample's movement replies
     through reread_replies.negotiation_rows and score_negotiation.reply_answers, and its gap rows through
@@ -27091,18 +27038,11 @@ def check_430_backup_coverage_names_every_uncovered_part():
     present Drive archives of the logged size; links are recorded and never followed; credential names and
     held-back files are excluded, never gaps; an irreplaceable gap exits 1; a file gone between listing and reading
     is skipped and counted as vanished, never fatal, and a declared not_parts file (config/drive_archive_
-    exclusions.json, the budget ledger's lock) belongs to no part (18 Nov 16:22). Runs the coverage group of
+    exclusions.json, the budget ledger's lock) belongs to no part (18 Nov 16:22); from the retired check 431, the
+    declared regenerable files, a located copy and the declared wheelhouse part. Runs the coverage group of
     tools/loop/backup_coverage_checks.py on a temporary checkout, a fake bare repository and a fake Drive
     folder: each proof neutralised, failed, restored and passed."""
     return _backup_coverage_checks().check_coverage()
-
-
-def check_431_drive_archive_is_verified_and_deletes_nothing():
-    """Standing order 98: tools/loop/drive_archive.py writes one tar.gz per part hashed while written and again
-    from Drive, with a per-member manifest, leaves out links, credential names and key-bearing files, stops
-    before the Drive floor, and reports (never applies) the keep-last-N policy. Fixtures only; each proof
-    neutralised, failed, restored and passed."""
-    return _backup_coverage_checks().check_archive()
 
 
 def check_432_restore_drill_restores_both_backups_and_compares_hashes():
@@ -27122,14 +27062,6 @@ def check_470_drive_only_roots_are_covered_by_drive_archives_only():
     are recorded as excluded; the report carries counts only for these parts. Runs the roles group of
     tools/loop/backup_coverage_checks.py on fixtures: each proof neutralised, failed, restored and passed."""
     return _backup_coverage_checks().check_roles()
-
-
-def check_471_drive_archive_of_a_drive_only_part_logs_counts_only():
-    """Operator, 16 November 2026 20:41: tools/loop/drive_archive.py archives a drive-only part (roles/...)
-    verified by size and hash, with counts, sizes and hashes only in the log and printed line, never opens or
-    archives a declared name, and refuses a Drive folder inside the main checkout or the git backup. Fixtures
-    only; each proof neutralised, failed, restored and passed."""
-    return _backup_coverage_checks().check_roles_archive()
 
 
 def _seal_parallel(number):
@@ -27187,7 +27119,8 @@ def check_465_the_spend_limits_come_from_one_declared_file():
     typed in) are read by tools/loop_budget_guard.py from
     config/loop_spend_limits.json at call time: a 5.00 USD step admitted with no question, a 5.01 USD one
     refused unless the operator's approval names its decision, a forecast past the remaining limit refused
-    where the hard stop alone would admit it, and tools/loop/fs_listing.py's cap following the same figure.
+    where the hard stop alone would admit it. (The listing tool's cap that followed the same figure went to
+    scripts/archived with the Lambda file system, 12 December 2026.)
     Runs tools/loop/spend_limits_checks.py on a temporary ledger and limit files (no network): each proof
     neutralised, failed, restored and passed."""
     loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
@@ -27245,18 +27178,6 @@ def check_503_sealed_lambda_runs_are_local_profile_runs():
     restored, passed."""
     from where_work_runs_checks import check
     return check(503)
-
-
-def check_504_the_working_store_plan_is_a_dry_run_that_keeps_private_data_local():
-    """Standing order 99: tools/loop/working_store.py plans the move of the laptop's working data to the
-    persistent Lambda file system as a dry run only: answer keys (by name, never opened), held-out items and
-    credential-like names never reach an upload list or command, an asset archive the store holds is not sent,
-    the move and each repeatedly read part get two figures from the step cost estimator, and nothing starts a
-    process, opens a connection or offers an execute switch. Runs tools/loop/working_store_checks.py on a
-    temporary main checkout: each proof neutralised, failed, restored and passed."""
-    _loop_path()
-    from working_store_checks import check
-    return check()
 
 
 def _neg_synth_group(group):
@@ -27544,30 +27465,16 @@ def check_516_one_replay_of_three_groups_is_read_one_group_a_candidate():
     return _replay_methods(516)
 
 
-def check_517_a_ready_launch_step_launches_in_the_same_move():
-    """Seckin 18 Nov 13:40 ("Bekletilmesin"): tools/loop/launch_chain.py reads each launch folder's chain.json and
-    launches every step whose prerequisites are done, preflight first (a failure alerts and launches nothing), one
-    launch at a time against the budget ledger lock (a GuardRefusal is not a launch and is retried), a request
-    only on a quiet ledger with its seal at once (a stale request renamed aside, never deleted), under a lock no
-    second pass passes; the watchdog alerts and starts one pass for a step ready over 5 minutes. Against double
-    launches (review of 393a1d37): status and ledger read again right before each launch, a launch_started record
-    before the call, launching and unconfirmed steps never relaunched, a GuardRefusal read only from the step's
-    own log after the launch began, only the chain's own request renamed, on a non-zero stale exit. No process
-    blocks another (Seckin 18 Nov 20:37): an admission runs detached and never holds the pass, its parts follow the
-    first reading that finds it full; a folder whose chain.json declares "template": true is never launched. A part
-    retried into NAME.2 is read there (tools/loop/run_folder_pick.py: the ledger's newest launch, else the highest
-    suffix; the lead 18 Nov 22:2x, ROUTE_GATE_3efb3a37). A batch part (plan.json names more than one bundle) writes
-    no workload_return: it reads done from terminated_and_cleaned, TERMINATION_VERIFIED, no controller_failure and
-    one batch/NN_* evidence per bundle with pipeline_exit_code 0, else failed with the count. An admission refused
-    before anything was admitted (seal_route_driver.py admit exit 75 with admitted.exit.json refused_retry, or an
-    older driver's last admit.log line after the launch began) is a refused launch: held, retried, alerted after 3,
-    never unconfirmed; one with no evidence of its own stays unconfirmed (CHAIN_ADMIT_RETRY, 19 Nov). Runs
-    tools/loop/launch_chain_checks.py on fixture folders with a fake launch.py, no provider call: each proof
-    neutralised, failed, restored and passed."""
-    loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
-    if loop not in sys.path:
-        sys.path.insert(0, loop)
-    from launch_chain_checks import run_all
+def check_517_no_lambda_launch_goes_out_and_the_watchdog_starts_nothing():
+    """The Lambda route is retired (D-1433, cut plan stage 2.1; until 10 December 2026 this check proved the launch
+    chain, now scripts/archived/launch_chain.py). Without the operator's override for today the provider adapter
+    refuses a launch and a key registration before any request, light_run before any provider is made, and
+    launch_floors a launch folder's launching steps; reads, terminations and laptop steps go on. A whole watchdog run
+    starts no process. seal_route_driver.py admit exits 75 with a refused_retry record on a held ledger lock, and
+    run_folder_pick.py reads a retried part's own folder. Runs tools/loop/launch_refusal_checks.py on fixtures, no
+    provider call: each proof neutralised, failed, restored and passed."""
+    _loop_path()
+    from launch_refusal_checks import run_all
     return run_all()
 
 
@@ -27737,7 +27644,7 @@ def check_530_a_lambda_launch_is_never_refused_for_laptop_ram():
     config/launch_ram_floors.json and read at each call by tools/loop/launch_floors.py, which each launch.py loads by
     path. Steps whose heavy work runs on Lambda (request, seal, part, watch) hold a small floor from their measured
     laptop peak; laptop steps (admit, local reads) hold at least the D-726 floor; an unreadable declaration falls back to it.
-    The launch chain names the step it preflights. Runs tools/loop/launch_floors_checks.py on fixtures: each proof
+    Runs tools/loop/launch_floors_checks.py on fixtures: each proof
     neutralised, failed, restored and passed."""
     loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
     if loop not in sys.path:
@@ -28052,99 +27959,26 @@ def check_660_the_archive_closure_preflight_refuses_a_workload_file_outside_the_
     return archive_closure_checks.run_group(660)
 
 
-def check_661_the_filesystem_trim_launch_deletes_only_validated_project_archives_of_exact_size():
-    """D-827, FS-TRIM-A: tools/loop/fs_trim.py, the deletion counterpart of tools/loop/fs_listing.py, reusing its
-    guard decision, cap, ledger lines, provider adapter, temporary ssh key and finally-terminate unchanged. The
-    entry list is refused before any provider call for a path at the mount root, assets-*, image/*, outside
-    projects/, with dot-dot, below projects/, with a wildcard or shell character, not a project-<hex>.tar.gz name,
-    bad bytes, a repeat, empty or over 200; the remote command is only the pinned templates (TEMPLATES_SHA256) with
-    the validated names; per entry SKIP_LINK, SKIP_MISSING, SKIP_NOT_FILE, SKIP_SIZE, else rm -f -- that path;
-    a run cut by the local timeout, the remote time budget or a lost connection keeps its outcome lines, the
-    file in flight and the files not tried (the 20 Nov 09:32 run lost them); the script goes on standard input
-    to `bash -s`, never on the command line the Windows ssh client cut near 8 KB on 20 Nov 10:06, and a short
-    list stops at LIST_SHORT before the loop. Runs tools/loop/fs_trim_checks.py on a fake provider and a fake ssh (no network): each proof neutralised,
-    failed, restored and passed."""
-    loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
-    if loop not in sys.path:
-        sys.path.insert(0, loop)
-    from fs_trim_checks import check
-    return check()
-
-
-def _drive_no_download(name):
-    tools = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
-    if tools not in sys.path:
-        sys.path.insert(0, tools)
-    import drive_no_download_checks
-    return drive_no_download_checks.run_group(name)
-
-
-def check_575_drive_archive_verifies_by_stream_hash_and_size_without_reading_drive():
-    """D-763 (19 Nov 2026, Drive for desktop downloaded 38.8 GiB of archives on C:): tools/loop/drive_archive.py
-    hashes SHA-256 and MD5 from the local write stream, verifies the Drive copy by os.stat size only and keeps a
-    local manifest copy; an audit hook sees no read open under the fake Drive folder. Runs
-    tools/loop/drive_no_download_checks.py group archive on fixtures: neutralised (read-back), failed, restored, passed."""
-    return _drive_no_download('archive')
-
-
-def check_576_drive_paced_confirms_with_the_recorded_md5_without_reading_drive():
-    """D-763: tools/loop/drive_paced.py compares the Drive app metadata's server MD5 (stubbed) with the MD5
-    recorded at write time; with none recorded it compares size and cloud id only and never hashes the Drive
-    file. Group paced of tools/loop/drive_no_download_checks.py: neutralised, failed, restored, passed."""
-    return _drive_no_download('paced')
-
-
 def check_577_backup_coverage_reads_the_log_and_stat_only():
     """D-763: tools/loop/backup_coverage.py judges Drive archives from backup_log.jsonl, the local manifest copy
-    and os.stat; no Drive manifest, no member listing of a legacy archive. Group coverage of
-    tools/loop/drive_no_download_checks.py: neutralised (manifest read from Drive), failed, restored, passed."""
-    return _drive_no_download('coverage')
+    and os.stat; no Drive manifest, no member listing of a legacy archive. Group no_download_coverage of
+    tools/loop/backup_coverage_checks.py: neutralised (manifest read from Drive), failed, restored, passed."""
+    return _backup_coverage_checks().check_no_download_coverage()
 
 
 def check_578_restore_drill_refuses_a_cloud_only_archive_above_the_declared_limit():
     """D-763: tools/loop/restore_drill.py refuses, before opening it, a cloud-only archive (OFFLINE,
     RECALL_ON_OPEN or RECALL_ON_DATA_ACCESS, faked through a monkeypatched stat) above
-    config/drive_no_download.json cloud_only_max_bytes and a local one above local_max_bytes. Group drill of
-    tools/loop/drive_no_download_checks.py: neutralised, failed, restored, passed."""
-    return _drive_no_download('drill')
-
-
-def _drive_pause(name):
-    tools = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
-    if tools not in sys.path:
-        sys.path.insert(0, tools)
-    import drive_pause_checks
-    return drive_pause_checks.run_group(name)
-
-
-def check_640_drive_archive_writes_nothing_under_the_upload_pause_floor():
-    """D-764: tools/loop/drive_archive.py reads free disk on the disk config/drive_no_download.json
-    upload_pause declares before an archive write; under floor_gib (C: free monkeypatched) nothing is written
-    under Drive, a paused line is logged and one ALERT.md line "Drive uploads paused: C: free X GiB under floor
-    Y GiB" is written (fixture ALERT.md). Group before of tools/loop/drive_pause_checks.py: neutralised,
-    failed, restored, passed."""
-    return _drive_pause('before')
-
-
-def check_641_drive_archive_stops_between_files_under_the_upload_pause_floor():
-    """D-764: free disk falling under the floor between the files of one archive stops the write at the next
-    file; the .partial is left, never renamed, no manifest. Group between of tools/loop/drive_pause_checks.py:
-    neutralised (no guard between files), failed, restored, passed."""
-    return _drive_pause('between')
-
-
-def check_642_drive_paced_stops_its_run_under_the_floor_and_the_next_run_resumes():
-    """D-764: tools/loop/drive_paced.py under the floor starts no part and exits 6 with one ALERT.md line;
-    the next run above the floor archives every part. Group paced of tools/loop/drive_pause_checks.py:
-    neutralised, failed, restored, passed."""
-    return _drive_pause('paced')
+    config/drive_no_download.json cloud_only_max_bytes and a local one above local_max_bytes. Group
+    no_download_drill of tools/loop/backup_coverage_checks.py: neutralised, failed, restored, passed."""
+    return _backup_coverage_checks().check_no_download_drill()
 
 
 def check_643_the_upload_pause_floor_is_read_from_config_at_call_time():
     """D-764: the floor is config/drive_no_download.json upload_pause.floor_gib (12 GiB, D-729's figure),
-    read at call time; with none declared the write is refused. Group config of
-    tools/loop/drive_pause_checks.py: neutralised (a typed-in floor), failed, restored, passed."""
-    return _drive_pause('config')
+    read at call time; under it, or with none declared, the OneDrive archive starts no part. Group pause_floor of
+    tools/loop/backup_coverage_checks.py: neutralised (a typed-in floor), failed, restored, passed."""
+    return _backup_coverage_checks().check_pause_floor()
 
 
 def check_644_synthetic_sets_draw_by_party_structure_when_declared():
@@ -28483,34 +28317,11 @@ def check_704_the_negotiation_scorer_tags_empty_pieces_per_arm_with_figures_unch
     invented negotiation fixture: each proof neutralised, failed, restored and passed. Revision 2 (Seckin 18:10, G-20261123-1812): the main
     figure printed beside the one counting blanks wrong, and withheld answers on their own line apart from silence."""
     return _empty_answers_checks().check_704()
-def check_705_a_hand_launch_of_a_later_part_refuses_while_an_earlier_part_failed():
-    """Beta item 25 (OPEN_ITEMS 174): tools/loop/prior_parts.py, loaded by every launch folder's launch.py from the
-    main checkout (docs/loop/LAUNCH_CHAIN.md "Earlier parts"), refuses `launch.py <part>` by hand and `launch.py
-    preflight <part>` from the chain while an earlier part of this folder or of another arm of the same measurement
-    (plan.json prior_arms, or the same bench and set with an arm) has a table with a non-zero exit code, a
-    controller_failure, or ended with fewer tables than bundles; a part running or not launched is no refusal;
-    `--decision D-NNN` overrides and prints what it overrides; a launcher that cannot read the module refuses. Runs
-    tools/loop/launcher_fix_checks.py on temp fixture folders and a fixture launch.py: each proof neutralised,
-    failed, restored and passed."""
-    loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
-    tools = str(Path(__file__).resolve().parents[1] / 'tools')
-    for p in (loop, tools):
-        if p not in sys.path:
-            sys.path.insert(0, p)
-    from launcher_fix_checks import run_705
-    return run_705()
-
-
-def check_706_the_chain_reads_one_bundle_batches_and_ending_parts_and_task_arguments_are_checked():
-    """Beta item 26 (OPEN_ITEMS 184): tools/loop/launch_chain.py reads a part of one bundle run in batch form
-    (batch_manifests.json in its run folder, or batch_<step>.json in the folder) from its batch entries, never from
-    a top-level workload_return it does not write (QUICK_READ_ALPHA_B r1 read failed, exit_code None); a batch part
-    whose ledger shows the termination while the controller is still in terminate_instance, no controller_failure,
-    the phase under 15 minutes old, reads running, not failed (DEV_contradoc_decision D2); tools/loop/
-    task_args_check.py flags a scheduled task argument holding an unexpanded shell variable or a path that does not
-    exist (ShimmerUntScitabAfter's `s05$d`: the wrapper's working folder did not exist, so it exited 1), never a
-    Task Scheduler `$(name)` or %NAME%. Runs tools/loop/launcher_fix_checks.py on temp fixtures: each proof
-    neutralised, failed, restored and passed."""
+def check_706_scheduled_task_arguments_are_checked():
+    """Beta item 26 (OPEN_ITEMS 184): tools/loop/task_args_check.py flags a scheduled task argument holding an
+    unexpanded shell variable or a path that does not exist (ShimmerUntScitabAfter's `s05$d`: the wrapper's working
+    folder did not exist, so it exited 1), never a Task Scheduler `$(name)` or %NAME%. Runs
+    tools/loop/launcher_fix_checks.py on temp fixtures: each proof neutralised, failed, restored and passed."""
     loop = str(Path(__file__).resolve().parents[1] / 'tools' / 'loop')
     tools = str(Path(__file__).resolve().parents[1] / 'tools')
     for p in (loop, tools):
@@ -29890,6 +29701,52 @@ def check_848_cladder_with_background_is_a_declared_switch_off_by_default():
     return run_checks()
 
 
+def _run_proofs(script, timeout):
+    """A proofs script in its own process, judged by its exit code."""
+    import subprocess
+    done = subprocess.run([sys.executable, "-X", "utf8", "-B", str(Path(__file__).resolve().parents[1] / script)],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    lines = [l for l in done.stdout.splitlines() if l.strip()]
+    detail = lines[-1] if lines else "no output"
+    if done.returncode != 0:
+        detail += "; exit %d: %s" % (done.returncode, (done.stderr or "").strip()[-300:])
+    return ("PASS" if done.returncode == 0 else "FAIL"), detail
+
+
+def check_850_the_onedrive_archive_backs_up_verified_and_never_deletes():
+    """D-1430, D-1433: a file counts as backed up only when a verified manifest names it; a file with a key stays
+    out; one run at a time; nothing on OneDrive is deleted or overwritten. A fake rclone and a fixture checkout
+    only; each proof neutralised, failed, restored, passed. Since 11 December 2026 it also holds what the retired
+    checks 431 and 471 proved of the Drive writer: a drive-only part leaves counts only in the log, trace, alerts and
+    printed lines, its declared out-of-scope names are never opened, and the keep-last-N report deletes nothing.
+    Runs tools/loop/onedrive_archive_checks.py."""
+    return _run_proofs("tools/loop/onedrive_archive_checks.py", 1800)
+
+
+def check_851_the_runpod_tools_end_what_should_not_run_and_refuse_a_launch_over_the_limit():
+    """D-1433, D-1435: the watchman ends only Shimmer's own pods and alerts on others, the owner's limits refuse a
+    launch, and a launch without a fresh watchman refuses. A fake RunPod only, the network blocked; each proof
+    fails with its guard off. Runs tools/runpod/runpod_checks.py."""
+    return _run_proofs("tools/runpod/runpod_checks.py", 900)
+
+
+def check_852_every_local_model_site_is_on_vllm_or_a_declared_exception():
+    """#264: every place that reaches a local model is in config/vllm_sites.json, wired or an exception with its
+    reason, and so is every local agent; the switch is off as shipped; on, the bare-model backend is served under
+    the same constraints, and a missing server is one recorded failed call. Runs scripts/vllm_everywhere_checks.py."""
+    return _run_proofs("scripts/vllm_everywhere_checks.py", 300)
+
+
+def check_853_the_resource_reading_flags_low_ram_and_traces_a_crash():
+    """D-1470, D-1471 (Seckin 12 Dec 2026 09:17, 09:18): each 30-minute resource reading carries no_new_local_work
+    (free RAM under no_new_local_work_gib of config/launch_ram_floors.json, read at each reading) with one ALERT.md
+    line per crossing, and a fall in claude processes, a stale lead heartbeat or a reboot writes one crash_trace line
+    with the last readings and the declared Windows event-log lines read by one hidden, filtered query. Fixtures and
+    fakes only; each proof neutralised, failed, restored, passed. Runs tools/loop/resource_reading_checks.py."""
+    return _run_proofs("tools/loop/resource_reading_checks.py", 300)
+
+
 CHECKS = [
     ("00 ast.parse on all modules", ast_parse_all_modules),
     ("01 Directory structure", check_01_directory),
@@ -30370,10 +30227,6 @@ CHECKS = [
      check_343_status_evidence_check_refuses_unproven_done),
     ("347 The negotiation measurement tools: labels, figures, openings, claims, forms, freeze and power",
      check_347_the_negotiation_measurement_tools),
-    ("348 The session-end hook salvages and stops every loop instance, with no password (D-S107)",
-     check_348_session_end_hook_salvages_with_no_password),
-    ("350 No loop launch uploads the asset archive while the copy could have been used (D-S107 item 1)",
-     check_350_no_upload_while_the_asset_copy_could_be_used),
     ("349 Every standing order is checked: the script-proven by code, the rest named (D-S110)",
      check_349_standing_orders_are_checked),
     ("352 The agent-assignment layer refuses any assignment below the floor (D-571, D-575)",
@@ -30404,8 +30257,6 @@ CHECKS = [
      check_393_table_tool_request_is_one_reply_record),
     ("394 With no request_tools declared the question is the measured one and no request is made (D-681 G)",
      check_394_table_tool_off_is_the_measured_run),
-    ("395 The file system listing launch is guarded, terminates on every path and runs only its pinned listing (D-705)",
-     check_395_the_filesystem_listing_launch_lists_names_and_sizes_only),
     ("420 The audit's table tools compute percent change, sum, mean and rank on a fixture (D-694 4 A)",
      check_420_audit_table_tools_compute_on_a_fixture),
     ("421 figure_step finds every single step that gives a claim figure at its own rounding (D-694 4 B)",
@@ -30454,14 +30305,10 @@ CHECKS = [
      check_445_the_launch_time_split_attributes_every_billed_second),
     ("430 Backup coverage names every part not held by the git or Drive backup (D-702, D-704)",
      check_430_backup_coverage_names_every_uncovered_part),
-    ("431 Drive archives are hashed twice, leave out links and credentials, and delete nothing (order 98)",
-     check_431_drive_archive_is_verified_and_deletes_nothing),
     ("432 The restore drill restores both backups outside the checkout and matches every hash (D-702)",
      check_432_restore_drill_restores_both_backups_and_compares_hashes),
     ("470 The role exchange folders and negotiation sets are covered by Drive archives only, never by git (order 98)",
      check_470_drive_only_roots_are_covered_by_drive_archives_only),
-    ("471 A drive-only part's Drive archive logs counts, sizes and hashes only and opens no declared name (order 98)",
-     check_471_drive_archive_of_a_drive_only_part_logs_counts_only),
     ("480 An unsettled table verdict below its threshold is kept as a leaning, never forced to abstain (TABLE-AUTHORITY-A)",
      check_480_an_unsettled_table_verdict_is_kept_as_a_leaning),
     ("481 Python's figure sub-steps on the shown cells only lower a table verdict, never raise or flip it (D-642 (b))",
@@ -30476,8 +30323,6 @@ CHECKS = [
      check_696_contradoc_leanings_stand_on_their_own_line_beside_the_unchanged_headline),
     ("697 The negotiation scorer reads a known sample first; a wrong count or over half not answered writes no score (NEG-READING-A)",
      check_697_the_negotiation_scorer_checks_its_reading_before_any_figure),
-    ("698 A measurement launch folder without its own reading check is not launched (NEG-READING-A)",
-     check_698_a_measurement_folder_without_its_own_reading_check_is_not_launched),
     ("699 The movement scorer reads a known sample first; a wrong label or over half unread writes no score (NEG-READING-A)",
      check_699_the_movement_scorer_checks_its_reading_before_any_figure),
 
@@ -30552,8 +30397,6 @@ CHECKS = [
      check_502_the_local_profile_refuses_the_web_on_lambda),
     ("503 Every sealed Lambda bundle is a local-profile run and refuses the web under its environment (D-694)",
      check_503_sealed_lambda_runs_are_local_profile_runs),
-    ("504 The working store plan is a dry run that keeps answer keys, held items and credentials local (order 99)",
-     check_504_the_working_store_plan_is_a_dry_run_that_keeps_private_data_local),
     ("475 reason_first keeps the rationale a fixed field apart from the label, decided over the form's answers (D-713)",
      check_475_reason_first_keeps_the_rationale_apart_from_the_label),
     ("476 stepwise checks each step's output in Python before the next: cell ids, quotes, comparison (D-713)",
@@ -30584,8 +30427,8 @@ CHECKS = [
      check_515_the_stepwise_advice_chain_runs_on_the_replay_pass),
     ("516 One replay of three choice groups is read one group a candidate (open item 148 (b))",
      check_516_one_replay_of_three_groups_is_read_one_group_a_candidate),
-    ("517 A ready launch step launches in the same move, one at a time, preflight first (Seckin 18 Nov 13:40)",
-     check_517_a_ready_launch_step_launches_in_the_same_move),
+    ("517 No Lambda launch goes out without the operator's override for today, and the watchdog starts nothing (D-1433)",
+     check_517_no_lambda_launch_goes_out_and_the_watchdog_starts_nothing),
     ("518 M-plain's advice allowance 4,096 is a declared config value read at build and load (D-725)",
      check_518_mplain_advice_allowance_is_a_declared_config_value),
     ("519 The watchdog alerts a due issue update, unbacked commits and a green gate not on origin (Seckin 18 Nov 13:53)",
@@ -30648,24 +30491,12 @@ CHECKS = [
      check_546_the_passage_pair_step_asks_with_no_threshold_and_saves_the_probabilities),
     ("660 The archive closure preflight refuses a workload file outside the project archive (GNN_TRAIN_6f48d5ed)",
      check_660_the_archive_closure_preflight_refuses_a_workload_file_outside_the_project_archive),
-    ("661 The file system trim launch deletes only validated project archives of exact size, pinned script, terminates on every path (D-827)",
-     check_661_the_filesystem_trim_launch_deletes_only_validated_project_archives_of_exact_size),
-    ("575 drive_archive verifies by stream hash and os.stat size, never reading Drive (D-763)",
-     check_575_drive_archive_verifies_by_stream_hash_and_size_without_reading_drive),
-    ("576 drive_paced confirms with the MD5 recorded at write time, never reading Drive (D-763)",
-     check_576_drive_paced_confirms_with_the_recorded_md5_without_reading_drive),
     ("577 backup_coverage reads the upload log, local manifest copies and stat only (D-763)",
      check_577_backup_coverage_reads_the_log_and_stat_only),
     ("578 restore_drill refuses a cloud-only archive above the declared limit before opening it (D-763)",
      check_578_restore_drill_refuses_a_cloud_only_archive_above_the_declared_limit),
     ("585 SEM-TAB-FACTS is a separate auxiliary set in SciTab's bundle form: spans, mapping, evidence, refusals (D-798 item 4)",
      check_585_semtabfacts_is_a_separate_auxiliary_set_in_scitabs_bundle_form),
-    ("640 drive_archive writes nothing under the Drive upload pause floor, one ALERT.md line (D-764)",
-     check_640_drive_archive_writes_nothing_under_the_upload_pause_floor),
-    ("641 drive_archive stops between files under the upload pause floor, the .partial never renamed (D-764)",
-     check_641_drive_archive_stops_between_files_under_the_upload_pause_floor),
-    ("642 drive_paced stops its run under the floor, exit 6; the next run resumes above it (D-764)",
-     check_642_drive_paced_stops_its_run_under_the_floor_and_the_next_run_resumes),
     ("643 The upload pause floor is read from config/drive_no_download.json at call time (D-764)",
      check_643_the_upload_pause_floor_is_read_from_config_at_call_time),
     ("644 Synthetic sets draw by party structure when declared; validation_strata tops up validation (D-715 item 1, D-732)",
@@ -30700,10 +30531,8 @@ CHECKS = [
      check_703_coverage_tags_every_empty_answer_lists_it_by_id_and_rechecks_it),
     ("704 The negotiation scorer tags each unanswered proposal empty per arm by reason, ids kept apart, figures unchanged (beta item 17)",
      check_704_the_negotiation_scorer_tags_empty_pieces_per_arm_with_figures_unchanged),
-    ("705 A hand launch of a later part refuses while an earlier part of this or another arm failed; a decision id overrides (beta item 25)",
-     check_705_a_hand_launch_of_a_later_part_refuses_while_an_earlier_part_failed),
-    ("706 The chain reads a one-bundle batch and a part still ending correctly; task arguments with an unexpanded variable are flagged (beta item 26)",
-     check_706_the_chain_reads_one_bundle_batches_and_ending_parts_and_task_arguments_are_checked),
+    ("706 A scheduled task argument with an unexpanded variable or a missing path is flagged (beta item 26)",
+     check_706_scheduled_task_arguments_are_checked),
     ("707 One-shot ssh and scp calls retry a lost connection, a failed batch entry ends alone, the closure reads one git process, the disk rule is the main checkout's (beta item 28, bound)",
      check_707_one_shot_transports_retry_and_the_bound_launch_reads_are_fast_and_current),
     ("708 A step that stops at its token cap is recorded and counted under its own reason, never a form refusal (issue #322)",
@@ -30806,8 +30635,8 @@ CHECKS = [
      check_769_the_api_generator_guard_reads_its_roles_from_the_registry),
     ("770 The Claude API callable writes one reply record per call, sends no seed, costs from the pricing rows and never writes the key (mocked client; D-1011)",
      check_770_the_api_callable_records_every_call_and_never_writes_the_key),
-    ("711 The standing delete planner computes classes A to D from records, keeps the never-delete list, splits sets over 15 GiB and writes only a decision file (report only; G-20261125-2220, D-956)",
-     check_711_standing_delete_plans_classes_a_to_d_report_only),
+    ("711 The standing delete planner computes classes A to C from records, keeps the never-delete list, splits sets over 15 GiB and writes only a decision file (report only; G-20261125-2220, D-956)",
+     check_711_standing_delete_plans_classes_a_to_c_report_only),
     ("771 A red line from history needs two earlier rounds; the current round is never counted (D-1017, AM-5)",
      check_771_a_history_red_line_needs_two_earlier_rounds_never_the_current),
     ("772 Entered red lines come from the card's declared field and feed the operator red lines (D-1017, #278)",
@@ -30958,6 +30787,14 @@ CHECKS = [
      check_846_the_negotiation_advice_is_assembled_into_one_coherent_document),
     ("848 CLadder with background is a declared switch, off by default; the sentence comes first and no id reaches a bundle (D-1339)",
      check_848_cladder_with_background_is_a_declared_switch_off_by_default),
+    ("850 The OneDrive archive counts only verified files, keeps keys out and deletes nothing (D-1430, D-1433)",
+     check_850_the_onedrive_archive_backs_up_verified_and_never_deletes),
+    ("851 The RunPod tools end only Shimmer's pods, hold the owner's limits and refuse an unwatched launch (D-1433, D-1435)",
+     check_851_the_runpod_tools_end_what_should_not_run_and_refuse_a_launch_over_the_limit),
+    ("852 Every place that reaches a local model is wired to vLLM or a declared exception with its reason; off as shipped (#264)",
+     check_852_every_local_model_site_is_on_vllm_or_a_declared_exception),
+    ("853 The resource reading flags RAM under the no-new-local-work line once per crossing and traces a crash (D-1470, D-1471)",
+     check_853_the_resource_reading_flags_low_ram_and_traces_a_crash),
 ]
 
 

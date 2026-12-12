@@ -17,7 +17,8 @@ Protocol `vllm-link-v1`, one JSON object per line, UTF-8:
       {"op": "hello", "protocol", "versions", "loaded", "token_table_sha256",
        "import_seconds", "engine_seconds", "aux_env"}            (or {"op": "hello", "error"})
   runner -> server: {"op": "generate", "id", "token_ids", "max_new_tokens", "eos",
-                     "constraint": null | {"prompt", "agent"} | {"prompt", "agent", "contract"}}
+                     "constraint": null | {"prompt", "agent"} | {"prompt", "agent", "contract"}
+                                   | {"schema", "source"}}
   server -> runner: {"op": "reply", "id", "token_ids", "finish_reason", "seconds",
                      "constraint": null | <the constraint's own record>}
                     or {"op": "reply", "id", "error"}
@@ -165,8 +166,9 @@ def request_error(request):
         return "max_new_tokens must be a positive integer"
     constraint = request["constraint"]
     if constraint is not None and (not isinstance(constraint, dict) or
-                                   set(constraint) not in ({"prompt", "agent"}, {"prompt", "agent", "contract"})):
-        return "a constraint is {prompt, agent} or {prompt, agent, contract}"
+                                   set(constraint) not in ({"prompt", "agent"}, {"prompt", "agent", "contract"},
+                                                           {"schema", "source"})):
+        return "a constraint is {prompt, agent}, {prompt, agent, contract} or {schema, source}"
     if constraint is not None and "contract" in constraint and not isinstance(constraint["contract"], dict):
         return "a constraint's contract is the agent's contract object"
     return None

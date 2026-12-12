@@ -1,8 +1,10 @@
 {
   "version": 1,
   "decision": "Seckin 18 Nov 18:54 (a Lambda launch is never refused for laptop RAM), the lead 18:58; replaces the one D-726 floor of 1.2 GiB for every step",
-  "read_by": "tools/loop/launch_floors.py, at each call (launch.py preflight in each launch folder through it)",
+  "read_by": "tools/loop/launch_floors.py, at each call (launch.py preflight in each launch folder through it). The Lambda route is retired (D-1433): the request, seal and part steps refuse before their floor is read; a RunPod launch reads no laptop RAM floor",
   "fallback_gib": 1.2,
+  "no_new_local_work_gib": 1.0,
+  "no_new_local_work_note": "D-1470, Seckin 12 Dec 2026 09:17: tools/loop/resource_reading.py marks each reading no_new_local_work when free RAM is under this figure and writes one ALERT.md line per crossing (below and back above); read at each reading through launch_floors.no_new_local_work_gib; unreadable or missing holds fallback_gib",
   "kinds": {
     "request": {
       "floor_gib": 0.5,

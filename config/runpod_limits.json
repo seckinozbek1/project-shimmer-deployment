@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "note": "Read at every call by tools/runpod/rp_core.py. This file governs STARTING pods only: the watchman, the close and the stop tools end pods whatever it says, so launches_enabled false is not an emergency stop (that is rp_stop.py). hard_limit_usd is the owner's total ceiling for RunPod spend and smoke_max_usd his ceiling for the whole first trial: every smoke launch's spend and open caps together, never one launch alone; both set by Seckin on 10 December 2026 (40 total, 5 for the first trial, then 7 with the two checks, G-20261210-2210). They count only what Shimmer spends: the account also serves his other work, which is alerted and never counted or touched.",
+  "hard_limit_usd": 40,
+  "launches_enabled": false,
+  "max_open_launches": 3,
+  "max_open_launches_source": "RULES_20261201.md rule 27",
+  "smoke_max_usd": 40,
+  "smoke_max_usd_source": "the 7 USD ceiling of the first trial ended by Seckin on 11 December 2026 (G-20261211-1845, D-1457); only the 40 USD total remains",
+  "smoke_max_minutes": 90,
+  "smoke_max_gpus": 1,
+  "smoke_min_replies": 3,
+  "smoke_limits": {},
+  "smoke_limits_form": "smoke gate category: replies allowed over; a category not named allows 0",
+  "container_disk_usd_per_gb_month": 0.10,
+  "container_disk_source": "https://docs.runpod.io/pods/pricing, read 10 December 2026",
+  "door_tries": 3,
+  "door_tries_source": "D-1472: a laptop-side door (tools/runpod/rp_door.py) that failed for a passing cause is started again by the watchman at most this many times in all, then stops with an alert",
+  "declared_network_volumes": [],
+  "declared_network_volumes_form": "each: id, size_gb, created_utc, usd_per_gb_month; counted as spend; an undeclared volume is alerted, and refuses only a launch that mounts it"
+}

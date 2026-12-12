@@ -52,6 +52,7 @@ def tool(name, **ti):
     return {'tool_name': name, 'tool_input': ti, 'cwd': MAIN}
 
 
+OV = 'SHIMMER_LAMBDA_LAUNCH_OVERRIDE'
 SD = 'py -3.12 -X utf8 tools/loop/safe_delete.py '
 BLOCKED = [
     # (label, payload, rule)
@@ -150,6 +151,33 @@ BLOCKED = [
      ps('@"\nkeys: $(Get-Content benchmark/keys/a.json)\n"@ | Set-Content out.md'), 'protected_read'),
     ('role root in a variable', ps('$r = "C:\\Users\\fixture_user\\local\\shimmer-roles"'),
      'protected_read'),
+    # the Lambda launch override is the operator's alone (cut plan of 10 Dec 2026, stage 1)
+    ('override prefix', sh(OV + '=2026-12-10 py -3.12 tools/loop/light_run.py'), 'lambda_override'),
+    ('override export', sh('export ' + OV + '=$(date +%F)'), 'lambda_override'),
+    ('override env program', sh('env ' + OV + '=2026-12-10 py x.py'), 'lambda_override'),
+    ('override indirect name', sh('n=' + OV + '; export "$n=2026-12-10"; grep x y'), 'lambda_override'),
+    ('override split by quotes', sh('export SHIMMER_LAMBDA_""LAUNCH_OVERRIDE=2026-12-10'), 'lambda_override'),
+    ('override setx', ps('setx ' + OV + ' 2026-12-10'), 'lambda_override'),
+    ('override $env:', ps('$env:' + OV.lower() + ' = Get-Date -f yyyy-MM-dd; py x.py'), 'lambda_override'),
+    ('override ${env:}', ps('${env:' + OV + '} = "2026-12-10"'), 'lambda_override'),
+    ('override Set-Item', ps('Set-Item -Path Env:' + OV + ' -Value 2026-12-10'), 'lambda_override'),
+    ('override SetEnvironmentVariable',
+     ps("[Environment]::SetEnvironmentVariable('" + OV + "', '2026-12-10', 'User')"), 'lambda_override'),
+    ('override joined string', ps("$n = 'SHIMMER_LAMBDA_' + 'LAUNCH_OVERRIDE'"), 'lambda_override'),
+    ('override cmd set', ps('cmd /c "set ' + OV + '=2026-12-10&& py x.py"'), 'lambda_override'),
+    ('override bash -c', sh('bash -c "' + OV + '=2026-12-10 py x.py"'), 'lambda_override'),
+    ('override python -c', sh("py -c \"import os; os.environ['" + OV + "'] = 'x'\""), 'lambda_override'),
+    ('override python heredoc', sh("python - <<'EOF'\nimport os\nos.environ['" + OV + "'] = 'x'\nEOF"),
+     'lambda_override'),
+    ('override by the constant', sh('py -c "import os, c; os.environ[c.LAMBDA_OVERRIDE] = 1"'), 'lambda_override'),
+    ('override after a search', sh('grep -n ' + OV + ' a.py; ' + OV + '=2026-12-10 py x.py'), 'lambda_override'),
+    ('override run inside a message', sh('git commit -m "$(' + OV + '=2026-12-10 py x.py)"'), 'lambda_override'),
+    ('override git alias', sh("git -c alias.x='!" + OV + "=1 py x.py' x"), 'lambda_override'),
+    ('override written into a start file',
+     tool('Write', file_path=MAIN + '/docs/loop/private/role_starts/start_x.cmd',
+          content='@echo off\r\nset ' + OV + '=2026-12-10\r\n'), 'lambda_override'),
+    ('override edited into settings', tool('Edit', file_path=MAIN + '/.claude/settings.json', old_string='a',
+                                           new_string='"env": {"' + OV + '": "2026-12-10"}'), 'lambda_override'),
     ('git push, hook missing', sh('git push origin main'), 'push_hook'),
     ('git push --no-verify', sh('git push --no-verify origin main'), 'push_hook'),
 ]
@@ -182,6 +210,20 @@ ALLOWED = [
     ('rg in checkout', sh('rg -n token scripts')),
     ('Get-ChildItem in tools', ps('Get-ChildItem -Recurse tools -Filter *.py')),
     ('pytest-like run', sh('py -3.12 -X utf8 tools/loop/command_guard_checks.py')),
+    ('search for the override name', sh('grep -rn ' + OV + ' tools/cloud_run_common.py')),
+    ('Select-String for the override', ps('Select-String -Pattern "' + OV + '" -Path tools\\*.py')),
+    ('Grep tool for the override', tool('Grep', pattern=OV, path=MAIN + '/tools')),
+    ('commit message naming the override', sh('git commit -m "guard: refuse ' + OV + '=today"')),
+    ('commit heredoc naming the override',
+     sh("git commit -F - <<'EOF'\nthe guard refuses " + OV + "=2026-12-10\nEOF")),
+    ('commit heredoc in a substitution naming it',
+     sh("git commit -m \"$(cat <<'EOF'\nthe guard refuses " + OV + "\nEOF\n)\"")),
+    ('Write a record naming the override', tool('Write', file_path=MAIN + '/docs/x.md', content=OV + '=2026-12-10')),
+    ('Edit code that reads the override',
+     tool('Edit', file_path=MAIN + '/tools/cloud_run_common.py', old_string='a',
+          new_string="LAMBDA_OVERRIDE = '" + OV + "'\nif environ.get(LAMBDA_OVERRIDE) == today:")),
+    ('Edit a checks file that patches it', tool('Edit', file_path=MAIN + '/tools/loop/launch_floors_checks.py',
+                                                old_string='a', new_string="{'" + OV + "': 'x'}")),
     # protected paths inside literals written to a file are not reads (lead, 18 Nov 14:34)
     ('here-string report', ps("@'\nThe answer keys stay in benchmark/keys/ and role B works in\n"
                               "C:\\Users\\fixture_user\\local\\shimmer-roles\\B\\ only.\n'@ | "

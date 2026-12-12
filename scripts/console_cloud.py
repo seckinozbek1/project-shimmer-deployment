@@ -100,6 +100,13 @@ def refuse(condition, message):
         raise Refused(message)
 
 
+def refuse_lambda():
+    """Cloud mode rents on Lambda, which is retired: preparing, confirming and launching refuse; a plan's status and
+    results stay readable."""
+    refusal = cloud_run_common.lambda_launch_refusal()
+    refuse(refusal is None, refusal)
+
+
 def read(path):
     return json.loads(Path(path).read_text(encoding='utf-8'))
 
@@ -238,6 +245,9 @@ def setup_state(now=None):
         out.update(settings_ready=True, asset_copy=settings['asset_copy'] is not None)
     except Refused as error:
         out.update(settings_ready=False, settings_problem=str(error))
+    refusal = cloud_run_common.lambda_launch_refusal()
+    if refusal:
+        out.update(settings_ready=False, settings_problem=refusal)
     out['budget'] = budget_state(now)
     return out
 
@@ -387,6 +397,7 @@ class Desk:
 
     # -- preparing ------------------------------------------------------------------------------
     def prepare(self, targets, grounding, conventions, exposure=None):
+        refuse_lambda()
         refuse(exposure in (None, '', 'exposed'), 'A sealed run is never started from the console')
         refuse(credential_located(), CREDENTIAL_MISSING)
         settings = read_settings()
@@ -456,6 +467,7 @@ class Desk:
     # -- confirming and launching ---------------------------------------------------------------
     def confirmation(self, plan_id):
         """A one-time code for this plan's sealed cap, valid for NONCE_SECONDS."""
+        refuse_lambda()
         plan = self.plan(plan_id)
         refuse(plan['state'] == 'ready', 'This plan is not ready to start')
         budget = require_budget(self.clock())
@@ -484,6 +496,7 @@ class Desk:
         return entry
 
     def launch(self, plan_id, code, confirm_cap_usd):
+        refuse_lambda()
         entry = self.take_code(plan_id, code, confirm_cap_usd)
         plan = self.plan(plan_id)
         refuse(plan['state'] == 'ready', 'This plan is not ready to start')

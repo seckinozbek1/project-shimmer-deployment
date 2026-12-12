@@ -367,7 +367,8 @@ def answers(prompts_path, run_dir, out=None):
 
 def make_backend(reader, context):
     import bare_model
-    return bare_model.LocalBackend(reader, context)
+    import vllm_bare
+    return vllm_bare.backend(bare_model.LocalBackend)(reader, context)
 
 
 def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None):
@@ -377,6 +378,7 @@ def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None
     import decoding_policy
     import final_models
     import reply_records
+    import vllm_bare
     value = read_file(prompts_path)
     prompts, config = value["prompts"], value["config"]
     out = Path(out)
@@ -414,7 +416,10 @@ def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None
                     row["failure"] = error = "prompt_over_context"
                 else:
                     started = time.perf_counter()
-                    result = backend.generate(None, p["user"], int(p["max_new_tokens"])) or {}
+                    try:
+                        result = backend.generate(None, p["user"], int(p["max_new_tokens"])) or {}
+                    except vllm_bare.ServerFailed as exc:      # #264: one recorded failed call
+                        row["failure"] = error = exc.kind
                     row["seconds"] = round(time.perf_counter() - started, 3)
                 text = result.get("text") if isinstance(result.get("text"), str) else None
                 decoding = dict(decoding_policy.usage_fields(reader["decoding"]), max_new_tokens=int(p["max_new_tokens"]))

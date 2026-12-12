@@ -8,19 +8,39 @@ Bu kılavuz sizi kurulumdan ilk sonuçları okumaya kadar götürür. Her ekran�
 
 ## Kurulum
 
-Python 3.12'ye ve bu deponun bir kopyasına ihtiyacınız var. Windows'ta deponun klasöründe şu komutları çalıştırın:
+Python 3.12'ye, git'e ve bu deponun bir kopyasına ihtiyacınız var. Kopyayı alıp klasörüne geçin:
+
+```
+git clone https://github.com/seckinozbek1/project-shimmer-deployment.git
+cd project-shimmer-deployment
+```
+
+Sonra Windows'ta şu komutları çalıştırın:
 
 ```powershell
 py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-Linux veya macOS'ta aynı komutlarda `python3.12 -m venv .venv` ve `.venv/bin/python` kullanın. Paketler PyTorch'u da içerdiği için birkaç gigabayt yer kaplar.
+Linux veya macOS'ta:
 
-Kurulumu model, ekran kartı ya da sağlayıcı anahtarı olmadan denemek için deponun yeni bir kopyasında şu komutu çalıştırın. Komuta, deponun dışında yeni bir klasör adı verin:
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+Paketler PyTorch'u da içerdiği için birkaç gigabayt yer kaplar.
+
+Kurulumu model, ekran kartı ya da sağlayıcı anahtarı olmadan denemek için deponun yeni bir kopyasında şu komutu çalıştırın. Komuta, deponun dışında yeni bir klasör adı verin. Windows'ta:
 
 ```powershell
 py -3.12 tools/clean_install_check.py --venv ..\shimmer_check_env
+```
+
+Linux veya macOS'ta:
+
+```bash
+python3.12 tools/clean_install_check.py --venv ../shimmer_check_env
 ```
 
 Bu komut yeni bir ortam kurar, paketleri yükler, örnek vakada Shimmer'ın hesaplama bölümünü modelsiz çalıştırır, konsolu açıp kapatır. Her adımın sonucunu yazar; yalnızca hepsi geçerse 0 koduyla biter. Modelle yapılan bir inceleme hakkında hiçbir şey söylemez.
@@ -28,10 +48,38 @@ Bu komut yeni bir ortam kurar, paketleri yükler, örnek vakada Shimmer'ın hesa
 ## Üç kullanım yolu
 
 - Demo: kurulum gerektirmez, kayıtlı örnekleri gösterir. İki örnek vakanın kayıtlı sonuçlarını gösteren sabit bir sayfadır. Kurmanız ya da yazmanız gereken bir şey yoktur. `tools/build_demo.py` onu bir demo klasöründe oluşturur, open_demo.bat ile açılır; sunucu ve erişim kodu gerekmez. Demo yalnızca kayıtlı örnekleri gösterdiği için belgeleriniz hiçbir yere gitmez. Bu depoda henüz hazır bir demo yok; konsolun alt bilgisinde adı geçer.
-- Güçlü bir ekran kartı olan kendi bilgisayarınızda: Shimmer belgelerinizi bilgisayarınızdaki modellerle inceler ve belgeleriniz bilgisayarınızdan çıkmaz. Ayarlarda tanımlı model dosyalarının model önbelleğinde olması ve CUDA destekli bir ekran kartı gerekir; yukarıdaki paketlerin içinde bu dosyalar yoktur. Ölçtüğümüz bütün çalışmalarda 24 GB belleği olan kiralık bir ekran kartı kullandık. 8 GB'lık bir dizüstü kartında bir çalışma saatler sürer. Neyin eksik olduğunu görmek için `python scripts/preflight.py --check-startup --backend-profile local` komutunu çalıştırın; bu komut hiçbir şeyi değiştirmez.
+- Güçlü bir ekran kartı olan kendi bilgisayarınızda: Shimmer belgelerinizi bilgisayarınızdaki modellerle inceler ve belgeleriniz bilgisayarınızdan çıkmaz. Ayarlarda tanımlı model dosyalarının model önbelleğinde olması ve CUDA destekli bir ekran kartı gerekir; yukarıdaki paketlerin içinde bu dosyalar yoktur. Ölçtüğümüz bütün çalışmalarda 24 GB belleği olan kiralık bir ekran kartı kullandık. 8 GB'lık bir dizüstü kartında bir çalışma saatler sürer. Bu dosyaları nasıl indireceğiniz bir sonraki bölümde anlatılır.
 - Kiralık bir bulut makinesinde: çalışma için bir makine kiralanır, iş bitince kapatılır. Belgeleriniz kiralanan makineye gider ve makineyle birlikte silinir. Konsolda bu seçenek var (`docs/CLOUD_CONSOLE.md`), ama yalnızca sahte bileşenlerle denendi; gerçek bir makine henüz başlatmadı. O zamana kadar kiralık bir çalışma, `docs/CLOUD_RUN_PREPARATION.md` dosyasındaki işletim araçlarıyla başlatılır.
 
 Başlatma penceresindeki **Local** ve **Cloud** seçenekleri bunlardan ayrı şeylerdir ve Shimmer'ın nerede çalıştığıyla ilgili değildir. **Local**, Shimmer'ın kendi içindeki modelleri kullanır ve internete hiçbir şey göndermez: web araması yapılmaz, sağlayıcıya çağrı gitmez. Çalışma bilgisayarınızda da olsa kiralık bir makinede de bu böyledir. **Cloud** ise bunların yerine sağlayıcıların modellerini kullanır. Bu durumda belgelerinizin metni sağlayıcılara gider ve her çağrı ücretlidir. Cloud için Anthropic ve OpenAI anahtarlarının deponun dışındaki bir dosyada durması gerekir. Shimmer bu dosyayı `SHIMMER_CONFIG_PATH` ortam değişkeninden, deponun yanındaki `../api_keys/config.py` dosyasından ya da `.env_path` dosyasında yazılı yoldan bulur. Anahtarı asla depoya koymayın.
+
+## Local için model dosyalarını indirme
+
+Bu bölüm yalnızca kendi bilgisayarınızda Local ile çalışacaksanız gereklidir. Önce neyin eksik olduğuna bakın; bu komut hiçbir şeyi değiştirmez. Windows'ta:
+
+```powershell
+.venv\Scripts\python.exe scripts/preflight.py --check-startup --backend-profile local
+```
+
+Linux veya macOS'ta:
+
+```bash
+.venv/bin/python scripts/preflight.py --check-startup --backend-profile local
+```
+
+Komutun yerel modeller satırı, incelemenin gerektirdiği bütün modellerin adını verir; biri eksikse hepsini sıralar, hangisinin eksik olduğunu söylemez. Her birini, `MODEL_NAME` yerine o adı yazarak indirin; zaten inmiş dosyalar yeniden indirilmez. Windows'ta:
+
+```powershell
+.venv\Scripts\huggingface-cli.exe download MODEL_NAME
+```
+
+Linux veya macOS'ta:
+
+```bash
+.venv/bin/huggingface-cli download MODEL_NAME
+```
+
+Metin bölümlerini karşılaştıran bir model daha vardır; bu listede adı geçmez: `BAAI/bge-m3`. Makine internete bağlıysa ilk kullanımda kendiliğinden iner; bir incelemenin buna hiç gerek duymaması için onu da şimdi aynı yolla, `MODEL_NAME` yerine bu adı yazarak indirin. Böylece hazır kurulumda toplam dört model olur: komutun saydığı inceleme modelleri ve bu model. Dosyaların tamamı gigabaytlarca yer kaplar. Denetim komutunu, model dosyalarının hazır olduğunu yazana kadar yeniden çalıştırın.
 
 ## Konsolu açma
 
@@ -39,7 +87,7 @@ Windows'ta `start_shimmer.bat` dosyasını çalıştırın. Küçük bir pencere
 
 Bu sürümde (araştırma önizlemesi 0.9.0) başlatma penceresi sunucuyu yalnızca bu bilgisayardan bağlanılabilecek biçimde açar ve erişim kodu (token) istemeyen yerel deneme modunu kullanır. Bu yüzden sayfa kendiliğinden bağlanır; kod yapıştırmanız gerekmez. Bu mod açıkken yalnızca bu sayfa değil, normalde erişim koduyla korunan bütün bölümler de erişim kodu olmadan açılır: tam konsolun verileri, çalışma başlatma, bir çalışmanın sorularını yanıtlama, günlükler ve indirmeler. Bu bilgisayardaki her program ve her kullanıcı bunları kullanabilir; başka bilgisayarlardan gelen istekler reddedilir. Bu mod açıkken sunucuyu başka bilgisayarların erişebileceği bir adreste başlatmaya çalışırsanız sunucu hiç başlamaz. Sayfanın erişim kodu sormasını isterseniz Shimmer'ı başlatmadan önce `SHIMMER_KEYLESS_LOCAL=0` olarak ayarlayın. O zaman **Copy access token** düğmesine basın, kodu sayfadaki erişim kodu alanına (**Erişim kodu**) yapıştırın ve **Bağlan** düğmesine basın. Sayfa İngilizce açıksa alanın adı Token, düğmenin adı Connect olur.
 
-Linux veya macOS'ta `./shimmer.sh` komutunu çalıştırıp 3 numaralı seçeneği seçin. Önce Local mi Cloud mu kullanılacağı sorulur: Local için Enter'a, Cloud için C'ye basın. Erişim kodu bir kez gösterilir, sonra sunucu başlar. Sade inceleme sayfasını açmak için konsol adresinin sonuna `?view=desk` ekleyin. Local ya da Cloud seçilmediği her durumda (komut satırından başlatılan bir çalışmada ya da `SHIMMER_BACKEND_PROFILE` ayarlanmamış bir sunucuda) Shimmer Local'i kullanır.
+Linux veya macOS'ta `bash shimmer.sh` komutunu çalıştırın. Önce Local mi Cloud mu kullanılacağı sorulur: Local için Enter'a, Cloud için C'ye basın. Ardından bilgisayarın hazır olup olmadığı denetlenir. Bir sorun bulunursa listelenir ve yine de menüye geçilsin mi diye sorulur: eksik olan bir model dosyasıysa N yanıtını verip önce onu indirin; değilse listeyi okuyun ve devam etmek için Y yanıtını verin. Menüde 3 numaralı seçeneği seçin. Henüz bir erişim kodu yoksa oluşturmayı önerir; Enter'a basın. Erişim kodu bir kez gösterilir, sonra sunucu başlar. Sade inceleme sayfasını açmak için konsol adresinin sonuna `?view=desk` ekleyin. Local ya da Cloud seçilmediği her durumda (komut satırından başlatılan bir çalışmada ya da `SHIMMER_BACKEND_PROFILE` ayarlanmamış bir sunucuda) Shimmer Local'i kullanır.
 
 Sade inceleme sayfasının kısa kılavuzu [DESK_GUIDE_TR.md](DESK_GUIDE_TR.md) dosyasındadır (İngilizcesi [DESK_GUIDE.md](DESK_GUIDE.md)). Bu kılavuzun geri kalanı tam konsolu anlatır.
 

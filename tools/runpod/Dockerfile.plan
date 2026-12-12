@@ -1,0 +1,18 @@
+# PLAN ONLY, NOT BUILT (10 December 2026). Design: docs/loop/stages/drafts/RUNPOD_TOOLS_DESIGN_20261210.md
+#
+# The first trial needs no build: rp_launch.py can name the base image below by its digest.
+# vLLM stays at 0.33.0, the version of the last sealed auxiliary lock (RULES rule 9: no engine switch).
+# Digest read from https://hub.docker.com/v2/repositories/vllm/vllm-openai/tags/v0.33.0 (linux/amd64, 2 Nov 2026).
+FROM vllm/vllm-openai@sha256:91ee972ab751fb7180bc71c175865e36b091686600dca783d52b2511399810b3
+
+# Only what the base lacks, from the hash-pinned lock (bitsandbytes==0.50.2, vllm-bnb-plugin==0.0.3 and no others).
+# image_extra.lock does not exist yet: cut it from the sealed aux_env.lock when the image is built.
+COPY image_extra.lock /opt/image_extra.lock
+RUN pip install --no-cache-dir --no-deps --require-hashes -r /opt/image_extra.lock
+
+# To confirm before the first use: the base's own vllm 0.33.0, torch 2.14.0 and transformers 5.20.2 match the lock.
+# The build fails when they differ.
+RUN python3 -c "import importlib.metadata as m, sys; want={'vllm':'0.33.0','torch':'2.14.0','transformers':'5.20.2','bitsandbytes':'0.50.2'}; bad={k:m.version(k) for k in want if m.version(k).split('+')[0]!=want[k]}; sys.exit(str(bad) if bad else 0)"
+
+# No key, no weights and no code in the image: weights come from a pinned revision, code from a commit.
+ENV VLLM_NO_USAGE_STATS=1 HF_HUB_DISABLE_TELEMETRY=1

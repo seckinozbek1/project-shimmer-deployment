@@ -1,11 +1,15 @@
-"""Proofs for backup_coverage.py, drive_archive.py and restore_drill.py (D-702 item 4, D-704 item 3; the
-drive-only roles roots, operator 16 November 2026 20:41: groups roles and roles_archive, checks 470 and 471), on
-fixtures only: a temporary main checkout, a fake bare repository, a fake Drive folder and a fake log. No real
-data is read or written. Each proof is run as built (passes), neutralised (must fail), restored (passes).
+"""Proofs for backup_coverage.py and restore_drill.py (D-702 item 4, D-704 item 3; the drive-only roles roots,
+operator 16 November 2026 20:41: group roles, check 470), on fixtures only: a temporary main checkout, a fake bare
+repository, a fake Drive folder and a fake log. No real data is read or written. Each proof is run as built
+(passes), neutralised (must fail), restored (passes).
 
-    py -3.12 -X utf8 tools/loop/backup_coverage_checks.py            # all five groups
-    py -3.12 -X utf8 tools/loop/backup_coverage_checks.py coverage   # one group: coverage, archive, drill,
-                                                                     # roles or roles_archive
+Google Drive takes no new archive since 11 December 2026 (its writers are retired to scripts/archived), but a
+verified archive still there counts, so the proofs build such an archive themselves (archive_now). Groups
+no_download_coverage and no_download_drill (D-763, checks 577 and 578): no backup tool reads a file under the Drive
+folder, seen through a Python audit hook. Group pause_floor (D-764, check 643): the floor is read at call time.
+
+    py -3.12 -X utf8 tools/loop/backup_coverage_checks.py            # all groups
+    py -3.12 -X utf8 tools/loop/backup_coverage_checks.py coverage   # one group (a name of GROUPS)
 """
 from __future__ import annotations
 
@@ -20,8 +24,8 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import archive_parts as ap  # noqa: E402
 import backup_coverage as cov  # noqa: E402
-import drive_archive as da  # noqa: E402
 import restore_drill as rd  # noqa: E402
 
 GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME='fixture', GIT_AUTHOR_EMAIL='fixture@localhost',
@@ -128,8 +132,33 @@ def with_fixture(fn):
 
 
 def archive_now(fx, part, when=None):
-    return da.archive_part(fx.paths, part, now=when, patterns=da.strict_patterns(), free=lambda p: 100 * 2 ** 30,
-                           disk_free=lambda d: 100 * 2 ** 30)   # the upload pause reading (D-764), never real C:
+    """A verified Google Drive archive of the part as the retired drive_archive tool left it: the tar.gz and its
+    manifest in the fixture Drive folder, the local manifest copy, the log line (returned). The files are chosen by
+    archive_parts.gather, the walk the live OneDrive archive uses."""
+    import onedrive_archive as oa
+    when = when or dt.datetime.now().astimezone()
+    files, links, left = ap.gather(fx.main, part, ap.strict_patterns(), fx.paths.get('extra'))
+    stem = part.replace('/', '__').replace('(', '').replace(')', '') + '__' + when.strftime('%Y%m%d-%H%M%S')
+    folder = fx.paths['drive'] / ('parts_' + when.strftime('%Y%m%d'))
+    folder.mkdir(parents=True, exist_ok=True)
+    target, manifest = folder / (stem + '.tar.gz'), folder / (stem + '.manifest.json')
+    with open(target, 'wb') as f:
+        _, entries = oa.tar_gz(f, files=files, hash_members=True)
+    local = fx.paths['manifests'] / manifest.name
+    local.parent.mkdir(parents=True, exist_ok=True)
+    for copy in (manifest, local):
+        copy.write_text(json.dumps({'part': part, 'archive': target.name, 'entries': entries}), encoding='utf-8')
+    line = dict(part=part, source=part.rsplit('/', 1)[0] if part.endswith('/' + cov.LOOSE) else part, file=str(target),
+                bytes=target.stat().st_size, sha256=cov.sha256_file(target), files=len(files),
+                links_not_followed=len(links), manifest=str(manifest), manifest_local=str(local),
+                manifest_sha256=cov.sha256_file(local), verified=True, time=when.isoformat(timespec='seconds'),
+                tool='drive_archive')
+    if cov.drive_only(part):
+        line.update(ap.left_counts(left), drive_only=True)
+    else:
+        line.update(links=links, left_out=[p for p, _ in left])
+    fx.log(**line)
+    return line
 
 
 # --- coverage -------------------------------------------------------------------------------------------
@@ -231,8 +260,7 @@ def without_local_manifest(fx, line):
 def proof_loose_files_archive_covers_only_its_part(fx):
     """19 November 2026: the time-judged archive of external/s05/(files) (logged with source external/s05) made
     every older folder of external/s05 look covered, external/s05/NIGHT_gpu_release among them, which no backup
-    ever held. A part never backed up comes out NOT COVERED and drive_archive does not skip it as already
-    covered; the loose files' own part stays COVERED."""
+    ever held. A part never backed up comes out NOT COVERED with no file counted as held; the loose files' own part stays COVERED."""
     fx.write('external/s05/README.md', 'loose file\n')
     fx.write('external/s05/NEVER_BACKED/run.json', '{"run": 1}\n')
     line = archive_now(fx, 'external/s05/(files)', when=dt.datetime.now().astimezone() + dt.timedelta(seconds=60))
@@ -241,7 +269,6 @@ def proof_loose_files_archive_covers_only_its_part(fx):
     r = fx.report()
     never = row(r, 'external/s05/NEVER_BACKED')
     assert never['status'] == 'NOT COVERED' and never['drive_files'] == 0 and never['drive_time'] is None, never
-    assert not da.already_covered(never)
     assert row(r, 'external/s05/(files)')['status'] == 'COVERED', row(r, 'external/s05/(files)')
     assert row(r, 'external/s05/P1')['status'] == 'NOT COVERED'
     # a verified record of the exact part covers it; a line without its SHA-256 does not
@@ -276,37 +303,116 @@ def proof_result_file_written(fx):
         assert leak not in text, leak
 
 
-# --- drive archive --------------------------------------------------------------------------------------
+# --- OneDrive (the changeover, 10 December 2026) --------------------------------------------------------
+
+def onedrive_now(fx, part, left_out=(), verified=True, when=None):
+    """What onedrive_archive.archive_part leaves behind for a part (its tar.gz kept in the fixture, its local
+    manifest copy, its log line), built by its own tar_gz; returns (archive path, log line)."""
+    import onedrive_archive as oa
+    when = when or dt.datetime.now().astimezone()
+    files = [(lg, i[0]) for lg, i in sorted(cov.walk(fx.main)[0].items())
+             if cov.part_of(lg) == part and lg not in left_out]
+    stem = part.replace('/', '__') + '__' + when.strftime('%Y%m%d-%H%M%S-%f')
+    archive = fx.base / (stem + '.tar.gz')
+    with open(archive, 'wb') as f:
+        _, entries = oa.tar_gz(f, files=files, hash_members=True)
+    manifest = fx.base / 'manifests' / (stem + '.manifest.json')
+    manifest.parent.mkdir(exist_ok=True)
+    manifest.write_text(json.dumps({'part': part, 'entries': entries}), encoding='utf-8')
+    line = dict(tool='onedrive_archive', part=part, file='%s/parts_20261210/%s.tar.gz' % (oa.DEST, stem),
+                bytes=archive.stat().st_size, sha256=cov.sha256_file(archive), verified=verified,
+                manifest_local=str(manifest), manifest_sha256=cov.sha256_file(manifest), time=when.isoformat())
+    fx.log(**line)
+    return archive, line
+
 
 @with_fixture
-def proof_archive_hashes_twice_and_logs(fx):
-    line = archive_now(fx, 'external/s05/GATE')
-    assert line['verified'] is True and line['tool'] == 'drive_archive'
-    assert cov.sha256_file(line['file']) == line['sha256']
-    manifest = json.loads(Path(line['manifest']).read_text(encoding='utf-8'))
-    live = fx.main / 'external' / 's05' / 'GATE' / 'ids.json'
-    assert manifest['entries'] == [dict(manifest['entries'][0], sha256=cov.sha256_file(live))]
-    assert row(fx.report(), 'external/s05/GATE')['status'] == 'COVERED'
+def proof_onedrive_counts_by_its_manifest(fx):
+    """A verified OneDrive line with its local manifest covers the part, and the report says which store does; a
+    file changed since is a gap, as for Drive."""
+    assert row(fx.report(), 'external/s05/P1')['covered_by'] == 'no store'
+    onedrive_now(fx, 'external/s05/P1')
+    report = fx.report()
+    r = row(report, 'external/s05/P1')
+    assert r['status'] == 'COVERED' and r['covered_by'] == 'OneDrive' and r['onedrive_files'] == 1, r
+    assert r['drive_files'] == 0 and r['drive_time'] is None and r['onedrive_not_in_manifest'] == 0, r
+    assert 'covered by: OneDrive' in cov.render(report)
+    archive_now(fx, 'external/s05/GATE')
+    onedrive_now(fx, 'external/s05/GATE')
+    data = cov.summary(fx.report(), 0)
+    rows = {p['part']: p for p in data['parts']}
+    assert rows['external/s05/GATE']['covered_by'] == 'Drive, OneDrive', rows['external/s05/GATE']
+    assert rows['external/s05/P1']['covered_by'] == 'OneDrive', rows['external/s05/P1']
+    assert data['onedrive_archives'] == {'counted': 2, 'not_counted': 0, 'files_not_in_manifests': 0}, data
+    fx.write('external/s05/P1/x.bin', 'y' * 1001)
+    assert row(fx.report(), 'external/s05/P1')['status'] == 'STALE'
 
 
 @with_fixture
-def proof_archive_leaves_out_links_and_keys(fx):
-    fx.write('external/other/.env', 'NAME=value\n')
-    fx.write('external/other/note.txt', 'a line with ' + FAKE_KEY + '\n')
-    fx.junction('external/other/jlink', fx.base / 'outside2')
-    line = archive_now(fx, 'external/other')
-    import tarfile
-    with tarfile.open(line['file'], 'r:gz') as t:
-        names = t.getnames()
-    assert names == ['external/other/y.txt'], names
-    assert sorted(line['left_out']) == ['external/other/.env', 'external/other/note.txt'], line['left_out']
-    assert line['links'] == ['external/other/jlink']
+def proof_onedrive_refused_lines_never_count(fx):
+    """Not verified, no manifest, a manifest that is not the logged one, or a newer line not verified: never
+    counted, and the report says why."""
+    _, line = onedrive_now(fx, 'external/s05/P1', verified=False)
+    r = row(fx.report(), 'external/s05/P1')
+    assert r['status'] == 'NOT COVERED' and r['onedrive_refused'] == 'newest upload not verified', r
+    start = dt.datetime.now().astimezone()
+    _, line = onedrive_now(fx, 'external/s05/P1', when=start + dt.timedelta(seconds=1))
+    assert row(fx.report(), 'external/s05/P1')['status'] == 'COVERED'
+    manifest = Path(line['manifest_local'])
+    body = manifest.read_bytes()
+    manifest.write_bytes(body + b' ')
+    r = row(fx.report(), 'external/s05/P1')
+    assert r['status'] == 'NOT COVERED' and 'SHA-256' in r['onedrive_refused'], r
+    os.replace(manifest, str(manifest) + '.moved')
+    report = fx.report()
+    r = row(report, 'external/s05/P1')
+    assert r['status'] == 'NOT COVERED' and r['onedrive_refused'] == 'local manifest missing', r
+    assert 'OneDrive not counted (local manifest missing)' in cov.render(report)
+    manifest.write_bytes(body)
+    assert row(fx.report(), 'external/s05/P1')['status'] == 'COVERED'
+    onedrive_now(fx, 'external/s05/P1', verified=False, when=start + dt.timedelta(seconds=2))
+    assert row(fx.report(), 'external/s05/P1')['status'] == 'NOT COVERED'
 
+
+@with_fixture
+def proof_onedrive_left_out_files_stay_visible(fx):
+    """A file the key scan left out of a verified archive is counted as not in the manifest and stays a gap."""
+    fx.write('external/s05/P1/left.txt', 'left out by the key scan\n')
+    onedrive_now(fx, 'external/s05/P1', left_out=('external/s05/P1/left.txt',))
+    report = fx.report()
+    r = row(report, 'external/s05/P1')
+    assert r['onedrive_not_in_manifest'] == 1 and r['status'] == 'STALE', r
+    assert [g[0] for g in r['gap']] == ['external/s05/P1/left.txt'] and r['covered_by'] == 'partly by OneDrive', r
+    assert 'not in the OneDrive manifest 1' in cov.render(report)
+    assert 'external/s05/P1' in [f['part'] for f in cov.faults(report)]
+
+
+@with_fixture
+def proof_onedrive_leaves_drive_counting_unchanged(fx):
+    """With OneDrive holding a part, what the report says of Drive's hold on it stays as it was: no file and no
+    time, the same bytes not on Drive, a held-back file still excluded."""
+    fx.write('external/s05/P1/held.json', '{}\n')
+    fx.log(tool='backup_records', time='2026-11-16T10:00:00+03:00', held_back_for_review=['external/s05/P1/held.json'])
+    keys = ('files', 'drive_files', 'drive_time', 'located_files', 'excluded', 'gap_bytes_without_onedrive')
+    seen = []
+    for _ in range(2):
+        r = row(fx.report(), 'external/s05/P1')
+        seen.append({k: r[k] for k in keys})
+        onedrive_now(fx, 'external/s05/P1')
+    assert seen[0] == seen[1], seen
+    assert seen[0] == {'files': 2, 'drive_files': 0, 'drive_time': None, 'located_files': 0,
+                       'excluded': ['external/s05/P1/held.json'], 'gap_bytes_without_onedrive': 1000}, seen
+    assert row(fx.report(), 'external/s05/P1')['status'] == 'COVERED'
+
+
+# --- declared exclusions, located copies, declared parts --------------------------------------------------
 
 @with_fixture
 def proof_declared_exclusions_leave_out_bundles(fx):
     """config/drive_archive_exclusions.json (here a fixture copy): a sealed asset bundle and a large
-    hard-linked copy stay out of the archive, the evidence beside them goes in, and the part is COVERED."""
+    hard-linked copy stay out of the archive (a Drive one, and the OneDrive one's own list), the evidence beside
+    them goes in, and the part is COVERED."""
+    import onedrive_archive as oa
     cfg = fx.base / 'drive_archive_exclusions.json'
     cfg.write_text(json.dumps({'rules': [
         {'id': 'sealed-asset-bundle', 'glob': 'external/s05/*/admitted/*/assets.tar', 'reason': 'fixture'},
@@ -325,6 +431,8 @@ def proof_declared_exclusions_leave_out_bundles(fx):
         assert names == ['external/s05/P3/admitted/B1/evidence.json'], names
         assert sorted(line['left_out']) == ['external/s05/P3/admitted/B1/assets.tar',
                                             'external/s05/P3/frozen_copy.bin'], line['left_out']
+        files, _, left = oa.gather_part(fx.paths, 'external/s05/P3', scan=False)
+        assert [p for p, _ in files] == names and sorted(p for p, _ in left) == sorted(line['left_out']), (files, left)
         assert row(fx.report(), 'external/s05/P3')['status'] == 'COVERED', row(fx.report(), 'external/s05/P3')
     finally:
         cov.ARCHIVE_EXCLUSIONS = old
@@ -372,32 +480,16 @@ def proof_located_copy_covers_a_part(fx):
     assert r['status'] == 'COVERED' and r['located']['location'].startswith('lambda-fs:'), r
 
 
-@with_fixture
-def proof_keep_report_deletes_nothing(fx):
-    start = dt.datetime.now().astimezone()
-    files = [archive_now(fx, 'external/s05/GATE', when=start + dt.timedelta(seconds=i))['file'] for i in range(4)]
-    real_remove, real_unlink = os.remove, os.unlink
-
-    def refuse(*a, **k):
-        raise AssertionError('the keep report tried to delete')
-    os.remove = os.unlink = refuse
-    try:
-        report = da.keep_report(fx.paths, 2)
-    finally:
-        os.remove, os.unlink = real_remove, real_unlink
-    assert report == [('external/s05/GATE', [files[1], files[0]])], report
-    assert all(Path(f).exists() for f in files)
-
-
 WHEELS = 'output/cloud_wheels/ordinary_final_cp312'
 
 
 @with_fixture
 def proof_declared_wheelhouse_part_accepted(fx):
     """The shipped config/backup_extra_roots.json declares output/cloud_wheels/ordinary_final_cp312 a drive-only
-    part (supervisor, 19 November 2026): it is reported as a part of its own, NOT COVERED until archived, taken
-    by drive_paced only with --include-drive-only, archived by drive_archive and then COVERED; every other
-    wheel folder stays excluded as regenerable. The roles root resolves beside the fixture, so it is missing."""
+    part (supervisor, 19 November 2026): it is reported as a part of its own, NOT COVERED until archived, taken by
+    the OneDrive archive's --all list, and COVERED by a OneDrive or a Drive archive of it; every other wheel folder
+    stays excluded as regenerable. The roles root resolves beside the fixture, so it is missing."""
+    import onedrive_archive as oa
     fx.write(WHEELS + '/pkg-1.0-py3-none-any.whl', 'pinned wheel')
     fx.write('output/cloud_wheels/linux_cp312/other-1.0-py3-none-any.whl', 'older wheel')
     fx.paths['extra'] = cov.extra_roots(fx.main, environ={})
@@ -409,27 +501,17 @@ def proof_declared_wheelhouse_part_accepted(fx):
     rest = row(r, 'output/cloud_wheels')
     assert rest['status'] == 'EXCLUDED' and rest['files'] == 0, rest
     assert not any(p['part'].startswith('output/cloud_wheels/linux') for p in r['parts'])
-    import drive_paced as dp
-    old_free = dp.free_disk
-    dp.free_disk = lambda: 100 * 2 ** 30
-    try:
-        assert WHEELS not in [x['part'] for x in dp.pending(fx.paths, False)]
-        assert WHEELS in [x['part'] for x in dp.pending(fx.paths, True)]
-    finally:
-        dp.free_disk = old_free
+    listed = oa.list_parts(fx.paths)
+    assert listed[WHEELS]['excluded'] is False and listed['output/cloud_wheels']['excluded'] is True, listed
+    onedrive_now(fx, WHEELS)
+    assert row(fx.report(), WHEELS)['covered_by'] == 'OneDrive'
     line = archive_now(fx, WHEELS)
     import tarfile
     with tarfile.open(line['file'], 'r:gz') as t:
         names = t.getnames()
     assert line['verified'] is True and names == [WHEELS + '/pkg-1.0-py3-none-any.whl'], names
-    assert row(fx.report(), WHEELS)['status'] == 'COVERED'
-
-
-@with_fixture
-def proof_drive_floor_stops_before_writing(fx):
-    line = da.archive_part(fx.paths, 'external/s05/P1', patterns=[], free=lambda p: 3 * 2 ** 30)
-    assert line.get('stopped'), line
-    assert not list(fx.paths['drive'].rglob('*.tar.gz*'))
+    both_stores = row(fx.report(), WHEELS)
+    assert both_stores['status'] == 'COVERED' and both_stores['covered_by'] == 'Drive, OneDrive', both_stores
 
 
 # --- restore drill --------------------------------------------------------------------------------------
@@ -471,6 +553,126 @@ def proof_drill_refuses_inside_main(fx):
         assert not (fx.main / 'scratch').exists()
         return
     raise AssertionError('a drill folder inside the main checkout was accepted')
+
+
+FAKE_RCLONE = """import json, sys, time
+from pathlib import Path
+here = Path(__file__).resolve().parent
+with open(here / 'calls.jsonl', 'a') as f:
+    f.write(json.dumps(sys.argv[1:]) + '\\n')
+cfg = json.loads((here / 'fake.json').read_text())
+time.sleep(cfg.get('sleep', 0))
+sys.stdout.buffer.write(Path(cfg['body']).read_bytes())
+sys.exit(cfg.get('exit', 0))
+"""
+
+
+class FakeRclone:
+    """rclone mocked: a local program that records its arguments and prints one fixture file (no network). The
+    drill's declared limits come from a fixture config."""
+
+    def __init__(self, fx, body, max_bytes=1 << 20, deadline=60):
+        self.fx, self.n = fx, 0
+        self.dir = fx.base / 'fake_rclone'
+        self.dir.mkdir()
+        (self.dir / 'rclone.py').write_text(FAKE_RCLONE, encoding='utf-8')
+        self.serve(body)
+        self.limits(max_bytes, deadline)
+
+    def serve(self, body, **kw):
+        (self.dir / 'fake.json').write_text(json.dumps(dict(kw, body=str(body))), encoding='utf-8')
+
+    def limits(self, max_bytes, deadline):
+        (self.dir / 'cfg.json').write_text(json.dumps({'restore_drill': {
+            'onedrive_max_bytes': max_bytes, 'onedrive_deadline_s': deadline}}), encoding='utf-8')
+
+    def calls(self):
+        p = self.dir / 'calls.jsonl'
+        return [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+
+    def drill(self, part=None):
+        self.n += 1
+        undo = both(patch_attr(rd, 'onedrive_exe', lambda: [sys.executable, str(self.dir / 'rclone.py')]),
+                    patch_attr(cov, 'NO_DOWNLOAD_CONFIG', self.dir / 'cfg.json'))()
+        try:
+            return rd.drill(self.fx.paths, self.fx.base / ('od_scratch%d' % self.n), kinds=['onedrive'], part=part,
+                            settle=0)
+        finally:
+            undo()
+
+
+def relog(fx, line):
+    fx.paths['log'].write_text(json.dumps(line) + '\n', encoding='utf-8')
+
+
+@with_fixture
+def proof_onedrive_drill_fetches_and_matches(fx):
+    """The newest counted archive within the limit is fetched by one read-only rclone cat and matches its logged
+    size and SHA-256 and the manifest's members (a hard link inside the archive among them)."""
+    import onedrive_archive as oa
+    start = dt.datetime.now().astimezone()
+    os.link(fx.main / 'external/s05/GATE/ids.json', fx.main / 'external/s05/GATE/ids_link.json')
+    onedrive_now(fx, 'external/other', when=start - dt.timedelta(hours=2))
+    archive, line = onedrive_now(fx, 'external/s05/GATE', when=start - dt.timedelta(hours=1))
+    fake = FakeRclone(fx, archive)
+    s = fake.drill()
+    k = s['kinds'][0]
+    assert s['result'] == 'PASS' and k['part'] == 'external/s05/GATE' and k['files'] == k['restored'] == 2, s
+    assert fake.calls() == [['cat', '--count', str(line['bytes'] + 1), '--retries', '1', '--log-level', 'ERROR',
+                             line['file']]], fake.calls()
+    assert line['file'].startswith(oa.DEST + '/')
+    assert Path(s['folder'], 'onedrive', 'archive.tar.gz').is_file() and fx.base in Path(s['folder']).parents
+
+
+@with_fixture
+def proof_onedrive_drill_detects_damage(fx):
+    """Other bytes of the same size, a short file, a failing rclone, and an archive whose members are not the
+    manifest's all FAIL."""
+    archive, line = onedrive_now(fx, 'external/s05/GATE')
+    body = archive.read_bytes()
+    fake = FakeRclone(fx, archive)
+    damaged = fx.base / 'damaged'
+    for data, word in ((body[:-1] + bytes([body[-1] ^ 1]), 'SHA-256'), (body[:-1], 'size')):
+        damaged.write_bytes(data)
+        fake.serve(damaged)
+        k = fake.drill()['kinds'][0]
+        assert k['result'] == 'FAIL' and word in k['mismatches'][0][1], k
+    fake.serve(archive, exit=3)
+    k = fake.drill()['kinds'][0]
+    assert k['result'] == 'FAIL' and 'rclone cat exit 3' in k['reason'], k
+    fake.serve(archive)
+    manifest = Path(line['manifest_local'])
+    data = json.loads(manifest.read_text(encoding='utf-8'))
+    for entries in ([dict(data['entries'][0], sha256='0' * 64)], data['entries'] + [dict(data['entries'][0], path='x')]):
+        manifest.write_text(json.dumps(dict(data, entries=entries)), encoding='utf-8')
+        relog(fx, dict(line, manifest_sha256=cov.sha256_file(manifest)))
+        k = fake.drill()['kinds'][0]
+        assert k['result'] == 'FAIL' and k['mismatches'], k
+
+
+@with_fixture
+def proof_onedrive_drill_refuses_before_rclone(fx):
+    """Above the declared size, not verified, or a remote name outside the backup folder: no rclone call at all."""
+    archive, line = onedrive_now(fx, 'external/s05/GATE')
+    fake = FakeRclone(fx, archive, max_bytes=line['bytes'] - 1)
+    for bad in (line, dict(line, verified=False), dict(line, file='od:elsewhere/parts_20261210/x.tar.gz'),
+                dict(line, file=line['file'].replace('parts_20261210/', 'parts_20261210/../'))):
+        relog(fx, bad)
+        s = fake.drill()
+        assert s['result'] == 'FAIL' and not fake.calls(), (s, fake.calls())
+        fake.limits(1 << 20, 60)
+    relog(fx, line)
+    assert fake.drill()['result'] == 'PASS' and len(fake.calls()) == 1
+
+
+@with_fixture
+def proof_onedrive_drill_has_a_deadline(fx):
+    archive, _ = onedrive_now(fx, 'external/s05/GATE')
+    fake = FakeRclone(fx, archive, deadline=1)
+    fake.serve(archive, sleep=8)
+    began = time.monotonic()
+    k = fake.drill()['kinds'][0]
+    assert k['result'] == 'FAIL' and 'deadline' in k['reason'] and time.monotonic() - began < 6, k
 
 
 # --- drive-only roots (operator, 16 November 2026 20:41) -------------------------------------------------
@@ -648,55 +850,193 @@ def proof_roles_location_declared():
             raise AssertionError('a relative roles root or a root not declared drive_only was accepted')
 
 
-@with_roles
-def proof_roles_archive_counts_only(fx):
-    fx.roles_write('N/set1/.env', 'NAME=value\n')
-    fx.roles_write('N/set1/%s_k.txt' % SENTINEL, 'a line with ' + FAKE_KEY + '\n')
-    fx.roles_junction('N/set1/%s_link' % SENTINEL, fx.base / 'outside_a')
-    line = archive_now(fx, 'roles/N/set1')
-    logged = fx.paths['log'].read_text(encoding='utf-8')
-    assert line['verified'] is True and line['drive_only'] is True, line
-    assert SENTINEL not in json.dumps(line) and SENTINEL not in logged and 'answer_key' not in logged
-    assert line['left_out_counts'] == {'declared out of scope': 1, 'credential name': 1, 'key pattern': 1}, line
-    assert line['links_not_followed'] == 1 and line['files'] == 1
-    assert cov.sha256_file(line['file']) == line['sha256']
-    # the coverage's own scan excludes the key-bearing file the archive left out: the part is COVERED
-    after = row(cov.coverage(fx.paths), 'roles/N/set1')
-    assert after['status'] == 'COVERED' and after['excluded_count'] == 2, after['status']
+# --- no file under the Drive folder is read (D-763, 19 November 2026; checks 577 and 578) ----------------
+# Drive for desktop downloads a cloud-only file the moment its content is read; the old read-backs pulled whole
+# archives (38.8 GiB) into its cache. Every open is seen through a Python audit hook ('open' events, which also catch
+# tarfile's own opens); a cloud-only file is faked by a backup_coverage.drive_stat that adds
+# FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS.
+
+WATCH = {'root': None, 'reads': []}
 
 
-@with_roles
-def proof_roles_archive_never_opens_declared(fx):
-    import tarfile
-    opened = []
-    real_scandir = os.scandir
-
-    def scandir(p='.'):
-        opened.append(str(p))
-        return real_scandir(p)
-    os.scandir = scandir
+def _hook(event, args):
+    root = WATCH['root']
+    if event != 'open' or root is None or not args:
+        return
+    target = args[0]
+    if isinstance(target, int):
+        return
     try:
-        line = archive_now(fx, 'roles/N/set1')
-        files, links, left = da.gather(fx.main, 'roles/_xfer/B', [], fx.paths['extra'])
+        p = os.path.normcase(os.path.abspath(os.fsdecode(target)))
+    except (TypeError, ValueError):
+        return
+    if not (p == root or p.startswith(root + os.sep)):
+        return
+    mode = args[1] if len(args) > 1 else None
+    flags = args[2] if len(args) > 2 else 0
+    if isinstance(mode, str):
+        reads = 'r' in mode or '+' in mode
+    else:
+        reads = (flags or 0) & 3 != os.O_WRONLY
+    if reads:
+        WATCH['reads'].append(p)
+
+
+sys.addaudithook(_hook)
+
+
+class Watching:
+    """Records every read open under `root` while active."""
+
+    def __init__(self, root):
+        self.root = os.path.normcase(os.path.abspath(str(root)))
+
+    def __enter__(self):
+        WATCH['root'], WATCH['reads'] = self.root, []
+        return WATCH['reads']
+
+    def __exit__(self, *exc):
+        WATCH['root'] = None
+        return False
+
+
+def cloud_stat(drive):
+    """A drive_stat under which every file under `drive` is a cloud-only placeholder."""
+    real = os.stat
+    root = os.path.normcase(os.path.abspath(str(drive)))
+
+    class St:
+        def __init__(self, st):
+            self._st = st
+            self.st_size = st.st_size
+            self.st_mtime = st.st_mtime
+            self.st_file_attributes = (getattr(st, 'st_file_attributes', 0) or 0) | cov.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+
+    def fake(path):
+        st = real(path, follow_symlinks=False)
+        p = os.path.normcase(os.path.abspath(str(path)))
+        return St(st) if p.startswith(root + os.sep) else st
+    return fake
+
+
+@with_fixture
+def proof_coverage_reads_log_and_stat_only(fx):
+    line = archive_now(fx, 'external/s05/GATE')
+    # a legacy archive with no manifest, small enough for the old member listing
+    legacy = fx.paths['drive'] / 'external_20261116' / 's05__P1.tar.gz'
+    legacy.parent.mkdir()
+    body = b'a legacy archive the old member listing would have streamed'
+    legacy.write_bytes(body)
+    later = dt.datetime.now().astimezone() + dt.timedelta(seconds=60)
+    fx.log(tool='drive_external', part='s05__P1', file=str(legacy), bytes=legacy.stat().st_size, verified=True,
+           sha256=hashlib.sha256(body).hexdigest(), time=later.isoformat(timespec='seconds'))
+    restore = patch_attr(cov, 'drive_stat', cloud_stat(fx.paths['drive']))()
+    try:
+        with Watching(fx.paths['drive']) as reads:
+            report = fx.report()
+            archives = cov.drive_archives(cov.read_log(fx.paths['log']), fx.paths['drive'], fx.main)
+        assert not reads, 'backup_coverage read %d file(s) under Drive' % len(reads)
+        assert row(report, 'external/s05/GATE')['status'] == 'COVERED'
+        assert row(report, 'external/s05/P1')['status'] == 'COVERED'
+        assert sorted(a.how for a in archives) == ['manifest', 'time'], [a.how for a in archives]
+        # the local manifest copy gone: judged by time, the Drive manifest still never opened
+        os.replace(line['manifest_local'], line['manifest_local'] + '.moved')
+        with Watching(fx.paths['drive']) as reads:
+            archives = cov.drive_archives(cov.read_log(fx.paths['log']), fx.paths['drive'], fx.main)
+        assert not reads and sorted(a.how for a in archives) == ['time', 'time'], [a.how for a in archives]
     finally:
-        os.scandir = real_scandir
-    with tarfile.open(line['file'], 'r:gz') as t:
-        names = t.getnames()
-    assert names == ['roles/N/set1/%s_t1.txt' % SENTINEL], len(names)
-    assert files == [] and left == [('roles/_xfer/B', 'declared out of scope')], (len(files), len(left))
-    assert not any(Path(p).name == 'B' for p in opened), len(opened)
+        restore()
 
 
-@with_roles
-def proof_roles_archive_refuses_drive_inside_backup(fx):
-    fx.paths['drive'] = fx.main / 'drive_in_checkout'
+def manifest_from_drive(line, drive):
+    """The regression: the manifest read from beside the archive on Drive."""
+    m = line.get('manifest')
+    return Path(m) if m and Path(m).is_file() else None
+
+
+@with_fixture
+def proof_drill_refuses_cloud_only(fx):
+    scratch = drill_setup(fx)
+    cfg = fx.base / 'drive_no_download.json'
+    cfg.write_text(json.dumps({'restore_drill': {'local_max_bytes': 1 << 20, 'cloud_only_max_bytes': 0}}),
+                   encoding='utf-8')
+    restore = both(patch_attr(cov, 'NO_DOWNLOAD_CONFIG', cfg),
+                   patch_attr(cov, 'drive_stat', cloud_stat(fx.paths['drive'])))()
     try:
-        archive_now(fx, 'roles/_xfer/ex1')
-        refused = False
-    except da.Refused:
-        refused = True
-    assert refused and not fx.paths['drive'].exists(), 'a drive-only part was written inside the main checkout'
-    assert not fx.paths['log'].exists()
+        with Watching(fx.paths['drive']) as reads:
+            s = rd.drill(fx.paths, scratch, kinds=['drive'], part='external/s05/GATE', settle=0)
+        assert not reads, 'restore_drill read %d file(s) under Drive' % len(reads)
+        k = s['kinds'][0]
+        assert s['result'] == 'FAIL' and 'cloud-only' in k['reason'], k
+        # a small cloud-only archive within the declared cloud_only_max_bytes is read and restored
+        cfg.write_text(json.dumps({'restore_drill': {'local_max_bytes': 1 << 20, 'cloud_only_max_bytes': 1 << 20}}),
+                       encoding='utf-8')
+        s = rd.drill(fx.paths, fx.base / 'scratch2', kinds=['drive'], part='external/s05/GATE', settle=0)
+        assert s['result'] == 'PASS', s
+    finally:
+        restore()
+    # an archive already local (no recall attribute) is restored; one above local_max_bytes is refused unread
+    s = rd.drill(fx.paths, fx.base / 'scratch3', kinds=['drive'], part='external/s05/GATE', settle=0)
+    assert s['result'] == 'PASS', s
+    cfg.write_text(json.dumps({'restore_drill': {'local_max_bytes': 1, 'cloud_only_max_bytes': 0}}), encoding='utf-8')
+    restore = patch_attr(cov, 'NO_DOWNLOAD_CONFIG', cfg)()
+    try:
+        with Watching(fx.paths['drive']) as reads:
+            s = rd.drill(fx.paths, fx.base / 'scratch4', kinds=['drive'], part='external/s05/GATE', settle=0)
+    finally:
+        restore()
+    assert s['result'] == 'FAIL' and 'local_max_bytes' in s['kinds'][0]['reason'] and not reads, s
+
+
+# --- the upload pause floor (D-764; check 643) ------------------------------------------------------------
+
+@with_fixture
+def proof_pause_floor_from_config(fx):
+    """The floor is config/drive_no_download.json upload_pause.floor_gib (a fixture copy), read at call time: at the
+    same 20 GiB reading the OneDrive archive's parts loop starts a part under a 12 GiB floor and stops before it
+    under a 30 GiB one (no restart), one alert naming both figures; with no floor declared nothing starts."""
+    import argparse
+    import contextlib
+    import io
+    import onedrive_archive as oa
+    cfg = fx.base / 'drive_no_download.json'
+    started, alerts = [], []
+
+    def declare(gib):
+        cfg.write_text(json.dumps({} if gib is None else {'upload_pause': {'disk': 'C:/', 'floor_gib': gib}}),
+                       encoding='utf-8')
+
+    def run(part):
+        started.clear()
+        alerts.clear()
+        args = argparse.Namespace(dry_run=False, max_wait_min=0, force=False)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return oa.run_parts(args, fx.paths, {part: {'excluded': False}}, [part], ['no rclone'], 0.0, lambda s: None)
+
+    def archive_stub(paths, part, exe, **kw):
+        started.append(part)
+        return {'part': part, 'file': 'od:x', 'verified': True}
+    restore = both(patch_attr(cov, 'NO_DOWNLOAD_CONFIG', cfg), patch_attr(ap, 'read_disk_free', lambda d: 20 * ap.GIB),
+                   patch_attr(ap, 'free_disk', lambda: 500 * ap.GIB), patch_attr(oa, 'trace', lambda *a, **k: None),
+                   patch_attr(oa, 'alert', lambda key, text, **k: alerts.append(text)),
+                   patch_attr(oa, 'archive_part', archive_stub))()
+    try:
+        declare(12)
+        assert run('external/s05/GATE') == 0 and started == ['external/s05/GATE'] and not alerts, (started, alerts)
+        declare(30)
+        assert run('external/s05/P1') == ap.PAUSED_EXIT and not started, started
+        assert len(alerts) == 1 and 'free 20.0 GiB under floor 30.0 GiB' in alerts[0], alerts
+        declare(None)
+        assert run('external/other') == ap.PAUSED_EXIT and not started, started
+        assert len(alerts) == 1 and 'upload_pause' in alerts[0], alerts
+        try:
+            ap.pause_check()
+        except ap.Refused as exc:
+            assert 'upload_pause' in str(exc), exc
+        else:
+            raise AssertionError('no declared floor was not refused')
+    finally:
+        restore()
 
 
 def quiet(fn, argv):
@@ -728,16 +1068,35 @@ def old_time_scope(line, main):
     return line.get('source') or None
 
 
-def hashwriter_not_hashing():
-    def write(self, b):
-        self.n += len(b)
-        return self.f.write(b)
-    return patch_attr(da.HashWriter, 'write', write)
-
-
 def git_restore_writes_nothing(paths, part, dest):
     tree = cov.git_snapshot(paths['repo'])[0]
     return {p for p in tree if cov.part_of(p) == part}, 'git'
+
+
+def onedrive_unchecked(line):
+    """The OneDrive rule neutralised: the newest line taken at its word, verified or not, whatever its manifest."""
+    a = cov.Archive(line, line['file'], time.time())
+    m = Path(line['manifest_local'])
+    a.members, a.how = cov.read_manifest(m if m.exists() else str(m) + '.moved'), 'manifest'
+    return a, ''
+
+
+def holds_whole_part(archive, logical, size, mtime, changed):
+    """The member rule neutralised: an archive of the part holds every file of it."""
+    return archive.line.get('part') == cov.part_of(logical)
+
+
+REAL_DRIVE_ARCHIVES = cov.drive_archives
+
+
+def drive_plus_onedrive(lines, drive, main):
+    """The Drive count neutralised: OneDrive's archives counted as Drive's."""
+    more = [cov.onedrive_archive(ln)[0] for ln in cov.onedrive_newest(lines).values()]
+    return REAL_DRIVE_ARCHIVES(lines, drive, main) + [a for a in more if a]
+
+
+def no_onedrive(paths, part=None):
+    raise rd.DrillRefused('no OneDrive kind')
 
 
 GROUPS = {
@@ -763,13 +1122,15 @@ GROUPS = {
         # the scope alone taken from the source: the loose files' own part no longer recognised
         (proof_loose_files_archive_covers_only_its_part, patch_attr(cov, 'time_scope', old_time_scope)),
         # the result printed only, never written
-        (proof_result_file_written, patch_attr(cov, 'write_result', lambda data, folder, now=None: [])),
-    ],
-    'archive': [
-        (proof_archive_hashes_twice_and_logs, hashwriter_not_hashing()),
-        (proof_archive_leaves_out_links_and_keys, patch_attr(cov, 'credential_name', lambda name: False)),
-        (proof_keep_report_deletes_nothing, patch_attr(cov, 'drive_archives', lambda *a, **k: [])),
-        (proof_drive_floor_stops_before_writing, patch_attr(da, 'FLOOR', 0)),
+        # OneDrive lines no longer read: the part it holds is NOT COVERED
+        (proof_onedrive_counts_by_its_manifest, patch_attr(cov, 'onedrive_newest', lambda lines: {})),
+        # every OneDrive line taken at its word, verified or not, with or without its manifest
+        (proof_onedrive_refused_lines_never_count, patch_attr(cov, 'onedrive_archive', onedrive_unchecked)),
+        # a verified line alone holds the whole part: the left-out file is hidden
+        (proof_onedrive_left_out_files_stay_visible, patch_attr(cov, 'drive_holds', holds_whole_part)),
+        # OneDrive's files counted as Drive's
+        (proof_onedrive_leaves_drive_counting_unchanged, patch_attr(cov, 'drive_archives', drive_plus_onedrive)),
+        (proof_result_file_written, patch_attr(cov, 'write_result', lambda data, folder, now=None: ['not', 'written'])),
         # no declared rule matches any more: the asset bundle and the hard-linked copy are archived
         (proof_declared_exclusions_leave_out_bundles, patch_attr(cov, 'archive_excluded', lambda *a, **k: '')),
         # located copies no longer read: the part stays NOT COVERED
@@ -781,6 +1142,17 @@ GROUPS = {
         (proof_drill_restores_and_matches, patch_attr(rd, 'restore_git', git_restore_writes_nothing)),
         (proof_drill_detects_a_difference, patch_attr(rd, 'compare', lambda live, root, restored: [])),
         (proof_drill_refuses_inside_main, patch_attr(rd, 'inside', lambda path, root: False)),
+        # the onedrive kind falls back to Drive's archives: nothing to restore
+        (proof_onedrive_drill_fetches_and_matches, patch_attr(rd, 'pick_onedrive', no_onedrive)),
+        # the fetched archive no longer compared
+        (proof_onedrive_drill_detects_damage, patch_attr(rd, 'check_onedrive', lambda p, line, wanted: ([], 1))),
+        # the declared size limit ignored
+        (proof_onedrive_drill_refuses_before_rclone, patch_attr(rd, 'onedrive_limits', lambda: (1 << 40, 60))),
+        # the remote name no longer checked
+        (proof_onedrive_drill_refuses_before_rclone, patch_attr(
+            rd, 'onedrive_fetch_cmd', lambda exe, remote, size: list(exe) + ['cat', remote])),
+        # the deadline gone
+        (proof_onedrive_drill_has_a_deadline, patch_attr(rd, 'onedrive_limits', lambda: (1 << 20, 600))),
     ],
     'roles': [
         # the roles/ namespace no longer split into parts: roles/<root>/<folder> is never reported
@@ -792,20 +1164,21 @@ GROUPS = {
         # declared exclusions no longer matched: role folders and answer_key names are opened
         (proof_declared_exclusions_never_opened, patch_attr(cov, 'excluded_name', lambda *a, **k: '')),
         # the report printed whole: inner paths of a drive-only part are shown
-        (proof_public_report_counts_only, patch_attr(cov, 'public', lambda r: dict(r, drive_only_links=0))),
+        (proof_public_report_counts_only, patch_attr(cov, 'public', lambda r: dict(r, drive_only_links=0, drive_only_vanished=0))),
         # the roles root variable ignored: only the sibling folder is read
         (proof_roles_location_declared, patch_attr(
             cov, 'roles_location', lambda main, environ=None, location=None:
             (Path(main).parent / location['sibling_of_main_checkout'], 'sibling of the main checkout'))),
     ],
-    'roles_archive': [
-        # the log line carries the left-out names again
-        (proof_roles_archive_counts_only, patch_attr(da, 'left_counts', lambda left: {'left_out': [p for p, _ in left]})),
-        # declared exclusions no longer matched: answer_key and role folders archived
-        (proof_roles_archive_never_opens_declared, patch_attr(cov, 'excluded_name', lambda *a, **k: '')),
-        # the Drive folder check removed: a drive-only part written inside the main checkout
-        (proof_roles_archive_refuses_drive_inside_backup, patch_attr(da, 'refuse_drive_inside_backup',
-                                                                     lambda paths: None)),
+    'no_download_coverage': [
+        (proof_coverage_reads_log_and_stat_only, patch_attr(cov, 'local_manifest', manifest_from_drive)),
+    ],
+    'no_download_drill': [
+        (proof_drill_refuses_cloud_only, patch_attr(rd, 'read_refusal', lambda path, config=None: '')),
+    ],
+    'pause_floor': [
+        # a floor typed into the tool, whatever the declaration says
+        (proof_pause_floor_from_config, patch_attr(ap, 'pause_floor', lambda config=None: (12 * ap.GIB, 'C:/'))),
     ],
 }
 
@@ -815,24 +1188,30 @@ DETAIL = {
                 'files excluded, a legacy archive judged by time, a file vanished during the scan skipped and '
                 'counted and a declared not_parts lock file in no part, a time-judged archive holding its own '
                 'exact part only (a folder never backed up NOT COVERED, a log line without its SHA-256 '
-                'refused) and the result written to a file with counts, part names and reasons only',
-    'archive': 'each archive hashed while written and its Drive copy checked by size (os.stat) with a per-member manifest, links and '
-               'key-bearing or credential-named files left out, the keep-last-N report deleting nothing, the '
-               'Drive floor stopping a part before anything is written, the declared regenerable files '
-               '(config/drive_archive_exclusions.json) left out with the evidence kept, a located copy '
-               'covering a part too large for Drive, the declared wheelhouse part (config/backup_extra_roots.json '
-               'parts) accepted and archived while the rest of output/cloud_wheels stays excluded',
+                'refused) and the result written to a file with counts, part names and reasons only, OneDrive '
+                'counted beside Drive from a verified newest line whose local manifest matches (its left-out '
+                'files counted and kept as gaps, the covering store named, Drive counting unchanged), the declared '
+                'regenerable files (config/drive_archive_exclusions.json) left out with the evidence kept, a located '
+                'copy covering a part, and the declared wheelhouse part (config/backup_extra_roots.json parts) '
+                'accepted while the rest of output/cloud_wheels stays excluded',
     'drill': 'both backups restored into a new folder outside the checkout and matched by hash, a changed file '
-             'caught, a drill folder inside the main checkout refused',
+             'caught, a drill folder inside the main checkout refused; a OneDrive archive (rclone mocked) fetched '
+             'by one read-only cat with a size limit and a deadline and matched by size, SHA-256 and members',
     'roles': 'the declared drive-only roots (role exchange folders, negotiation sets) reported part by part '
              'as COVERED, STALE or NOT COVERED by Drive archives only, the git snapshot never counted and a '
              'snapshot holding a roles/ path a fault, backup_records refusing such a snapshot before storing, '
              'declared role folders and answer_key names never opened and recorded as excluded, the printed '
              'and JSON report carrying counts only, the roots location read from SHIMMER_ROLES_ROOT or the '
              'declared sibling folder and a relative root or a root not declared drive_only refused',
-    'roles_archive': 'a drive-only part archived and verified with counts, sizes and hashes only in the log '
-                     'and printed line, declared names never opened or archived, a Drive folder inside the '
-                     'main checkout refused before anything is written',
+    'no_download_coverage': 'backup_coverage reads the log, the local manifest copy and os.stat only: a cloud-only '
+                            'archive with its manifest copy covered by manifest, a legacy archive and one without '
+                            'a local copy judged by time, no Drive manifest and no member listing opened',
+    'no_download_drill': 'restore_drill refuses a cloud-only archive (RECALL_ON_DATA_ACCESS faked through drive_stat) '
+                         'above the declared cloud_only_max_bytes and a local one above local_max_bytes before '
+                         'opening it, and restores a local archive or a cloud-only one within the declared limit',
+    'pause_floor': 'the upload pause floor is read from config/drive_no_download.json at call time (12 then 30 GiB at '
+                   'the same 20 GiB reading): the OneDrive archive stops before the part under it, and with no '
+                   'upload_pause.floor_gib nothing is started',
 }
 
 
@@ -862,10 +1241,6 @@ def check_coverage():
     return run_group('coverage')
 
 
-def check_archive():
-    return run_group('archive')
-
-
 def check_drill():
     return run_group('drill')
 
@@ -874,8 +1249,16 @@ def check_roles():
     return run_group('roles')
 
 
-def check_roles_archive():
-    return run_group('roles_archive')
+def check_no_download_coverage():
+    return run_group('no_download_coverage')
+
+
+def check_no_download_drill():
+    return run_group('no_download_drill')
+
+
+def check_pause_floor():
+    return run_group('pause_floor')
 
 
 if __name__ == '__main__':

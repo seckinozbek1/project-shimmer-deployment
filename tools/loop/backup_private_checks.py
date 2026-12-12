@@ -45,6 +45,75 @@ def commit(root, name, data, message='c', binary=False):
     sh(root, 'commit', '-q', '-m', message)
 
 
+NOT_HELD = []
+
+
+# A commit of the private history only (it added tools/loop/backup_private.py, D-612): not in the public copy's
+# cleaned history (v0.9-preview a53cd941, origin/main). Fixed here, never read from the allowlist, so whether the
+# private history is present is never decided by the blob ids this check proves.
+PRIVATE_ANCHOR = '105bb1b79cd48625cb971de86c04e84f8009ac2a'
+
+
+def object_held(root, oid, kind):
+    done = subprocess.run(['git', 'cat-file', '-e', '%s^{%s}' % (oid, kind)], cwd=str(root), capture_output=True,
+                          creationflags=no_window())
+    return done.returncode == 0
+
+
+def commit_held(root, commit):
+    return object_held(root, commit, 'commit')
+
+
+class AnchorGone(AssertionError):
+    """The private anchor commit is absent, yet a private allowlist entry's blob is in the object store."""
+
+
+def held_entries(root, entries, anchor=None):
+    """The allowlist entries this checkout can prove. An entry marked public sits in public main, so it is always
+    proved. The others came from the private history: the public copy's cleaned history holds none of them (the
+    rented gate of 11 December 2026, D-1444). Where the private anchor commit is present every entry is proved, so a
+    wrong blob is caught. Where it is absent the private entries are left out by name in NOT_HELD only when none of
+    their blobs is held either; a held private blob with the anchor gone (a rewritten private history, or a clone
+    without that commit) raises AnchorGone, so the entries are never skipped unproved in a private checkout."""
+    private = [e for e in entries if not e[3]]
+    NOT_HELD[:] = []
+    anchor = anchor or PRIVATE_ANCHOR
+    if private and not commit_held(root, anchor):
+        present = ['%s %s' % (path, blob[:12]) for path, blob, _, _ in private if object_held(root, blob, 'blob')]
+        if present:
+            raise AnchorGone('the private anchor commit %s is absent, yet %d private allowlist blob(s) are held '
+                             '(%s): a private checkout whose anchor is gone, so the private entries cannot be left '
+                             'out' % (anchor[:12], len(present), ', '.join(present[:5])))
+        NOT_HELD[:] = ['%s %s' % (path, blob[:12]) for path, blob, _, _ in private]
+        return [e for e in entries if e[3]]
+    return entries
+
+
+PUBLIC_MAIN_LEG = []
+
+
+def anchor_outside_public_main(root, anchor=None):
+    """True when the private anchor is not an ancestor of the local public main, False when it is. With no local
+    refs/remotes/origin/main the leg cannot run: None, and the reason is recorded in PUBLIC_MAIN_LEG so the check's
+    output names it instead of passing in silence."""
+    PUBLIC_MAIN_LEG[:] = []
+    anchor = anchor or PRIVATE_ANCHOR
+    public_main = subprocess.run(['git', 'rev-parse', '--verify', '-q', 'refs/remotes/origin/main'], cwd=str(root),
+                                 capture_output=True, text=True, creationflags=no_window()).stdout.strip()
+    if not public_main:
+        PUBLIC_MAIN_LEG[:] = ['the "private anchor not in public main" leg was not run: this checkout has no '
+                              'refs/remotes/origin/main']
+        return None
+    inside = subprocess.run(['git', 'merge-base', '--is-ancestor', anchor, public_main], cwd=str(root),
+                            capture_output=True, creationflags=no_window())
+    if inside.returncode in (0, 1):
+        return inside.returncode == 1
+    # any other code is a git error (for example 128, an unknown commit): never read as "not an ancestor"
+    PUBLIC_MAIN_LEG[:] = [f'the "private anchor not in public main" leg failed: git merge-base exited '
+                          f'{inside.returncode}']
+    return False
+
+
 class Fixture:
     def __init__(self, tmp):
         self.tmp = Path(tmp)
@@ -220,6 +289,38 @@ class BackupChecks(unittest.TestCase):
             self.assertEqual(task.main(['--dry-run']), 0)
         self.assertEqual(calls, [])
         self.assertIn('<CalendarTrigger>', out.getvalue())
+
+    def test_the_main_checkout_is_found_with_the_lambda_reaper_unimportable(self):
+        """Cut plan stage 0.5: backup_private (and backup_records, which imports it) find the main checkout through
+        shared_paths, never through session_end_salvage and the Lambda reaper: with instance_reaper made unimportable
+        (a sys.modules stub, so any import of it raises ImportError) both still load, in a fresh interpreter too, and
+        name the same main checkout the old route named; a dry run's main() hands that root to backup()."""
+        import session_end_salvage
+        old = Path(session_end_salvage.main_root()).resolve()   # the old route, reaper importable
+        seen = []
+        with patch.dict(sys.modules):
+            sys.modules['instance_reaper'] = None
+            sys.modules.pop('session_end_salvage', None)
+            self.assertEqual(Path(bp.main_root()).resolve(), old)
+            self.assertEqual(Path(bp.main_root(str(old))).resolve(), old)
+            with patch.object(bp, 'backup', lambda root, remote, dry_run: seen.append(Path(root).resolve()) or
+                              {'dry_run': True, 'pushed': [], 'refused': [], 'skipped_refs': [], 'unchanged': 0,
+                               'visibility': 'not read'}), redirect_stdout(io.StringIO()):
+                self.assertEqual(bp.main(['--dry-run']), 0)
+        self.assertEqual(seen, [old])
+        probe = (
+            "import json, sys\n"
+            "sys.modules['instance_reaper'] = None\n"
+            "sys.path.insert(0, sys.argv[1])\n"
+            "import backup_private, backup_records\n"
+            "print(json.dumps({'bp': str(backup_private.main_root()), 'records': str(backup_records.MAIN),\n"
+            "                  'loaded': sorted(n for n in ('instance_reaper', 'session_end_salvage')\n"
+            "                                   if sys.modules.get(n) is not None)}))\n")
+        done = subprocess.run([sys.executable, '-X', 'utf8', '-c', probe, str(HERE)], capture_output=True, text=True,
+                              encoding='utf-8', timeout=120, stdin=subprocess.DEVNULL, creationflags=no_window())
+        self.assertEqual(done.returncode, 0, done.stderr[-600:])
+        got = json.loads(done.stdout.strip().splitlines()[-1])
+        self.assertEqual((Path(got['bp']).resolve(), Path(got['records']).resolve(), got['loaded']), (old, old, []))
 
     def test_several_urls_or_a_fetch_push_mismatch_are_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -490,7 +591,59 @@ class BackupChecks(unittest.TestCase):
         count = subprocess.run(['git', 'rev-list', '--count', '--all'], cwd=str(root), capture_output=True, text=True, creationflags=no_window())
         if count.returncode != 0 or int(count.stdout.strip() or 0) < 50:
             self.skipTest('this checkout has too little history to hold the allowlisted blobs, so their paths cannot be read')
-        self.check_entries(root, entries)
+        if commit_held(root, PRIVATE_ANCHOR):
+            self.assertIsNot(anchor_outside_public_main(root), False, 'the private anchor is in public main')
+        self.check_entries(root, held_entries(root, entries))
+
+    def test_the_public_main_leg_runs_where_origin_main_exists_and_names_its_skip_where_not(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp)
+            private = sh(fx.main, 'rev-parse', 'lane/good')
+            public = sh(fx.main, 'rev-parse', 'main')
+            self.assertIs(anchor_outside_public_main(fx.main, private), True)
+            self.assertEqual(PUBLIC_MAIN_LEG, [])
+            self.assertIs(anchor_outside_public_main(fx.main, public), False)
+            self.assertEqual(PUBLIC_MAIN_LEG, [])
+            sh(fx.main, 'update-ref', '-d', 'refs/remotes/origin/main')
+            self.assertIsNone(anchor_outside_public_main(fx.main, private))
+            self.assertEqual(len(PUBLIC_MAIN_LEG), 1)
+            self.assertIn('was not run', PUBLIC_MAIN_LEG[0])
+            self.assertIn('refs/remotes/origin/main', PUBLIC_MAIN_LEG[0])
+            PUBLIC_MAIN_LEG[:] = []
+
+    def test_private_entries_are_left_out_only_where_the_private_anchor_is_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fx = Fixture(tmp)
+            fx.branch('lane/k', 'cfg/x.txt', 'api_key = "' + 'Ab1_' * 5 + '"' + chr(10))
+            anchor, absent = sh(fx.main, 'rev-parse', 'lane/k'), '2' * 40
+            real = ('cfg/x.txt', sh(fx.main, 'rev-parse', 'lane/k:cfg/x.txt'), 'api_key assignment', False)
+            wrong = ('cfg/x.txt', '1' * 40, 'api_key assignment', False)
+            wrong2 = ('cfg/y.txt', '3' * 40, 'api_key assignment', False)
+            public = ('a.txt', sh(fx.main, 'rev-parse', 'main:a.txt'), 'api_key assignment', True)
+            # History present (the anchor is held): every private entry is proved, whatever its blob id.
+            self.assertEqual(held_entries(fx.main, [real, wrong, public], anchor), [real, wrong, public])
+            self.assertEqual(NOT_HELD, [])
+            with self.assertRaises(AssertionError):
+                self.check_entries(fx.main, held_entries(fx.main, [real, wrong], anchor))
+            # History present and every private entry wrong: still proved, so it fails (none is skipped).
+            self.assertEqual(held_entries(fx.main, [wrong, wrong2, public], anchor), [wrong, wrong2, public])
+            with self.assertRaises(AssertionError):
+                self.check_entries(fx.main, held_entries(fx.main, [wrong, wrong2, public], anchor))
+            # History absent (neither the anchor nor any private blob is held): only the public entries are
+            # proved, the others named.
+            self.assertEqual(held_entries(fx.main, [wrong, wrong2, public], absent), [public])
+            self.assertEqual(NOT_HELD, ['cfg/x.txt ' + '1' * 12, 'cfg/y.txt ' + '3' * 12])
+            NOT_HELD[:] = []
+            # Anchor gone but a private blob held (a rewritten private history, or a clone lacking the anchor
+            # commit): never skipped, it fails and names the held blob.
+            with self.assertRaises(AnchorGone) as gone:
+                held_entries(fx.main, [real, wrong, public], absent)
+            self.assertIn('cfg/x.txt ' + real[1][:12], str(gone.exception))
+            self.assertNotIn('1' * 12, str(gone.exception))
+            self.assertEqual(NOT_HELD, [])
+
+    def test_the_private_anchor_is_a_full_commit_id(self):
+        self.assertRegex(PRIVATE_ANCHOR, '^[0-9a-f]{40}$')
 
     def test_an_allowlist_file_is_read_back_whole_and_its_blob_is_proved_in_a_temporary_repository(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -693,6 +846,9 @@ NEUTRALISED = [
      ['test_a_file_moved_into_run_data_is_refused_though_its_blob_is_known']),
     ('append_log', lambda root, record: None,
      ['test_a_run_appends_one_log_line_with_time_and_visibility']),
+    ('main_root', lambda given=None: (__import__('session_end_salvage').checked_root(given) if given
+                                      else __import__('session_end_salvage').main_root()),
+     ['test_the_main_checkout_is_found_with_the_lambda_reaper_unimportable']),
 ]
 
 
@@ -739,6 +895,20 @@ def check():
         return hook_status, hook_detail
     note = ('; not run on this OS (Linux only): ' + ', '.join(backup_hook_checks.SKIPPED)) if backup_hook_checks.SKIPPED else ''
     proofs.append('the pre-push exception of D-616 (%d neutralisations%s)' % (len(backup_hook_checks.NEUTRALISED), note))
+    root = HERE.parents[1]
+    try:
+        held_entries(root, bp.load_allowlist())
+    except AnchorGone as gone:
+        return 'FAIL', str(gone)
+    if NOT_HELD:
+        proofs.append('%d private allowlist entries not proved here: this checkout holds neither the private '
+                      'history\'s anchor commit nor any of their blobs (a public copy with cleaned history); the '
+                      'entries marked public were proved' % len(NOT_HELD))
+    elif commit_held(root, PRIVATE_ANCHOR):
+        if anchor_outside_public_main(root) is False:
+            return 'FAIL', 'the private anchor commit is in public main'
+        if PUBLIC_MAIN_LEG:
+            proofs.append('skipped: ' + PUBLIC_MAIN_LEG[0])
     return 'PASS', ('the private backup refuses a public or unreadable target, origin by name and URL, a planted key, '
                     'a large blob, run data and archives with refused members, never forces and logs each run; '
                     'neutralised, failed, restored, passed: ' + ', '.join(proofs))

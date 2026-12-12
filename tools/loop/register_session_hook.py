@@ -32,7 +32,7 @@ from xml.sax.saxutils import escape
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
-from cloud_run_common import no_window  # noqa: E402
+from cloud_run_common import lambda_launch_refusal, no_window  # noqa: E402
 import session_end_salvage  # noqa: E402
 
 TASK_NAME = 'ShimmerLoopSessionEnd'
@@ -137,6 +137,10 @@ def main(argv=None):
     if args.dry_run:
         print(xml)
         return 0
+    refusal = lambda_launch_refusal()
+    if refusal:       # the task ends Lambda machines only; it is not set up again while Lambda is retired
+        print('%s is not registered. %s' % (TASK_NAME, refusal))
+        return 2
     code, out, err = register(xml)
     print('schtasks /Create %s: exit %d' % (TASK_NAME, code))
     for text in (out, err):

@@ -32,7 +32,7 @@ JOBS = {
     'records': ('records_backup', ['backup_records.py'], 3 * 3600),
     'branches': ('branch_backup', ['backup_private.py'], 3 * 3600),
     'coverage': ('backup_coverage', ['backup_coverage.py', '--json'], 2 * 3600),
-    'drill': ('restore_drill', ['restore_drill.py'], 2 * 3600),
+    'drill': ('restore_drill', ['restore_drill.py', '--kinds', 'git,onedrive'], 2 * 3600),
 }
 
 

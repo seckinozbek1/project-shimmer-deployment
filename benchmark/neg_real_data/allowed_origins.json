@@ -1,0 +1,18 @@
+{
+  "note": "The origins tools/neg_real_data/check_provenance.py allows. Kept under benchmark/ because each license is named by its official title and its attribution line verbatim, which the license requires word for word; the code names a license only by its source key.",
+  "author_kinds": ["human"],
+  "field_origins": ["source text", "source text, names replaced by Python", "Python extraction of source text"],
+  "label_origins": ["Python, from the recorded decision and the text difference"],
+  "licenses": {
+    "Open Parliament Licence v3.0": {
+      "source": "uk_parliament",
+      "line": "Contains Parliamentary information licensed under the Open Parliament Licence v3.0",
+      "hosts": ["bills-api.parliament.uk", "hansard-api.parliament.uk", "publications.parliament.uk"]
+    },
+    "Scottish Parliament Copyright Licence": {
+      "source": "scottish_parliament",
+      "line": "Contains information licensed under the Scottish Parliament Copyright Licence",
+      "hosts": ["www.parliament.scot"]
+    }
+  }
+}

@@ -1,0 +1,177 @@
+{
+ "version": 1,
+ "note": "Issue #264: what the vLLM switch (config/runpod_model.json vllm.on, off as shipped) does with every place that reaches a local model. wired: served by the one vLLM server when the switch is on. exceptions: what stays as it is, and why; nothing falls back by itself. scripts/vllm_sites.py finds the sites, and check 852 refuses one that is in neither list.",
+ "agents": [
+  "PROCESSOR",
+  "VERIFIER",
+  "FACT_CHECKER",
+  "PRACTICE_AUDITOR",
+  "LEGAL_ANALYST",
+  "STYLE_GUARDIAN",
+  "ARCHIVIST",
+  "INST_FINDER",
+  "CITATION_RESOLVER",
+  "SPEECH_ACT_TAGGER",
+  "AMENDMENT_DRAFTER",
+  "EDITOR_CLERK",
+  "EDITOR_HEAD_OF_UNIT",
+  "EDITOR_HEAD_OF_SECTION",
+  "EDITOR_HEAD_OF_DEPARTMENT",
+  "EDITOR_DEPUTY_DG",
+  "EDITOR_DG"
+ ],
+ "agents_not_wired": {
+  "JUDGE": "Its calls are choice decisions, read from exact next-token logits against thresholds measured on the transformers engine (config/semantic_thresholds.json): another engine needs them measured again. Its table tool request and document question stay on that same model, so the card is not handed over twice a claim.",
+  "REDACTOR": "Its policy names no stop ids (config/decoding_policy.json), which the route requires, and a rented run never calls it: the run passes --sensitivity-layer-inactive-override and --no-redaction-override."
+ },
+ "wired": [
+  "scripts/agent_wrapper.py::AgentWrapper._load_local",
+  "scripts/agent_wrapper.py::AgentWrapper._local_generate",
+  "benchmark/baselines/neg_advisor.py::make_advisor_backend.AdvisorBackend.generate_constrained",
+  "benchmark/baselines/bare_model.py::LocalBackend.generate"
+ ],
+ "exceptions": [
+  {
+   "what": "the passes the preregistration froze",
+   "sites": [
+    "benchmark/baselines/replay_prompts.py::ReplayBackend.generate"
+   ],
+   "callers": [
+    "benchmark/baselines/bare_model.py",
+    "benchmark/baselines/doc_judge.py",
+    "benchmark/baselines/causal_probe.py",
+    "benchmark/baselines/replay_prompts.py"
+   ],
+   "reason": "B1, the document judge, the causal probe and the replay pass: BETA_PREREG.md and CAUSAL_PROBE_PLAN.md pin the SHA-256 of these files, so only the operator can open them. vLLM can serve them; the edit is in this list's first commit. A pod refuses the switch for a run that holds one, since the two arms would run on two engines."
+  },
+  {
+   "what": "the transformers engine itself",
+   "sites": [
+    "scripts/agent_wrapper.py::_load_qwen",
+    "scripts/final_models.py::load",
+    "scripts/final_models.py::generate_with_prefill",
+    "scripts/execution_topology.py::resident_model",
+    "benchmark/baselines/bare_model.py::load_base_checkpoint",
+    "benchmark/baselines/bare_model.py::LocalBackend.prepare"
+   ],
+   "reason": "What every wired site runs while the switch is off, and every other exception always."
+  },
+  {
+   "what": "the vLLM engine itself",
+   "sites": [
+    "scripts/vllm_server.py::generate",
+    "scripts/vllm_server.py::generate_wave",
+    "benchmark/baselines/vllm_child.py::engine",
+    "benchmark/baselines/vllm_child.py::run_arm"
+   ],
+   "reason": "This is vLLM."
+  },
+  {
+   "what": "choice decisions",
+   "sites": [
+    "scripts/agent_wrapper.py::AgentWrapper._choice_forward.score",
+    "benchmark/baselines/bare_model.py::LocalBackend.choose.score"
+   ],
+   "reason": "A label is decided on exact next-token logits, the head applied again in float32, against thresholds measured on that engine (CHOICE-A). vLLM computes 4-bit layers in bfloat16, so the thresholds would have to be measured again and declared. A wired agent asked for a choice is refused on the record; the bare-model backend loads the transformers model for it, the server giving the card back first."
+  },
+  {
+   "what": "the classifier and the embedding models",
+   "sites": [
+    "scripts/auditor_pairs.py::predict",
+    "scripts/embedding_store.py::_load_model",
+    "tools/freeze_negotiation_set.py::load_bge_m3"
+   ],
+   "reason": "They generate no text: Auditor896 is a head on features from an eager kernel its runtime contract names; the embedding model runs on the CPU in a local run."
+  },
+  {
+   "what": "the redactor",
+   "sites": [
+    "scripts/agent_wrapper.py::AgentWrapper.call_qwen",
+    "scripts/pipeline.py::_prewarm_qwen"
+   ],
+   "reason": "REDACTOR alone: see agents_not_wired."
+  },
+  {
+   "what": "the laptop",
+   "sites": [
+    "scripts/chat.py::ChatApp._qwen_parse",
+    "tools/local_inference_probe.py::*"
+   ],
+   "reason": "The chat parser and the local probe run on the operator's own machine, never on a rented one."
+  },
+  {
+   "what": "a declared candidate adapter",
+   "sites": [
+    "benchmark/baselines/bare_model.py::apply_adapter"
+   ],
+   "reason": "A training candidate read for comparison with the engine its training measured it on; its readers declare the adapter (vllm_bare.serves)."
+  },
+  {
+   "what": "the synthetic negotiation passes",
+   "sites": [
+    "benchmark/baselines/neg_synth_gen_pass.py::hf_generate",
+    "benchmark/baselines/neg_synth_gen_pass.py::hf_generate_small",
+    "benchmark/baselines/neg_synth_gen_pass.py::make_generate.generate",
+    "benchmark/baselines/neg_synth_gen_pass.py::SmallEngine._run",
+    "benchmark/baselines/neg_synth_label_pass.py::hf_generate",
+    "benchmark/baselines/neg_synth_label_pass.py::make_generate.generate",
+    "tools/neg_synth_label.py::hf_generate",
+    "tools/neg_synth_label.py::hf_generate.generate"
+   ],
+   "reason": "No rented route runs them now: their OLMo model is not in the RunPod pin. The label pass also reads each step's raw logits for its confidence record. The route serves pre-quantised NF4 checkpoints under a frozen policy naming its stop ids; these are neither."
+  },
+  {
+   "what": "transformers by design",
+   "sites": [
+    "benchmark/baselines/hf_aux_child.py::load",
+    "benchmark/baselines/hf_aux_child.py::generate"
+   ],
+   "reason": "It measures transformers on the second software stack, the comparison vLLM is read against."
+  },
+  {
+   "what": "training",
+   "sites": [
+    "benchmark/baselines/judge_train.py::load_model",
+    "benchmark/baselines/producer_train.py::load_model",
+    "tuning/first_domain_agnostic_v1/train.py::*",
+    "tuning/second_domain_agnostic_v2/train.py::*"
+   ],
+   "reason": "Training and the checkpoint reads inside it; vLLM only infers."
+  },
+  {
+   "what": "retired Lambda and tuning tooling",
+   "sites": [
+    "tools/auditor_canonical_remote.py::*",
+    "tools/auditor_classifier_lora_current_remote.py::*",
+    "tools/auditor_classifier_lora_remote.py::*",
+    "tools/auditor_classifier_lora_stabilized_remote.py::*",
+    "tools/auditor_feature_remote.py::*",
+    "tools/auditor_final_remote.py::*",
+    "tools/auditor_linear_remote.py::*",
+    "tools/auditor_optuna_hpo_remote.py::*",
+    "tools/auditor_v2_remote.py::*",
+    "tools/checkpoint120_remote.py::*",
+    "tools/checkpoint120_v21_remote.py::*",
+    "tools/probe_auditor_features.py::*",
+    "tools/producer_v3_remote.py::*",
+    "tools/remote_contract_ab_probe.py::*",
+    "tools/remote_short_burst_probe.py::*",
+    "tuning/auditor_canonical_execution/eval_runtime.py::*",
+    "tuning/first_domain_agnostic_v1/evaluation.py::*",
+    "tuning/first_domain_agnostic_v1/protected_eval.py::*",
+    "tuning/second_tuning_eval_runtime_v2/eval_runtime.py::*",
+    "tuning/second_tuning_eval_runtime_v2_1/eval_runtime.py::*"
+   ],
+   "reason": "Each trained or evaluated one frozen checkpoint, whose digests pin its code; no rented route starts it since 10 December 2026 (D-1429, D-1433)."
+  },
+  {
+   "what": "the general output quality gate's own pod scripts",
+   "sites": [
+    "tools/runpod_jobs/jury_ask.py::*",
+    "tools/runpod_jobs/reason_ask.py::*"
+   ],
+   "reason": "Neither is a pipeline agent nor the producer: jury_ask.py reads two open jurors' first-word probabilities (logits, which the vLLM route does not serve as these figures need), and reason_ask.py writes the reasons of the planted-fault training pairs once with an open model of another family (D-1463). Each runs alone on its pod in the pinned transformers environment, its model's files held to their SHA-256."
+  }
+ ],
+ "wired_note": "LocalBackend.generate is wired for the negotiation passes (neg_advisor.py, neg_advisor_marked.py, negotiation_b1.py), through scripts/vllm_bare.py. Its other callers are the frozen passes below."
+}

@@ -35,8 +35,11 @@ NOT_ASKED = "not_asked"            # a piece the run never put to its next step 
 # step as "<step>:<reason>", which is no declared reason, so a pass with one refused step could not be read
 # again); the step and its own reason stay in the row's `steps_refused`.
 STEP_REFUSED = "step_refused"
+# A change-list line (tools/output_quality.py's CHANGE form) that quotes words and gives no new words (D-1490): there
+# is nothing to put in their place, so the line is no edit; it is counted, never guessed.
+NO_NEW_WORDS = "change_without_new_words"
 REASONS = (EMPTY, NOT_TEXT, LIST_NOT_ONE, NOT_DECLARED, AMBIGUOUS, NO_OBJECT, JSON_INVALID, NOT_OBJECT, DUPLICATE,
-           NOT_ASKED, STEP_REFUSED)
+           NOT_ASKED, STEP_REFUSED, NO_NEW_WORDS)
 # Counted, never dropped: a reply holding more than one JSON object; the last one is read (lead 18:57).
 SEVERAL_OBJECTS = "several_objects_last_read"
 NOTES = (SEVERAL_OBJECTS,)
@@ -50,6 +53,19 @@ EMPHASIS_PAIRS = (("**", "**"), ("__", "__"), ("*", "*"))
 STRAY = ".,;:!?"
 # Written between the words of one value: "no_conflict", "no conflict" and "no  conflict" are one form.
 SEPARATORS = ("_",)
+
+
+# A Markdown line mark (D-1490, D-1491): a bullet, a numbered step or a heading's hashes, with the space behind it.
+# Form only: what the line says is never read.
+LINE_MARK = r"(?:[-*+•]|\d{1,3}[.)]|#{1,6})[ \t]+"
+_LEADING_MARK = re.compile(r"^[ \t]*" + LINE_MARK)
+
+
+def without_mark(text):
+    """The text without one Markdown line mark at its start; anything else as it is."""
+    if not isinstance(text, str):
+        return text
+    return _LEADING_MARK.sub("", text, count=1)
 
 
 def unfence(text):

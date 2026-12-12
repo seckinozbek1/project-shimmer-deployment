@@ -247,6 +247,26 @@ class DecodingPolicyChecks(unittest.TestCase):
             self.assertEqual(result.usage["finish_reason"], "unknown")
             self.assertIsNone(result.usage["truncated"])
 
+    def test_an_ordinary_local_call_is_sent_in_the_models_own_chat_template(self):
+        for backend, call in (("local_producer", "call_local"), ("local_auditor", "call_local"), ("qwen_local", "call_qwen")):
+            for template, templated in (("configured", True), (None, False)):
+                seen, tok = [], Tokenizer()
+                tok.chat_template = template
+                tok.apply_chat_template = lambda messages, **kw: seen.append(messages) or "TEMPLATED"
+                asked = []
+                w = wrapper(backend)
+                w._optimized_semantics = False              # an ordinary run, not a declared route
+                w._write_reply = lambda r, sent: asked.append(sent["payload"])
+                model = recording_model([], [1, 2, 3, 9], (9,))
+                with patch.dict(os.environ, SHIMMER_MODEL_MODE="base"), fake_imports(), \
+                        patch.object(agent_wrapper, "_load_qwen", return_value=(tok, model)):
+                    result = getattr(w, call)("probe", max_new_tokens=8)
+                case = (backend, template)
+                self.assertTrue(result.ok, (case, result.error))
+                self.assertIs(result.usage["chat_template_applied"], templated, case)
+                self.assertEqual(asked, ["TEMPLATED" if templated else "probe"], case)
+                self.assertEqual(seen, [[{"role": "user", "content": "probe"}]] if templated else [], case)
+
     def test_call_qwen_passes_the_new_redactor_policy_and_the_model_stop_set(self):
         entry = declared()["backends"]["qwen_local"]["policy"]
         result, kw = self.run_site("qwen_local", "base", ids=[1, 2, 3, 4, 151643], model_eos=(151645, 151643))
@@ -398,6 +418,8 @@ class DecodingPolicyChecks(unittest.TestCase):
 
 # (test, owner, attribute, mutant): each neutralises the one mechanism the test asserts.
 NEUTRALIZATIONS = [
+    ("test_an_ordinary_local_call_is_sent_in_the_models_own_chat_template", agent_wrapper, "chat_template_applies",
+     lambda w, tok: False),
     ("test_call_local_passes_restored_kwargs_and_pipeline_budget", decoding_policy, "policy", _no_policy),
     ("test_call_qwen_passes_the_new_redactor_policy_and_the_model_stop_set", decoding_policy, "policy", _no_policy),
     ("test_protocol_drift_refuses_before_any_model_load", decoding_policy, "require", lambda ok, reason: None),

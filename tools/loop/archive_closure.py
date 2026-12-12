@@ -191,7 +191,8 @@ def sealer_archive(tree):
         'RUNTIME_MODULES_NAMED_LIKE_CHECKS', ())
 
     def gate_check_file(n):
-        return ((n.endswith('_checks.py') and n not in named_like) or n.startswith('scripts/verify_')
+        return ((n.endswith('_checks.py') and n not in named_like)
+                or n.startswith(('scripts/verify_', 'scripts/archived/'))
                 or '/fixtures/' in n)
 
     def named(n, p):

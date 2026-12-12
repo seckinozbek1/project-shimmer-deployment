@@ -1,0 +1,13 @@
+{
+ "schema": "neg-advisor-marked-v1",
+ "note": "The marked output form of the negotiation advisor: one proposal at a time, reasons first in free text, then the labels; the reply saved whole, Python adding marks only. Off as shipped: a run uses its own copy with switch on. max_new_tokens is the physical room beside the 24,000-token prompt budget in the writer's 32,768 positions, not a length asked of the model; a reply that reaches it is marked. The label definitions are the shipped prompt's words. empty_words are the spellings of an empty field, read by form.",
+ "switch": "off",
+ "thinking": "off",
+ "second_model_check": "off",
+ "base_config": "neg_advisor_prompt.json",
+ "model_group": "system_advice",
+ "max_new_tokens": 6144,
+ "instructions": "Advise on proposal {proposal_id} only. First write your reasons, in plain text. Then write these labels, each on its own line:\nCONFLICT: conflict or no_conflict or not_stated\nSTANCE: accept or reject or counter\nQUOTE: the exact line, copied from the text above, that your conflict and stance rest on\nANSWER: edit or no change\nFor an edit, write the proposal's whole new text between <text> and </text>.\nCONFLICT says whether it conflicts with the mandate; not_stated when the mandate says nothing on its article; never invent a position that is not on record. ANSWER says whether the proposal's own text should change. If you cannot tell, write \"not sure\" for that label.",
+ "bill": {"template": "You advise on a clause of {process}: {title}\n\nTHE PROPOSAL, AS IT STANDS:\n{proposal_id}: {text}\n\nAMENDMENTS PROPOSED:\n{amendments}\n\nWHAT WAS SAID:\n{speeches}\n\n{instructions}", "instructions": "Advise on proposal {proposal_id} only. First write your reasons, in plain text. Then write these labels, each on its own line:\nQUOTE: the exact line, copied from the text above, that your answer rests on\nANSWER: edit or no change\nFor an edit, write the proposal's whole new text between <text> and </text>.\nANSWER says whether the proposal's own text should change. If you cannot tell, write \"not sure\" for that label."},
+ "empty_words": ["", "none", "empty", "n/a", "na"]
+}

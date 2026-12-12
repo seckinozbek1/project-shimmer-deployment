@@ -1,7 +1,7 @@
 {
   "version": 1,
   "decision": "standing order 99 (D-703 item 4): the working data lives on the persistent Lambda file system",
-  "why": "Declares what tools/loop/working_store.py plans for the persistent file system: which laptop roots are working data, what must stay on the laptop and why, which archives the file system already holds, and the measured figures the plan's two cost figures rest on. The planner is a dry run only; it never launches, copies or deletes anything.",
+  "why": "Declares what tools/loop/working_store.py plans for the persistent file system: which laptop roots are working data, what must stay on the laptop and why, which archives the file system already holds, and the measured figures the plan's two cost figures rest on. The planner is a dry run only; it never launches, copies or deletes anything. Retired 10 December 2026: the planner is in scripts/archived and the file system was deleted (D-1394, D-1433); only tools/loop/light_run.py, whose launches refuse, still names this file.",
   "filesystem": {
     "name": "shimmer-filesystem",
     "region": "us-east-1",

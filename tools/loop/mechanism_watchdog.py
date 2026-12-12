@@ -8,32 +8,27 @@ it reads that mechanism's own last evidence (a trace line, a status file, a log 
 compares its age with the expected period plus a slack, and appends one line to
 docs/loop/private/mechanism_trace.jsonl (mechanism mechanism_watchdog) with every age. When any mechanism
 is overdue it writes one dated line at the top of docs/loop/private/ALERT.md naming all overdue ones: at
-once when the overdue set changes, otherwise at most every 3 hours. It reads only, except the one launch chain
-pass below; it stops and deletes nothing.
+once when the overdue set changes, otherwise at most every 3 hours. It reads only: it
+starts, stops and deletes nothing.
 
 Evidence (age is measured from the last SUCCESSFUL run where a run can fail):
   resource_reading   trace line mechanism resource_reading                  every 30 min, late after 45 min
-  reaper             reaper_status.json last_run_utc                       every 5 min,  late after 15 min
   records_backup     backup_log.jsonl tool backup_records, pushed true      every 3 h,    late after 3 h 30
   branch_backup      backup_log.jsonl backup_private run, nothing refused   every 1 h,    late after 1 h 30
-  compliance         newest compliance/COMPLIANCE_*.md (file time)          every 2 h,    late after 2 h 30
-  drive_backup       trace line drive_paced, an archive confirmed on Drive  every 24 h,   late after 26 h
+  onedrive_backup    trace line onedrive_archive, a whole run done          every 24 h,   late after 36 h
   restore_drill      trace line restore_drill, result PASS                  every 24 h,   late after 26 h
   backup_coverage    trace line backup_coverage, the check completed        every 24 h,   late after 26 h
-  launch_chain       trace line launch_chain, a pass completed or locked    every 3 min,  late after 15 min
-  panel_freshness    trace line panel_freshness (ok, alert or no_copy)      every 1 h,    late after 1 h 30
 
-It also copies the Lambda reaper's last result (listed, terminated, error, spend) into its trace line and
-writes ALERT.md when the reaper's last run ended in an error (hourly at most) or terminated a machine (once
-per run). The reaper itself stays the one task that can terminate (ShimmerLoopReaper, every 5 minutes).
+Not watched: the daily disk sweep listing (it had timed out every day since 28 November; its task was disabled on
+11 December 2026), and the compliance, follow-through and checker-of-checkers sessions and the hourly panel check. Their
+tasks were disabled on purpose when the loop closed on 22 November 2026 (D-933) and left off when it started again.
 
-Launch chain rule (Seckin 18 Nov 13:40, "Bekletilmesin"): it runs launch_chain.waiting (the chain's dry-run
-reading of every launch folder with a chain.json); any planned step whose prerequisites have held for more than
-5 minutes with no launch writes ALERT.md and starts tools/loop/launch_chain.py once for real: an ordinary pass
-(holds and refusal pauses are kept), detached, hidden and out of this task's job object (CREATE_BREAKAWAY_FROM_JOB,
-without it when refused) so the task's 5-minute limit never cuts an admit short. The chain's reading here is
-bounded: 60 s a status call, 180 s in all; its first-seen times are written only when no pass holds the chain lock.
-That one start is the only thing the watchdog starts; it stops and deletes nothing.
+The RunPod watchman (task ShimmerRunpodReaper) is watched by every run too, through tools/runpod/rp_watch.py: its
+heartbeat late or not "ok" while a launch is open or a stop is ordered writes ALERT.md. The Lambda reaper is no longer
+watched (cut plan of 10 December 2026, step 1.4).
+
+The launch chain rule (a step ready over 5 minutes started tools/loop/launch_chain.py, and every run read the status
+of every Lambda launch folder) was removed with the Lambda route (cut plan of 10 December 2026, stage 1).
 
 Issue and remote freshness (Seckin 13:53): every run also calls tools/loop/sync_watch.py check (its own trace
 line): a decision or verified result over 60 minutes old with no GitHub issue update after it, commits on the
@@ -67,22 +62,14 @@ MIN = 60
 H = 3600
 LIMITS = {   # name: (expected period s, late after s)
     'resource_reading': (30 * MIN, 45 * MIN),
-    'reaper': (5 * MIN, 15 * MIN),
     'records_backup': (3 * H, 3 * H + 30 * MIN),
     'branch_backup': (1 * H, 1 * H + 30 * MIN),   # lead 14:08: ShimmerBranchBackup every hour
-    'compliance': (2 * H, 2 * H),     # lead 14:24: 120 min now that ShimmerComplianceCheck starts it every 2 h
-    'followthrough': (24 * H, 26 * H),
-    'checker_check': (24 * H, 26 * H),
-    'disk_sweep_dry_run': (24 * H, 26 * H),
     'loop_recovery': (10 * MIN, 25 * MIN),
-    'drive_backup': (24 * H, 26 * H),
+    'onedrive_backup': (24 * H, 36 * H),   # counted from the end of a run, which may itself take hours
     'restore_drill': (24 * H, 26 * H),
     'backup_coverage': (24 * H, 26 * H),
-    'launch_chain': (3 * MIN, 15 * MIN),
-    'panel_freshness': (1 * H, 1 * H + 30 * MIN),   # PANEL-FRESH-A: task ShimmerPanelFreshness every hour
 }
 REPEAT_S = 3 * H
-CHAIN_LATE_MIN = 5
 
 
 def parse_time(text):
@@ -127,11 +114,6 @@ def evidence(private=None):
         return newest(parse_time(x.get('time')) for x in trace if x.get('mechanism') == name and ok(x))
 
     out['resource_reading'] = (from_trace('resource_reading'), 'trace')
-    try:
-        status = json.loads((private / 'reaper_status.json').read_text(encoding='utf-8'))
-        out['reaper'] = (parse_time(status.get('last_run_utc')), 'error: %s' % status.get('error'))
-    except (OSError, ValueError):
-        out['reaper'] = (None, 'reaper_status.json unreadable')
     out['records_backup'] = (newest(parse_time(x.get('time')) for x in log
                                     if x.get('tool') == 'backup_records' and x.get('pushed') is True),
                              'backup_log')
@@ -142,82 +124,15 @@ def evidence(private=None):
                             'last run: %s pushed, %s refused' % (
                                 len(last_any.get('pushed') or []) if last_any else '-',
                                 len(last_any.get('refused') or []) if last_any else '-'))
-    reports = sorted((private / 'compliance').glob('COMPLIANCE_*.md'), key=lambda p: p.stat().st_mtime)
-    report_time = dt.datetime.fromtimestamp(reports[-1].stat().st_mtime).astimezone() if reports else None
-    started = from_trace('compliance_checker', lambda x: x.get('result') in ('started', 'ok'))
-    failed = [x for x in trace if x.get('mechanism') == 'compliance_checker' and x.get('result') == 'failed']
-    out['compliance'] = (newest([report_time, started]),
-                         '%s; task ShimmerComplianceCheck last start %s%s' % (
-                             reports[-1].name if reports else 'no report',
-                             started.isoformat(timespec='minutes') if started else 'never',
-                             '; last failure %s' % failed[-1].get('time') if failed else ''))
-    out['drive_backup'] = (newest(parse_time(x.get('archive_time') or x.get('time')) for x in trace
-                                  if x.get('mechanism') == 'drive_paced' and x.get('result') == 'cloud_confirmed'),
-                           'confirmed on Google Drive (server md5 in the Drive app metadata)')
+    out['onedrive_backup'] = (from_trace('onedrive_archive', lambda x: x.get('result') == 'done'),
+                              'every part uploaded and verified, or unchanged since it was')
     drills = [x for x in trace if x.get('mechanism') == 'restore_drill']
     out['restore_drill'] = (from_trace('restore_drill', lambda x: x.get('result') == 'PASS'),
                             'last result: %s' % (drills[-1].get('result') if drills else 'never ran'))
-    out['followthrough'] = (from_trace('followthrough_checker', lambda x: x.get('result') == 'ok'), 'trace')
-    out['checker_check'] = (from_trace('checker_of_checkers', lambda x: x.get('result') == 'ok'), 'trace')
-    out['disk_sweep_dry_run'] = (from_trace('disk_sweep_dry_run', lambda x: x.get('result') == 'ok'), 'trace')
     out['loop_recovery'] = (from_trace('loop_recovery'), 'trace')
     out['backup_coverage'] = (from_trace('backup_coverage', lambda x: x.get('result') in ('ok', 'faults')),
                               'trace')
-    out['launch_chain'] = (from_trace('launch_chain', lambda x: x.get('result') in ('ok', 'locked')), 'trace')
-    out['panel_freshness'] = (from_trace('panel_freshness', lambda x: x.get('result') in ('ok', 'alert', 'no_copy')),
-                              'trace (task ShimmerPanelFreshness, panel_freshness.py alert)')
     return out
-
-
-DETACHED, NEW_GROUP, BREAKAWAY = 0x00000008, 0x00000200, 0x01000000
-
-
-def start_chain_pass(popen=None):
-    """launch_chain.py once for real (an ordinary pass: holds and refusal pauses are kept), detached, hidden, and
-    out of the watchdog task's job object (CREATE_BREAKAWAY_FROM_JOB) so the task's end does not end it; without
-    breakaway when the job refuses it. Its pid."""
-    import subprocess
-    import launch_chain
-    popen = popen or subprocess.Popen
-    script = Path(__file__).resolve().parent / 'launch_chain.py'
-    kw = dict(cwd=str(mc.MAIN), env=launch_chain.child_env(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-              stderr=subprocess.DEVNULL)
-    argv = launch_chain.interpreter() + [str(script)]
-    base = DETACHED | NEW_GROUP | mc.no_window()
-    try:
-        return popen(argv, creationflags=base | BREAKAWAY, **kw).pid
-    except OSError:
-        return popen(argv, creationflags=base, **kw).pid
-
-
-def chain_check(t=None, root=None, start=None):
-    """The launch chain rule: steps ready more than CHAIN_LATE_MIN minutes with no launch alert and start one pass."""
-    import launch_chain
-    try:
-        late, errors = launch_chain.waiting(root=root, t=t, minutes=CHAIN_LATE_MIN)
-    except Exception as exc:  # noqa: BLE001 - the watchdog's other checks still run and trace
-        return {'late': [], 'errors': {'*': '%s: %s' % (type(exc).__name__, exc)}, 'started': None, 'alert_written': False}
-    started, written = None, False
-    if late:
-        names = ['%s %s' % (x['folder'], x['step']) for x in late]
-        written = mc.alert('launch_chain:late:' + ','.join(sorted(names)),
-                           'Launch chain: ready for more than %d minutes with no launch: %s. The watchdog started '
-                           'launch_chain.py once; read mechanism_trace.jsonl (mechanism launch_chain) for its result.'
-                           % (CHAIN_LATE_MIN, '; '.join('%s (%s since %s: %s)' % (n, x['state'], x['ready_since'][11:16],
-                                                                                  x['why'][:120])
-                                                         for n, x in zip(names, late))))
-        started = (start or start_chain_pass)()
-    return {'late': late, 'errors': errors, 'started': started, 'alert_written': written}
-
-
-def reaper_view(private=None):
-    """The Lambda reaper's own last result (it runs every 5 minutes as ShimmerLoopReaper): listed machines,
-    terminations, error, spend."""
-    try:
-        s = json.loads((Path(private or mc.PRIVATE) / 'reaper_status.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError) as exc:
-        return {'error': 'reaper_status.json unreadable (%s)' % type(exc).__name__}
-    return {k: s.get(k) for k in ('last_run_utc', 'listed', 'loop_running', 'terminated', 'error', 'total_spend_usd')}
 
 
 def check(t=None, private=None):
@@ -246,15 +161,6 @@ def main(argv=None):
         written = mc.alert('watchdog:' + ','.join(overdue),
                            'Mechanism watchdog (task ShimmerMechanismWatchdog): overdue: ' + '; '.join(parts) + '.',
                            every=REPEAT_S)
-    reaper = reaper_view()
-    if reaper.get('error'):
-        mc.alert('reaper:error', 'Lambda reaper (task ShimmerLoopReaper) could not finish its last run: %s. Running '
-                 'machines may not be watched; check reaper_status.json.' % str(reaper['error'])[:200])
-    if reaper.get('terminated'):
-        mc.alert('reaper:terminated:%s' % reaper.get('last_run_utc'), 'Lambda reaper (task ShimmerLoopReaper) '
-                 'terminated %d machine(s) at %s: %s.' % (len(reaper['terminated']), reaper.get('last_run_utc'),
-                                                          str(reaper['terminated'])[:300]), every=10 ** 9)
-    chain = chain_check()
     try:
         import sync_watch
         sync = sync_watch.check()['result']        # its own trace line (mechanism sync_watch)
@@ -270,14 +176,20 @@ def main(argv=None):
         promise = promise_watch.check()['result']      # its own trace line (mechanism promise_watch)
     except Exception as exc:  # noqa: BLE001 - the watchdog's own line is still written
         promise = 'error %s: %s' % (type(exc).__name__, str(exc)[:200])
-    mc.trace(NAME, 'alert' if overdue or reaper.get('error') or chain['late'] else 'ok', overdue=overdue,
-             alert_written=written, mechanisms=rows, reaper=reaper, launch_chain=chain, sync_watch=sync,
-             handback_watch=handback, promise_watch=promise)
+    try:                      # the RunPod watchman's own heartbeat, read from the records only (no RunPod call)
+        sys.path.append(str(Path(__file__).resolve().parents[1] / 'runpod'))
+        import rp_watch
+        runpod = rp_watch.check(rp_watch.core.Ctx(private=mc.PRIVATE))['result']
+    except Exception as exc:  # noqa: BLE001 - the watchdog's own line is still written
+        runpod = 'error %s' % type(exc).__name__
+        mc.alert('runpod:watch', 'The RunPod watchman could not be checked (%s).' % type(exc).__name__)
+    mc.trace(NAME, 'alert' if overdue else 'ok', overdue=overdue,
+             alert_written=written, mechanisms=rows, sync_watch=sync,
+             handback_watch=handback, promise_watch=promise, runpod=runpod)
     if args.print:
         for n, r in rows.items():
             print('%-17s %-8s last %-25s age_min %-8s %s' % (n, 'OVERDUE' if r['overdue'] else 'ok', r['last'],
                                                              r['age_min'], r['note']))
-        print('launch chain: %d late, started pid %s, errors %s' % (len(chain['late']), chain['started'], chain['errors']))
     return 0
 
 

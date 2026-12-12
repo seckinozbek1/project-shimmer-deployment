@@ -1,0 +1,16 @@
+{
+ "launch_id": "smoke-c-1",
+ "kind": "smoke",
+ "gpu": "NVIDIA RTX PRO 4000 Blackwell",
+ "gpu_count": 1,
+ "image": "ubuntu@sha256:b7521181b30c566b297c6b60a0a59124213353c05552c67c76285ffef2866486",
+ "disk_gb": 10,
+ "minutes": 10,
+ "max_usd_per_gpu_hour": 0.58,
+ "cost_cap_usd": 1.0,
+ "workload_sha256": "114574c2b5605305228df814d5be1da6d37a1ac2ba2514d8005ba5fd64a96f17",
+ "command": [
+  "sleep",
+  "3600"
+ ]
+}

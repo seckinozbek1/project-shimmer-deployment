@@ -633,6 +633,15 @@ class CallResult:
     error: str = ""
 
 
+def chat_template_applies(wrapper, tok):
+    """Whether a local call is sent in its model's own chat template: always when the tokenizer
+    carries one (an instruct model given bare text runs on past its answer: the clean install
+    check of 11 December 2026, every reply at its cap), and always on the routes that require it
+    (_optimized_semantics), where a missing template then refuses the call. A tokenizer with no
+    template takes the bare text, and the record says so (chat_template_applied)."""
+    return bool(getattr(wrapper, "_optimized_semantics", False)) or bool(getattr(tok, "chat_template", None))
+
+
 @dataclass
 class AgentWrapper:
     name: str
@@ -1036,7 +1045,7 @@ class AgentWrapper:
         except Exception as e:
             r = CallResult("qwen_local", model_id, "", ok=False, error=f"qwen load failed: {e}")
             _record_cost(r); return r
-        template_applied = bool(getattr(self, "_optimized_semantics", False))
+        template_applied = chat_template_applies(self, tok)
         if template_applied:
             if not getattr(tok, "chat_template", None):
                 raise ValueError("Configured local tokenizer has no chat template")
@@ -1218,10 +1227,10 @@ class AgentWrapper:
         `system`, when given, is sent as the system turn of the native chat
         template with `prompt` as the user turn: the shape the tuned Producer was
         evaluated on (config/compact_extraction_prompt.json). Without it the whole
-        prompt is one user turn, exactly as before."""
+        prompt is one user turn of the model's chat template (chat_template_applies)."""
         _t0 = time.perf_counter()
-        template_applied = bool(getattr(self, "_optimized_semantics", False))
-        if system is not None and not template_applied:
+        native = bool(getattr(self, "_optimized_semantics", False))
+        if system is not None and not native:
             raise ValueError("A system message needs the native chat template")
         _sent = {}
         def _record_cost(r):
@@ -1255,13 +1264,14 @@ class AgentWrapper:
             r = CallResult(self.backend, model_id, "", ok=False, error=f"vllm route: {e}")
             _record_cost(r); return r
         if routed:
-            r = self._vllm_call(prompt, system, max_new_tokens, decoding, template_applied, _sent, model_id)
+            r = self._vllm_call(prompt, system, max_new_tokens, decoding, native, _sent, model_id)
             _record_cost(r); return r
         try:
             tok, mdl = self._load_local(model_id)
         except Exception as e:
             r = CallResult(self.backend, model_id, "", ok=False, error=f"local model load failed: {e}")
             _record_cost(r); return r
+        template_applied = chat_template_applies(self, tok)
         if template_applied:
             if not getattr(tok, "chat_template", None):
                 raise ValueError("Configured local tokenizer has no chat template")

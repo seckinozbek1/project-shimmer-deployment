@@ -3,10 +3,11 @@
 
     py -3.12 -X utf8 tools/loop/graceful_stop.py              # dry run: prints what it would do, changes nothing
     py -3.12 -X utf8 tools/loop/graceful_stop.py --execute    # disables the `stop` tasks of config/graceful_stop.json
-    py -3.12 -X utf8 tools/loop/graceful_stop.py --resume     # re-enables exactly the tasks GRACEFUL_STOP.json disabled
+    py -3.12 -X utf8 tools/loop/graceful_stop.py --resume     # re-enables exactly the tasks GRACEFUL_STOP.json disabled,
+                                                              # never one the config's `retired` list names
 
 Only `schtasks /query` and `schtasks /change /tn <name> /disable|/enable` are ever run. It never kills a process,
-never ends an instance (a running machine is left to its deadline and the reaper) and never touches a tag or a
+never ends a rented machine (a running one is left to the RunPod watchman) and never touches a tag or a
 staged bundle. Idempotent: a task already disabled is not touched, and a second --execute changes nothing.
 GRACEFUL_STOP.json records the time, each task it disabled with its prior state, the open ledger launches and a
 re-enable command per task; one line goes to the top of ALERT.md.
@@ -99,7 +100,8 @@ def stop(config, runner, private, execute, alert=None, out=print):
     active = record if record and record.get('status') == 'stopped' else None
     ours = {d['task']: d for d in (active or {}).get('disabled', [])}
     changes, notes = [], []
-    for name in config['stop']:
+    retired = set(config.get('retired', []))
+    for name in [n for n in config['stop'] if n not in retired]:
         state = task_state(name, runner)
         if state is None:
             notes.append('%s: not found' % name)
@@ -127,25 +129,34 @@ def stop(config, runner, private, execute, alert=None, out=print):
         disabled = list(ours.values()) + done
         write_record(private, {'status': 'stopped', 'time': mc.iso(), 'disabled': disabled, 'kept': config.get('keep', []),
                                'open_launches': open_launches(read_rows(private))})
-        alert('graceful_stop', 'GRACEFUL STOP: disabled %s; running machines left to their deadlines and the reaper; '
+        alert('graceful_stop', 'GRACEFUL STOP: disabled %s; running machines left to the RunPod watchman; '
               'tools/loop/graceful_stop.py --resume re-enables them' % ', '.join(c['task'] for c in done), every=0)
     return done
 
 
-def resume(runner, private, out=print):
+def resume(runner, private, out=print, retired=None):
+    """Re-enable the tasks the record disabled, except the `retired` ones of config/graceful_stop.json (an unreadable
+    config raises: nothing is re-enabled on an unknown list). A retired task is left disabled and noted in the record."""
+    retired = set(load_config()['retired'] if retired is None else retired)
     record = read_record(private)
     if not record or record.get('status') != 'stopped':
         out('nothing to resume: no active GRACEFUL_STOP.json')
         return []
-    done = []
+    done, left = [], [d['task'] for d in record['disabled'] if d['task'] in retired]
+    for name in left:
+        out('%s: retired, left disabled' % name)
     for d in record['disabled']:
+        if d['task'] in retired:
+            continue
         rc, _ = runner(['/change', '/tn', d['task'], '/enable'])
         out('%s %s' % ('re-enabled' if rc == 0 else 'FAILED to re-enable', d['task']))
         if rc == 0:
             done.append(d['task'])
-    record['status'] = 'resumed' if len(done) == len(record['disabled']) else 'stopped'
-    record['disabled'] = [d for d in record['disabled'] if d['task'] not in done]
+    record['status'] = 'resumed' if len(done) + len(left) == len(record['disabled']) else 'stopped'
+    record['disabled'] = [d for d in record['disabled'] if d['task'] not in done + left]
     record.setdefault('resumed', []).extend(done)
+    if left:
+        record.setdefault('left_retired', []).extend(left)
     record['resumed_at'] = mc.iso()
     write_record(private, record)
     return done

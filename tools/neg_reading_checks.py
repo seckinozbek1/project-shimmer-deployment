@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Checks 697, 698 and 699 (NEG-READING-A, beta item 18, #326; D-929, D-930): the negotiation scorers' reading
-self-check and oddity alarm (tools/neg_reading_check.py), and the launch chain's refusal of a measurement folder
-without its own reading check that runs and passes (tools/loop/launch_chain.py).
+"""Checks 697 and 699 (NEG-READING-A, beta item 18, #326; D-929, D-930): the negotiation scorers' reading
+self-check and oddity alarm (tools/neg_reading_check.py). Check 698, the launch chain's refusal of a measurement
+folder without its own reading check, went with the chain (scripts/archived/launch_chain.py, 10 December 2026).
 
 697, the advisor scorer (tools/score_neg_advisor.py, not edited), on the invented item of
 config/neg_reading_sample.json (no real item, key or reply, no model, nothing launched):
@@ -20,12 +20,6 @@ config/neg_reading_sample.json (no real item, key or reply, no model, nothing la
      reading_check PASS, and a wrong sample or a system arm over half writes no score; --set=PATH sets the stop
      folder.
 Neutralised eight times, each must fail, restored and passing again.
-
-698, on fixture launch folders in a temporary directory (no launch.py run, no ledger read): a chain.json declaring
-"measurement": true loads only when "reading_check" names a non-empty Python file of the folder; that file is
-run before every launch of the folder's steps (launch_step, its other calls replaced by fixtures) and must exit 0
-with PASS on its last line, else the step is held as a failed preflight; a chain.json not declaring it loads and
-launches as before. Neutralised four times.
 
 699, the movement scorer (tools/score_negotiation.py, not edited): its reading check (reply texts through
 reread_replies.negotiation_rows and reply_answers, gap rows through system_label) holds on the sample, stops on a
@@ -337,104 +331,6 @@ def neutralisers_697():
     ]
 
 
-# ---------------------------------------------------------------- 698
-
-def _lc():
-    import launch_chain
-    return launch_chain
-
-
-PASSING = "print('reading check: 3 of 3')\nprint('PASS')\n"
-FAILING = "import sys\nprint('FAIL')\nsys.exit(1)\n"
-SILENT = "x = 1\n"
-CHAIN = {"chain": 1, "steps": [{"step": "seal", "kind": "ledger", "purpose": "fixture-seal"}]}
-VARIANTS = (("not declared", {}, None), ("declared false", {"measurement": False}, None),
-            ("measurement with its reading check", {"measurement": True, "reading_check": "reading_check.py"},
-             ("reading_check.py", PASSING)),
-            ("measurement naming no reading check", {"measurement": True}, None),
-            ("measurement naming a missing file", {"measurement": True, "reading_check": "reading_check.py"}, None),
-            ("measurement naming a folder", {"measurement": True, "reading_check": "rc"}, ("rc/", "")),
-            ("measurement naming an empty file", {"measurement": True, "reading_check": "reading_check.py"},
-             ("reading_check.py", "")),
-            ("measurement naming a text file", {"measurement": True, "reading_check": "reading_check.txt"},
-             ("reading_check.txt", PASSING)),
-            ("measurement naming an absolute path", {"measurement": True, "reading_check": "C:/rc.py"}, None),
-            ("measurement naming a .. path", {"measurement": True, "reading_check": "../rc.py"}, None),
-            ("measurement not a boolean", {"measurement": "yes", "reading_check": "reading_check.py"},
-             ("reading_check.py", PASSING)),
-            ("measurement whose check fails", {"measurement": True, "reading_check": "reading_check.py"},
-             ("reading_check.py", FAILING)),
-            ("measurement whose check prints no PASS", {"measurement": True, "reading_check": "reading_check.py"},
-             ("reading_check.py", SILENT)))
-
-
-def _launch(lc, folder, chain):
-    """launch_step on the fixture folder with preflight passing, no archive problem and the ledger lock held
-    after it (so a step that passes every check is deferred, never launched): the trace actions."""
-    traced, waits = [], []
-    step = copy.deepcopy(chain["steps"][0])
-
-    def wait(*a, **k):
-        waits.append(True)
-        return len(waits) == 1          # free before preflight, held after it
-    with patched(lc, "call_launch", lambda *a, **k: (0, "", "")), patched(lc, "archive_problems", lambda f: None), \
-            patched(lc, "wait_ledger_lock", wait), \
-            patched(lc.mc, "trace", lambda name, action, **k: traced.append(action)), \
-            patched(lc.mc, "alert", lambda *a, **k: None):
-        started = lc.launch_step(folder, step, {}, chain)
-    return {"started": started, "traced": traced}
-
-
-def observe_698():
-    lc = _lc()
-    out = {}
-    with tempfile.TemporaryDirectory() as td:
-        for n, (name, extra, made) in enumerate(VARIANTS):
-            folder = Path(td) / ("F%d" % n)
-            folder.mkdir()
-            (folder / "launch.py").write_text("PURPOSES = {'seal': 'fixture-seal'}\n", encoding="utf-8")
-            (folder / "chain.json").write_text(json.dumps(dict(CHAIN, **extra)), encoding="utf-8")
-            if made and made[0].endswith("/"):
-                (folder / made[0].rstrip("/")).mkdir()
-            elif made:
-                (folder / made[0]).write_text(made[1], encoding="utf-8")
-            try:
-                chain = lc.load_chain(folder)
-            except lc.ChainError as exc:
-                out[name] = "refused" + (" (NEG-READING-A)" if "NEG-READING-A" in str(exc) else "")
-                continue
-            launch = _launch(lc, folder, chain)
-            out[name] = "held" if "preflight_failed" in launch["traced"] else (
-                "would launch" if "deferred" in launch["traced"] else "other: %s" % launch)
-    return out
-
-
-def expected_698():
-    return {"not declared": "would launch", "declared false": "would launch",
-            "measurement with its reading check": "would launch",
-            "measurement naming no reading check": "refused (NEG-READING-A)",
-            "measurement naming a missing file": "refused (NEG-READING-A)",
-            "measurement naming a folder": "refused (NEG-READING-A)",
-            "measurement naming an empty file": "refused (NEG-READING-A)",
-            "measurement naming a text file": "refused (NEG-READING-A)",
-            "measurement naming an absolute path": "refused", "measurement naming a .. path": "refused",
-            "measurement not a boolean": "refused",
-            "measurement whose check fails": "held", "measurement whose check prints no PASS": "held"}
-
-
-def neutralisers_698():
-    lc = _lc()
-    return [
-        ("load_chain checks the reading check", lambda: patched(lc, "check_reading_check", lambda folder, chain: None)),
-        ("the reading check must be a non-empty file of the folder", lambda: with_source(
-            lc, "check_reading_check", "or path.stat().st_size == 0", "")),
-        ("the reading check is run before every launch", lambda: with_source(
-            lc, "launch_step", "    reading = reading_check_problem(folder, chain)\n", "    reading = None\n")),
-        ("its last line must say PASS", lambda: with_source(
-            lc, "reading_check_problem", "if done.returncode != 0 or 'PASS' not in last:", "if done.returncode != 0:")),
-    ]
-
-
 # ---------------------------------------------------------------- 699
 
 KEYS6 = [{"case_id": "c%d" % (i // 3), "issue_id": "i%d" % i, "rounds": [1, 2], "label": lab}
@@ -507,13 +403,11 @@ def neutralisers_699():
     ]
 
 
-PROOFS = {697: (observe_697, expected_697, neutralisers_697), 698: (observe_698, expected_698, neutralisers_698),
+PROOFS = {697: (observe_697, expected_697, neutralisers_697),
           699: (observe_699, expected_699, neutralisers_699)}
 SAYS = {697: "the advisor scorer reads a known sample first (M1, M4, M10 rows and counts) and stops on any difference "
              "or a bad sample; over half not answered for a reading reason is 'okuma hatası olabilir' and no score; "
              "otherwise report()'s figures unchanged, also through the real main",
-        698: "a launch folder declaring a measurement is refused whole without a non-empty Python reading check, and "
-             "held unless that check runs and prints PASS before each launch",
         699: "the movement scorer reads a known sample first and stops on a wrong label; over half held unread is "
              "'okuma hatası olabilir' and no score"}
 

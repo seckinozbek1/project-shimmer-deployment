@@ -1,0 +1,41 @@
+{
+  "dataset": "uk_lords_3737",
+  "document_id": "uk-bill-3737",
+  "shares_its_document_with": "uk_pbc_3737",
+  "bill_id": 3737,
+  "bill_title": "Employment Rights Bill",
+  "third_reading_stage_id": 20155,
+  "hansard": {"search_term": "Employment Rights Bill", "title_contains": "Employment Rights Bill", "section": "Lords Chamber", "house": "Lords"},
+  "later_hansard": {"start": "2025-09-03", "end": "2025-12-16"},
+  "stages": [
+    {
+      "stage": "committee",
+      "stage_id": 19806,
+      "print_before": {"label": "HL Bill 81 (as brought from the Commons)", "url": "https://bills-api.parliament.uk/api/v1/Publications/59737/Documents/6211/Download"},
+      "print_after": {"label": "HL Bill 113 (as amended in Committee)", "url": "https://bills-api.parliament.uk/api/v1/Publications/61705/Documents/6761/Download"},
+      "print_report": {"label": "HL Bill 129 (as amended on Report)", "url": "https://bills-api.parliament.uk/api/v1/Publications/62392/Documents/6973/Download"},
+      "hansard": {"start": "2025-04-29", "end": "2025-06-24"}
+    },
+    {
+      "stage": "report",
+      "stage_id": 20039,
+      "print_before": {"label": "HL Bill 113 (as amended in Committee)", "url": "https://bills-api.parliament.uk/api/v1/Publications/61705/Documents/6761/Download"},
+      "print_after": {"label": "HL Bill 129 (as amended on Report)", "url": "https://bills-api.parliament.uk/api/v1/Publications/62392/Documents/6973/Download"},
+      "hansard": {"start": "2025-07-14", "end": "2025-07-23"}
+    }
+  ],
+  "parties": {
+    "Conservative": "opposition (Conservative)",
+    "Liberal Democrat": "Liberal Democrat",
+    "Crossbench": "crossbench",
+    "Bishops": "bishop",
+    "Non-affiliated": "non-affiliated",
+    "Green Party": "other party",
+    "Plaid Cymru": "other party",
+    "Democratic Unionist Party": "other party",
+    "Ulster Unionist Party": "other party"
+  },
+  "name_places": true,
+  "titles": ["Earl", "Marquess", "Duke", "Countess", "Marchioness", "Duchess", "Viscountess"],
+  "not_people": ["liverpool", "birmingham", "leeds", "york", "oxford", "cambridge", "grace", "lordships", "lordship", "railway", "heritage", "dad", "media", "nurse", "my", "we"]
+}

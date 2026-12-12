@@ -6,7 +6,7 @@
 
 Read only, from the loop's records in the main checkout (tools/loop/shared_paths.py, SHIMMER_MAIN_CHECKOUT):
 the planned steps (read with promise_watch's reader and its existence checks), the v1.05 plan's part ids, the
-reaper's spend reading against the cap in config/loop_spend_limits.json, the backup coverage result file when the
+RunPod ledger's spend against the limit in config/runpod_limits.json, the backup coverage result file when the
 lead saved one, the newest bars table, the open questions in FOR_SECKIN (a heading whose title starts with SORU,
 inside the window, with no answer line and no entry in panel_answers.json), and the usage reading. Every record
 and target is named in config/panel_status.json. It writes only into its out folder (default
@@ -189,13 +189,24 @@ def bar(name, value, target, percent, text):
             'metin': text}
 
 
-def spend_bar(main, cfg):
-    limits = read_json(Path(main) / cfg['records']['spend_limits']) or {}
-    status = read_json(Path(main) / cfg['records']['reaper_status']) or {}
+def rented_spend(main, cfg):
+    """(spent, limit) in USD for rented machines, from the RunPod ledger and the owner's limits file (Lambda is
+    retired, D-1433, and its reaper's reading no longer moves). ValueError when either cannot be read."""
+    sys.path.insert(0, str(HERE.parent / 'runpod'))
+    import rp_core
+    ctx = rp_core.Ctx(private=Path(main) / Path(cfg['records']['runpod_private']),
+                      limits=Path(main) / cfg['records']['runpod_limits'])
     try:
-        cap = float(limits['remaining_baseline_usd']) + float(limits['remaining_limit_usd'])
-        spent = float(status['total_spend_usd'])
-    except (KeyError, TypeError, ValueError):
+        limits = rp_core.limits(ctx)
+        return rp_core.spent_usd(ctx, limits, rp_core.view(ctx)), float(limits['hard_limit_usd'])
+    except (rp_core.Refused, rp_core.LedgerError) as exc:
+        raise ValueError(str(exc)) from None
+
+
+def spend_bar(main, cfg):
+    try:
+        spent, cap = rented_spend(main, cfg)
+    except ValueError:
         return bar('Harcama', None, None, 0, 'Harcama kaydı okunamadı.')
     return bar('Harcama', round(spent, 2), cap, 100.0 * spent / cap,
                '%s USD harcandı. Sınır %s USD. Kalan %s USD.' % (num(spent), num(cap, 0), num(cap - spent)))
@@ -301,16 +312,13 @@ def usage_line(main, cfg, tz=None):
 
 
 def money(main, cfg):
-    """Spent and left of the capped budget, the remaining forecast per version, storage not yet in a budget."""
-    limits = read_json(Path(main) / cfg['records']['spend_limits']) or {}
-    status = read_json(Path(main) / cfg['records']['reaper_status']) or {}
+    """Spent and left of the rented-machine limit, the remaining forecast per version, storage not yet in a budget."""
     out = {'satirlar': []}
     try:
-        cap = float(limits['remaining_baseline_usd']) + float(limits['remaining_limit_usd'])
-        spent = float(status['total_spend_usd'])
-        out['satirlar'].append('Ortak bütçe %s USD. Harcanan %s USD. Kalan %s USD.' % (num(cap, 0), num(spent),
+        spent, cap = rented_spend(main, cfg)
+        out['satirlar'].append('Kiralık makine bütçesi %s USD. Harcanan %s USD. Kalan %s USD.' % (num(cap, 0), num(spent),
                                                                                        num(cap - spent)))
-    except (KeyError, TypeError, ValueError):
+    except ValueError:
         out['satirlar'].append('Harcama kaydı okunamadı.')
         cap = spent = None
     path = newest(main, cfg['records']['spend_list_glob'])
@@ -572,9 +580,14 @@ def make_fixture(root):
     (priv / 'V105_PLAN_20261119.md').write_text(
         '# plan\n| Sub-step | Start |\n|---|---|\n| A1 Speed | x |\n| A2 vLLM | x |\n| C1 Design | x |\n'
         '| E1 Merge | x |\n', encoding='utf-8')
-    (root / 'config' / 'loop_spend_limits.json').write_text(json.dumps(
-        {'remaining_baseline_usd': 197.0, 'remaining_limit_usd': 203.0}), encoding='utf-8')
-    (priv / 'reaper_status.json').write_text(json.dumps({'total_spend_usd': 309.5772}), encoding='utf-8')
+    (root / 'config' / 'runpod_limits.json').write_text(json.dumps(
+        {'hard_limit_usd': 400, 'launches_enabled': False, 'max_open_launches': 3, 'smoke_max_usd': 5,
+         'smoke_max_minutes': 60, 'smoke_max_gpus': 1, 'smoke_min_replies': 3, 'smoke_limits': {},
+         'container_disk_usd_per_gb_month': 0.1, 'declared_network_volumes': []}), encoding='utf-8')
+    (priv / 'runpod').mkdir()
+    (priv / 'runpod' / 'ledger.jsonl').write_text(json.dumps(
+        {'event': 'opened', 'launch_id': 'opened', 'time_utc': '2026-11-01T00:00:00+00:00', 'usd': 309.5772}) + '\n',
+        encoding='utf-8')
     (priv / 'backup_coverage_last.json').write_text(json.dumps(
         {'parts': [{'status': 'COVERED'}, {'status': 'COVERED'}, {'status': 'STALE'}, {'status': 'COVERED'}]}),
         encoding='utf-8')
@@ -652,7 +665,7 @@ def proof():
     assert (status['kalite']['karsilanan'], status['kalite']['karsilanmayan'], status['kalite']['olculemeyen']) == (1, 1, 1)
     assert status['kullanim'] == 'Haftalık kullanım yüzde 47. Sıfırlanma: 25 Kasım 2026 saat 11:00.', status['kullanim']
     para = status['para']['satirlar']
-    assert para[0] == 'Ortak bütçe 400 USD. Harcanan 309,58 USD. Kalan 90,42 USD.', para
+    assert para[0] == 'Kiralık makine bütçesi 400 USD. Harcanan 309,58 USD. Kalan 90,42 USD.', para
     assert 'Sürüm 1.0 için kalan tahmin 45,65 USD.' in para and 'Sürüm 1.05 için kalan tahmin 32,83 USD.' in para
     assert 'Tahminlerden sonra pay 11,94 USD.' in para, para
     assert 'Depolama aylık yaklaşık 17,65 USD; henüz bir bütçeye bağlanmadı.' in para, para
@@ -685,6 +698,10 @@ def proof():
             assert not rx.search(t), (rx.pattern, t)
     assert any(c in ''.join(texts) for c in 'çğıöşüİ')
     assert all(n < 20000 for n in sizes.values()), sizes
+    with tempfile.TemporaryDirectory() as tmp:      # no ledger to read: said so, never a zero spend
+        bare = Path(tmp)
+        assert spend_bar(bare, cfg)['metin'] == 'Harcama kaydı okunamadı.', spend_bar(bare, cfg)
+        assert money(bare, cfg)['satirlar'][0] == 'Harcama kaydı okunamadı.'
     o = status['oturumlar']
     assert (o['taken'], o['refused'], o['taken_names']) == (1, 1, ['lead']), o
     assert o['refused_files'] == [{'name': 'other.json', 'reason': 'project is not this repository'}], o

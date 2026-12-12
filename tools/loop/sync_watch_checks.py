@@ -318,9 +318,9 @@ def neutralise_issue_sweep_due():
 
 
 MILESTONES = [{'title': 'v1.0-alpha', 'open_issues': 4, 'closed_issues': 11, 'description': 'not read'},
-              {'title': 'v1.0-beta', 'open_issues': 7, 'closed_issues': 2},
-              {'title': 'v1.0', 'open_issues': 9, 'closed_issues': 0},
-              {'title': 'v1.1', 'open_issues': 3, 'closed_issues': 1}]
+              {'title': 'research preview', 'open_issues': 0, 'closed_issues': 2},
+              {'title': 'beta', 'open_issues': 9, 'closed_issues': 0},
+              {'title': '1.0', 'open_issues': 3, 'closed_issues': 1}]
 
 
 class FakeGhApi(Fake):
@@ -353,9 +353,10 @@ def observe_sweep_record():
 
 def expected_sweep_record():
     at = NOW.isoformat(timespec='seconds')
-    return [({'v1.0-alpha': {'open': 4, 'closed': 11}, 'v1.0-beta': {'open': 7, 'closed': 2},
-              'v1.0': {'open': 9, 'closed': 0}, 'v1.1': {'open': 3, 'closed': 1}},
-             'GitHub taraması: 5 konu kapandı, 3 güncellendi; açık: v1.0-alpha 4, v1.0-beta 7, v1.0 9, v1.1 3',
+    return [({'v1.0-alpha': {'open': 4, 'closed': 11}, 'research preview': {'open': 0, 'closed': 2},
+              'beta': {'open': 9, 'closed': 0}, '1.0': {'open': 3, 'closed': 1}},
+             'GitHub taraması: 5 konu kapandı, 3 güncellendi; açık: v1.0-alpha 4, research preview 0, '
+             'Transition: backups, cleanup and RunPod setup -, beta 9, 1.0 3',
              {'open': 4, 'closed': 11, 'at': at}, 3,
              ['repos/seckinozbek1/project-shimmer-deployment/milestones?state=all&per_page=100'], None, False),
             (None, None, None, None, [], 'no record', False)]

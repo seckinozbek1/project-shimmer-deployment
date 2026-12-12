@@ -1,0 +1,82 @@
+{
+ "version": 2,
+ "note": "The jury of the general output quality gate (tools/runpod_jobs/pod_jury.py): open models of two families, neither in barred_families, both licensed for commercial use with no added use terms, both 4-bit and run one at a time on one 48 GB card. Every file is held to its SHA-256. Their verdicts are figures only: they never choose, weight or correct training data. tools/runpod_jobs/jury_ask.py refuses at load any juror of a barred family (barred_families_note), on the laptop (rp_jury.py) and on the pod alike.",
+ "barred_families": {
+  "Qwen": {"aliases": ["qwen", "qwq"], "why": "the writer: config/final_models.json producer (unsloth/Qwen2.5-7B-Instruct-bnb-4bit), the base producer and every adapter on it"},
+  "Mistral": {"aliases": ["mistral", "mixtral", "ministral", "codestral", "mathstral", "magistral", "devstral", "pixtral"], "why": "the training reasons' writer: config/output_quality_ogl.json reason (unsloth/Mistral-Small-24B-Instruct-2501-bnb-4bit)"}
+ },
+ "barred_families_note": "a juror is refused when its family, its model_id or its base_model holds a barred family's name or any of its aliases (letter case aside). The bar is cross-checked at every load, on the laptop and on the pod: the writer of config/final_models.json and the reason model of config/output_quality_ogl.json must each fall under a barred family by the same aliases, or no jury sits",
+ "barred_families_source": "G-20261212-1045 (Seckin), D-1480: no judge of the writer's family or of a training-reason writer's family; open models only; a licence that allows commercial use without extra use terms; Claude never writes a target",
+ "jurors": [
+  {
+   "name": "phi-4",
+   "model_id": "unsloth/phi-4-bnb-4bit",
+   "revision": "098ea917f967c8811e6f579cc38872b2bf3d4bf4",
+   "base_model": "microsoft/phi-4",
+   "family": "Phi",
+   "license": "MIT",
+   "why": "already pinned: the light-run pin holds these very files",
+   "files": {
+    "config.json": {"bytes": 1397, "sha256": "3865f0735d81be219f54d099bf7d4184f5977c8aed250d848a1f9845ec75591a"},
+    "generation_config.json": {"bytes": 170, "sha256": "0a33bb8573616cbff23a10754a17e9d538d0c8cf89d948627cc4a7fa6127cf17"},
+    "merges.txt": {"bytes": 916646, "sha256": "b6fe424e334903f7fb84d3a106d9730455f4744b9fe3c21ee136d97a00e72502"},
+    "model-00001-of-00002.safetensors": {"bytes": 4977149239, "sha256": "94da4e00fe291f8318b042f74f97109baf7beee5ea20518e3a706b1aa2c9849b"},
+    "model-00002-of-00002.safetensors": {"bytes": 4111516960, "sha256": "f354deb13a5e3f3e015c2426c35d015335620f6e5639f80d0a4b27b7dc73ee05"},
+    "model.safetensors.index.json": {"bytes": 165383, "sha256": "32d1402089bc000c21705dd42939fd3d01c1075525c3b9d39dffd5945d5ab651"},
+    "special_tokens_map.json": {"bytes": 570, "sha256": "2bdeffad93c9a81490776931af543a7f7ab66b7812c5677f735f66dc2794c247"},
+    "tokenizer.json": {"bytes": 7153264, "sha256": "dd21124d96954e8a185367ef6b14bc09639855d4674cf4c5b0e0eb346651afc4"},
+    "tokenizer_config.json": {"bytes": 17989, "sha256": "dfede7fedd1e03c42487536fe51abfa52d630af871badac4ce35411ff0c54d4e"},
+    "vocab.json": {"bytes": 1612637, "sha256": "741943243bd0035a8082ef0ccc09ef62e7ce7ec2f2f053aeedd808dba1c2ffc5"}
+   }
+  },
+  {
+   "name": "glm-4-32b",
+   "model_id": "unsloth/GLM-4-32B-0414-unsloth-bnb-4bit",
+   "revision": "6ed5c70867677a28a64899230ec5e5157f6de300",
+   "base_model": "zai-org/GLM-4-32B-0414",
+   "family": "GLM",
+   "license": "MIT",
+   "license_source": "the model card's license field (mit) at this revision and at the base model's revision 077b5c2f5c43bd3239fd605a0600229e8facbd4a, whose LICENSE file is the plain MIT text; neither gated; no use policy or other terms on either card. Read from the public hub on 12 December 2026",
+   "prompt_tail": "\n",
+   "prompt_tail_note": "its chat template ends the turn at <|assistant|> and its replies open with a new line, so the first word is read after that line (tokenizer.json at this revision: Yes, No, A and B are one token each, the new line another)",
+   "why": "32 billion weights, a family that is neither the writer's (Qwen) nor the training reasons' writer's (Mistral), MIT with no added terms, 20.2 GB in 4-bit (the unsloth dynamic 4-bit, one MLP block kept in 16-bit), loaded by the pinned transformers 4.51.3 (models/glm4 is in that wheel) and bitsandbytes 0.48.2, so it sits on one 48 GB A40 with room for the prompt. Chosen over OLMo 2 32B Instruct (Apache-2.0, but its card adds the Gemma Terms of Use and research and educational use): docs/loop/stages/drafts/TIER0_JUDGE_SWAP_20261212.md. Hashes read from the public hub on 12 December 2026 at this revision: the large files' from the hub's own record, the small files' from the files fetched",
+   "files": {
+    "chat_template.jinja": {"bytes": 1015, "sha256": "db700f25fa300e53634c6fc78dee86b7fbd6d27e624edb855b18a4078c83a822"},
+    "config.json": {"bytes": 1286, "sha256": "44d1ac0efd3a22e4b733ff38eee1595eb42cd7c67667b2f5c0a5d13ab12904d6"},
+    "generation_config.json": {"bytes": 183, "sha256": "19233002078205487e12b949a039b51e1c765c73b942163b9780aac1377a98f7"},
+    "model-00001-of-00005.safetensors": {"bytes": 4999856548, "sha256": "1b76c84b5a52893c480ba68855327881b685900614c7461d5ffdafc410a42b82"},
+    "model-00002-of-00005.safetensors": {"bytes": 4953907523, "sha256": "49d57d7c80b4963b3eb8eda531df80e91af44039b6b44b31845064b5a461d471"},
+    "model-00003-of-00005.safetensors": {"bytes": 4934432144, "sha256": "0d3bce5ace9bd1c1198e1d991383edbdcf06f909deae7abc3c59e57ed4b1d52e"},
+    "model-00004-of-00005.safetensors": {"bytes": 3446478286, "sha256": "6a1ca95ed98f99bf5079df7b437063c89a734f928d7a8c86caec5cf724497611"},
+    "model-00005-of-00005.safetensors": {"bytes": 1862271104, "sha256": "a2e05c3e233dff948f45ee9f6e3d545a5713b24535d22888831393e432e62b36"},
+    "model.safetensors.index.json": {"bytes": 229900, "sha256": "9318d73f32f00edaa8e08cce0be85b357a43e59fff89f0546b5468837402042d"},
+    "special_tokens_map.json": {"bytes": 589, "sha256": "09ff201325a2e0f01c95ceea58f4bbaa87684f88263477fa6e075cd1305b9422"},
+    "tokenizer.json": {"bytes": 19966496, "sha256": "76ebeac0d8bd7879ead7b43c16b44981f277e47225de2bd7de9ae1a6cc664a8c"},
+    "tokenizer_config.json": {"bytes": 4380, "sha256": "c0348e28050924068f447181d456a0108d6a70ae5c08bc2ba2fadc7e1615dde6"}
+   }
+  }
+ ],
+ "retired": [
+  {
+   "name": "mistral-small",
+   "model_id": "unsloth/Mistral-Small-24B-Instruct-2501-bnb-4bit",
+   "revision": "cb4e166b818799cd769592eed8f7142ceab779ca",
+   "family": "Mistral",
+   "license": "Apache-2.0",
+   "why": "24 billion weights, ungated, fits the card. Preferred to the OLMo 2 of 7 billion declared elsewhere in config/: that one is under a third the size and no hashes of its files are kept, and its model card adds other terms of use to its license. Hashes read from the public hub on 11 December 2026 at this revision",
+   "files": {
+    "config.json": {"bytes": 1310, "sha256": "35ec63ccbfa740611c266a44e669303fca5d36b9d81b36983b29d3058dd3e56b"},
+    "generation_config.json": {"bytes": 205, "sha256": "0ecff100104de7c168bbd9aefb9441cf4a65ec65afabbe2ec0432b3cc255abd9"},
+    "model-00001-of-00003.safetensors": {"bytes": 4983049312, "sha256": "2d4bccd6147226001fda8655ecdbe69226e1301be128ded4e4cad91c33620ef3"},
+    "model-00002-of-00003.safetensors": {"bytes": 4987974533, "sha256": "8c55b17dfe3b3b49d70deb7283b290569e7d3e78a593b53bf12093a694eeae7a"},
+    "model-00003-of-00003.safetensors": {"bytes": 4182397551, "sha256": "79768f3a1b2d6b59b1db2e9073590ce837f6b7e5335422a9239be7c7e551829b"},
+    "model.safetensors.index.json": {"bytes": 165384, "sha256": "1efd733b50a527edb38321909ca8d67c7802881c699a55e17041bfc4b459cd36"},
+    "special_tokens_map.json": {"bytes": 21449, "sha256": "c98562eff7be177aafa0bf23cacb9c86549aef1c4c60e91931bded3d70fe6f8f"},
+    "tokenizer.json": {"bytes": 17078037, "sha256": "b76085f9923309d873994d444989f7eb6ec074b06f25b58f1e8d7b7741070949"},
+    "tokenizer_config.json": {"bytes": 199745, "sha256": "5f877cc54cc053e4800289c4c0e41e902b0c680ca53636ce29ad9f5d175d742f"}
+   },
+   "retired": "12 December 2026 (G-20261212-1045, D-1480): it wrote the training reasons (config/output_quality_ogl.json reason), so it may favour their style; its files stay pinned here for the reason job and for the record. Verdicts it gave (tier0-jury-1, tier0-jury-j2, tier0-jury-after-1, tier0-jury-r2-1) still score with tools/output_quality_jury.py, which reads jurors from the verdicts, never from this file; a report of the old jury is compared only with another of the same jurors."
+  }
+ ],
+ "retired_note": "jurors that no longer sit; jury_ask.py never seats them. pod_reason.py and tools/output_quality_ogl.py look up the reason model's pinned files here as well as among the jurors"
+}

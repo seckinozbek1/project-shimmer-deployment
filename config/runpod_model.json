@@ -1,0 +1,52 @@
+{
+ "version": 1,
+ "note": "What a model run on a RunPod machine may use: read by tools/runpod/rp_model.py (laptop) and pod_model.py (pod). Kept apart from the light-run pin, which describes the Lambda machine; everything else (weights, packages, code, settings) stays the pin's. Proposal of 10 December 2026: docs/loop/stages/drafts/RUNPOD_MODEL_TRIAL_20261210.md.",
+ "image": "python@sha256:fd3817f3a855f6c2ada16ac9468e5ee93e361005bd226fd5a5ee1a504e038c84",
+ "image_source": "Docker Hub library/python:3.12.3-slim-bookworm, linux/amd64, read 10 December 2026. Its Python is the pin's 3.12.3; the packages are installed on the pod from the pin's hash-locked list.",
+ "disk_gb": 60,
+ "min_cuda": "12.1",
+ "pick_max_usd_per_hour": 0.90,
+ "never_picked": {"NVIDIA L4": "about half the A10's memory speed: the two-document smoke may not end inside its hour"},
+ "floors": {
+  "run_gpu_total_bytes": 23000000000,
+  "run_gpu_free_bytes": 21474836480,
+  "min_cpu": 4,
+  "min_ram_bytes": 20000000000,
+  "run_ram_available_bytes": 16000000000,
+  "run_disk_free_bytes": 10000000000
+ },
+ "floors_source": "GPU figures are the Lambda pin's. RAM: in the 14 Lambda pipeline runs of 3 December 2026 the process peaked at 8.6 GB and the whole machine at 6.2 GB (model_telemetry.jsonl, every 2 seconds); 20 GB leaves room.",
+ "cards": {
+  "NVIDIA RTX A5000": "RTX A5000",
+  "NVIDIA GeForce RTX 3090": "RTX 3090",
+  "NVIDIA GeForce RTX 4090": "RTX 4090",
+  "NVIDIA L4": "L4",
+  "NVIDIA A40": "A40",
+  "NVIDIA RTX A6000": "RTX A6000",
+  "NVIDIA L40": "L40",
+  "NVIDIA L40S": "L40S"
+ },
+ "cards_note": "RunPod GPU id: the word its name must hold on the pod. Blackwell cards (RTX PRO 4000, 4500, 6000, RTX 5090) are left out on purpose: the pinned torch 2.5.1 with CUDA 12.1 has no code for them.",
+ "hub_revisions": {
+  "BAAI/bge-m3/model.safetensors": "9a0624b896d81da7492a910ffa53731274b6cf3d"
+ },
+ "hub_revisions_note": "Files that are not at the pinned revision on the hub (bge-m3's holds only the .bin form). This revision (refs/pr/130) holds the exact pinned bytes; the SHA-256 is the pin's as for every file.",
+ "built_on_pod": {
+  "requirement": "langdetect",
+  "wheel": "wheels/langdetect-1.0.9-py3-none-any.whl",
+  "url": "https://files.pythonhosted.org/packages/0e/72/a3add0e4eec4eb9e2569554f7c70f4a3c27712f40e3284d483e88094cc0e/langdetect-1.0.9.tar.gz",
+  "bytes": 981474,
+  "sha256": "cbc1fef89f8d062739774bd51eda3da3274006b3661d199c2655f6b3f6d605a0"
+ },
+ "built_on_pod_note": "The pinned langdetect wheel was built by us and is on no public index. The pod installs the public source package instead; the pin's hashes of all 69 installed files hold it to the same content (checked on the source package, 10 December 2026).",
+ "vllm": {
+  "on": false,
+  "note": "#264, the one switch: true makes a model run generate on vLLM where config/vllm_sites.json says wired (tools/runpod/pod_model.py: a second environment from the lock, one server a process). producer_decision is the recorded decision (D-NNN) that puts the producer and the bare model on vLLM (PREFILL-E); on without one is refused. disk_gb and min_cuda replace the two above while on. Not yet run on a machine.",
+  "producer_decision": null,
+  "lock": "benchmark/baselines/vllm_aux.lock",
+  "lock_sha256": "4819730a64e3a3e0c8d07fe2e592ee419fe14eb65fc0a05962aefbed5c6f1564",
+  "disk_gb": 90,
+  "min_cuda": "13.0",
+  "job": {"dtype": "float16", "producer_dtype": "bfloat16", "max_model_len": 32768, "gpu_memory_utilization": 0.7, "batch": 1, "batch_invariant": true, "request_seconds": 600}
+ }
+}

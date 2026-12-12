@@ -23,6 +23,13 @@ folder of external/s05 is its own part. Each file is covered when one of the two
     only the files of its own exact part (the part the line names): the archive of the loose files of a
     folder (`external/s05/(files)`, logged with source `external/s05`) never covers that folder's sub-parts
     (19 November 2026: it made external/s05/NIGHT_gpu_release, never backed up, look covered).
+(c) OneDrive (the changeover from Drive, 10 December 2026; both stores count, Drive exactly as before): a part's
+    newest `onedrive_archive` line in backup_log.jsonl, only when that line is verified true and its local
+    manifest copy exists with the logged SHA-256. A file is covered when that manifest holds its path with the
+    same size and modification time (the Drive rule); nothing is judged by time and no network call is made.
+    An unverified newest line, or one without its manifest, never counts, and the report says why. The report
+    also counts, per part, the live files absent from the manifest (files the archiver's key scan left out among
+    them): such a file stays a gap unless another backup holds it. `covered by` names the store or stores.
 
 No content of any file under the Drive folder is ever read here (D-763, 19 November 2026: Google Drive for
 desktop downloads a cloud-only file as soon as its content is read, and the old member listing of legacy
@@ -90,6 +97,7 @@ GIT_MAX = 50 * 1024 * 1024                     # backup_records stores nothing l
 MTIME_SLACK = 2.0                              # zip times have two-second steps
 CRED = ('.env', 'credential', 'api_key', 'secret', 'token', 'config.py', '.pem', '.key')
 DRIVE_TOOLS = ('drive_archive', 'drive_external', 'drive_backup')
+ONEDRIVE_TOOL = 'onedrive_archive'             # tools/loop/onedrive_archive.py's log lines
 LOOSE = '(files)'
 EXTRA_CONFIG = HERE.parents[1] / 'config' / 'backup_extra_roots.json'
 EXTRA_NS = 'roles'                             # every declared extra root is walked as roles/<folder>/...
@@ -201,7 +209,9 @@ class CoverageError(Exception):
 def default_paths(main=None, environ=None, config_path=None):
     main = Path(main) if main else shared_paths.main_checkout()
     return {'main': main, 'repo': main.parent / 'shimmer-history-backup' / 'records',
-            'drive': Path('G:/My Drive/Shimmer_backups'),
+            # Google Drive is no backup any more (Seckin, 11 December 2026, G-20261211-1848): a folder that
+            # never exists, so no archive there counts. --drive still names one for the fixtures.
+            'drive': main / 'output' / 'retired_google_drive',
             'log': main.joinpath('docs', 'loop', 'private', 'backup_log.jsonl'),
             'manifests': manifest_dir(main),
             'extra': extra_roots(main, environ, config_path)}
@@ -612,6 +622,55 @@ def drive_archives(lines, drive, main):
     return found
 
 
+def onedrive_newest(lines):
+    """{part: line} of the newest onedrive_archive line of each part, verified or not."""
+    out = {}
+    for line in lines:
+        if line.get('tool') != ONEDRIVE_TOOL or not line.get('part'):
+            continue
+        when = parse_time(line.get('time'))
+        if when is not None and (line['part'] not in out or when >= out[line['part']][0]):
+            out[line['part']] = (when, line)
+    return {part: line for part, (_, line) in out.items()}
+
+
+def onedrive_archive(line):
+    """(Archive, '') of an onedrive_archive log line that counts, else (None, why). Local files only: the line's
+    own verification and the local manifest copy, checked against the logged SHA-256."""
+    when = parse_time(line.get('time'))
+    if line.get('verified') is not True:
+        return None, 'newest upload not verified'
+    if (when is None or not str(line.get('file') or '').startswith('od:')
+            or not SHA256_HEX.fullmatch(str(line.get('sha256') or ''))):
+        return None, 'log line incomplete'
+    m = Path(str(line.get('manifest_local') or ''))
+    if not m.is_absolute() or not m.is_file():
+        return None, 'local manifest missing'
+    a = Archive(line, line['file'], when)
+    try:
+        if sha256_file(m) != line.get('manifest_sha256'):
+            return None, 'local manifest differs from the logged SHA-256'
+        a.members = {p: (s, float(t)) for p, (s, t) in read_manifest(m).items()}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, 'local manifest not readable'
+    a.how = 'manifest'
+    return a, ''
+
+
+def covered_by(files, full, partial):
+    """Which store holds a part: every store that alone holds all `files` (full {store: files held}), else the
+    stores that hold it only together, else those holding some of it."""
+    if not files:
+        return 'nothing to hold'
+    alone = [s for s, n in full.items() if n >= files]
+    some = [s for s, n in full.items() if n]
+    if alone:
+        return ', '.join(alone)
+    if not some:
+        return 'no store'
+    return ('partly by ' if partial else 'together by ') + ' + '.join(some)
+
+
 def time_scope(line, main):
     """The exact part a time-judged archive line holds, or None: drive_external's legacy part name, else the
     line's part, never its source (a `(files)` part's source is its parent folder)."""
@@ -711,6 +770,7 @@ def coverage(paths, secret_check=default_secret_check):
     in_git_refused = sorted(p for p in tree if drive_only(p))
     lines = read_log(paths['log'])
     archives = drive_archives(lines, paths['drive'], main)
+    onedrive = onedrive_newest(lines)
     held = held_back(lines)
     located = located_copies(lines)
     rules = archive_exclusions()
@@ -747,6 +807,12 @@ def coverage(paths, secret_check=default_secret_check):
             git_when if any(part_of(p) == part for p in tree) else None)
         times = [a.when for a in archives if touches(a, part)]
         row['drive_time'] = max(times) if times else None
+        # one part's manifest at a time, so memory stays small
+        od, od_why = onedrive_archive(onedrive[part]) if part in onedrive else (None, '')
+        row.update(onedrive_time=od.when if od else None, onedrive_refused=od_why, onedrive_files=0,
+                   onedrive_not_in_manifest=0)
+        need, stores = 0, {'git': 0, 'Drive': 0, 'OneDrive': 0, 'located copy': 0}
+        drive_gap = []           # the gap with OneDrive left out: what a Drive archive would still carry
         copy = located.get(part)
         row['located'] = ({'location': copy[1]['location'], 'sha256': copy[1]['sha256'], 'time': copy[0]}
                           if copy else None)
@@ -761,16 +827,32 @@ def coverage(paths, secret_check=default_secret_check):
             in_git = (not row['drive_only']) and git_holds(tree, logical, disk, size)
             in_drive = any(drive_holds(a, logical, size, mtime, changed) for a in archives)
             in_located = bool(copy) and max(mtime, changed) <= copy[0] + MTIME_SLACK
+            in_onedrive = od is not None and drive_holds(od, logical, size, mtime, changed)
+            row['onedrive_files'] += in_onedrive
+            row['onedrive_not_in_manifest'] += od is not None and logical not in od.members
             row['git_files'] += in_git
             row['drive_files'] += in_drive
             row['located_files'] += in_located and not (in_git or in_drive)
+            for store, holds in zip(stores, (in_git, in_drive, in_onedrive, in_located)):
+                stores[store] += bool(holds)
+            need += 1
             if not (in_git or in_drive or in_located):
+                # the exclusions are read without OneDrive, so Drive's own counting (drive_archive, drive_paced)
+                # is the same whether or not OneDrive holds the file
                 if credential_name(Path(logical).name) or logical in held:
                     row['excluded'].append(logical)
                 elif rules and archive_excluded(logical, size, links_now, rules):
                     row['excluded'].append(logical)
                 else:
-                    row['gap'].append((logical, disk, size, max(mtime, changed), ident))
+                    g = (logical, disk, size, max(mtime, changed), ident)
+                    drive_gap.append(g)
+                    if not in_onedrive:
+                        row['gap'].append(g)
+                        continue
+                if logical in row['excluded']:
+                    need -= 1
+                    stores['OneDrive'] -= bool(in_onedrive)
+        row['_stores'], row['_need'], row['_drive_gap'] = stores, need, drive_gap
         uncovered_all.extend(g[:3] for g in row['gap'])
         result[part] = row
     flagged = secret_check(uncovered_all) if uncovered_all else set()
@@ -778,7 +860,11 @@ def coverage(paths, secret_check=default_secret_check):
         keep = []
         for g in row['gap']:
             (row['excluded'] if g[0] in flagged else keep).append(g[0] if g[0] in flagged else g)
+        row['_need'] -= len(row['gap']) - len(keep)
         row['gap'] = keep
+        row['gap_bytes_without_onedrive'] = unique_bytes((g[2], g[4]) for g in row.pop('_drive_gap')
+                                                         if g[0] not in flagged)
+        row['covered_by'] = covered_by(row.pop('_need'), row.pop('_stores'), bool(keep))
         row['gap_bytes'] = unique_bytes((g[2], g[4]) for g in keep)
         row['gap_newest'] = max((g[3] for g in keep), default=None)
         row['gap_files'], row['links_count'], row['excluded_count'] = len(keep), len(row['links']), len(row['excluded'])
@@ -786,7 +872,8 @@ def coverage(paths, secret_check=default_secret_check):
             row['status'] = 'EXCLUDED'
         elif not row['gap']:
             row['status'] = 'COVERED'
-        elif row['git_time'] or row['drive_time'] or row['git_files'] or row['drive_files']:
+        elif (row['git_time'] or row['drive_time'] or row['git_files'] or row['drive_files']
+              or row['onedrive_time']):
             row['status'] = 'STALE'
         else:
             row['status'] = 'NOT COVERED'
@@ -837,8 +924,15 @@ def render(report, gaps=0):
     full, report = report, public(report)
     out = []
     for r in report['parts']:
-        line = '%-11s %-46s files %5d  git %-16s drive %-16s' % (
-            r['status'], r['part'], r['files'], stamp(r['git_time']), stamp(r['drive_time']))
+        line = '%-11s %-46s files %5d  git %-16s drive %-16s onedrive %-16s' % (
+            r['status'], r['part'], r['files'], stamp(r['git_time']), stamp(r['drive_time']),
+            stamp(r['onedrive_time']))
+        if r['status'] != 'EXCLUDED':
+            line += '  covered by: ' + r['covered_by']
+        if r['onedrive_time']:
+            line += '  not in the OneDrive manifest %d' % r['onedrive_not_in_manifest']
+        if r['onedrive_refused']:
+            line += '  OneDrive not counted (%s)' % r['onedrive_refused']
         if r['gap_files']:
             line += '  not covered %d files, %d bytes, newest %s' % (r['gap_files'], r['gap_bytes'],
                                                                      stamp(r['gap_newest']))
@@ -893,6 +987,9 @@ def render(report, gaps=0):
     out.append('drive archives verified and present: %d (%d with a content list, %d judged by time)' % (
         len(report['drive']), sum(1 for a in report['drive'] if a['how'] != 'time'),
         sum(1 for a in report['drive'] if a['how'] == 'time')))
+    od = onedrive_counts(report)
+    out.append('OneDrive archives counted: %d parts; newest line not counted: %d; files not in their manifests: %d'
+               % (od['counted'], od['not_counted'], od['files_not_in_manifests']))
     counts = {}
     for r in report['parts']:
         counts[r['status']] = counts.get(r['status'], 0) + 1
@@ -906,19 +1003,32 @@ def render(report, gaps=0):
     return '\n'.join(out)
 
 
+def onedrive_counts(report):
+    rows = report['parts']
+    return {'counted': sum(1 for r in rows if r['onedrive_time']),
+            'not_counted': sum(1 for r in rows if r['onedrive_refused']),
+            'files_not_in_manifests': sum(r['onedrive_not_in_manifest'] for r in rows)}
+
+
 def reason(r):
     """One line on why a part has its status: counts and times only, never a path inside the part."""
     if r['status'] == 'EXCLUDED':
         return r.get('regenerable') or r.get('declared') or 'excluded'
-    held = 'git %d, Drive %d, located copy %d of %d files' % (r['git_files'], r['drive_files'],
-                                                              r.get('located_files', 0), r['files'])
+    held = 'git %d, Drive %d, OneDrive %d, located copy %d of %d files; covered by %s' % (
+        r['git_files'], r['drive_files'], r['onedrive_files'], r.get('located_files', 0), r['files'],
+        r['covered_by'])
+    if r['onedrive_time']:
+        held += '; %d not in the OneDrive manifest' % r['onedrive_not_in_manifest']
+    if r['onedrive_refused']:
+        held += '; OneDrive not counted (%s)' % r['onedrive_refused']
     if r['status'] == 'COVERED':
         return 'held: ' + held + ('; %d excluded by rule' % r['excluded_count'] if r['excluded_count'] else '')
     if r['status'] == 'STALE':
         return '%d files (%d bytes) newer than the backups or not in them, newest %s; %s' % (
             r['gap_files'], r['gap_bytes'], stamp(r['gap_newest']), held)
-    return ('no verified Drive archive (size and SHA-256 in the log) and no git snapshot holds any file of '
-            'this part: %d files, %d bytes not covered' % (r['gap_files'], r['gap_bytes']))
+    return ('no verified Drive archive (size and SHA-256 in the log), no counted OneDrive archive%s and no git '
+            'snapshot holds any file of this part: %d files, %d bytes not covered' % (
+                ' (%s)' % r['onedrive_refused'] if r['onedrive_refused'] else '', r['gap_files'], r['gap_bytes']))
 
 
 def summary(report, code, now=None):
@@ -932,6 +1042,10 @@ def summary(report, code, now=None):
                       'bytes': r['bytes'], 'not_covered_files': r['gap_files'], 'not_covered_bytes': r['gap_bytes'],
                       'not_covered_newest': stamp(r['gap_newest']) if r['gap_newest'] else None,
                       'git_files': r['git_files'], 'drive_files': r['drive_files'],
+                      'onedrive_files': r['onedrive_files'],
+                      'onedrive_time': stamp(r['onedrive_time']) if r['onedrive_time'] else None,
+                      'onedrive_not_in_manifest': r['onedrive_not_in_manifest'],
+                      'onedrive_not_counted': r['onedrive_refused'] or None, 'covered_by': r['covered_by'],
                       'located_files': r.get('located_files', 0), 'excluded': r['excluded_count'],
                       'links': r['links_count'], 'git_time': stamp(r['git_time']) if r['git_time'] else None,
                       'drive_time': stamp(r['drive_time']) if r['drive_time'] else None,
@@ -947,6 +1061,7 @@ def summary(report, code, now=None):
             'drive_archives': {'verified_present': len(report['drive']),
                                'with_content_list': sum(1 for a in report['drive'] if a['how'] != 'time'),
                                'judged_by_time': sum(1 for a in report['drive'] if a['how'] == 'time')},
+            'onedrive_archives': onedrive_counts(report),
             'parts': parts}
 
 

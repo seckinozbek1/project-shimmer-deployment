@@ -1,0 +1,35 @@
+{
+ "version": 1,
+ "note": "The Tier 0 development set and its probe job (D-1479; G-20261212-1045). Fresh UK OGL v3.0 pages with one fault planted by code (tools/output_quality_ogl.py's own fetch and plant steps, its fault kinds and license check), about a quarter left clean, no reason run: the only key is the planted one. No page is one of ogl_batch_1, of the training rows or of the 95 documents of the set, by source URL or by any 12 words in a row (tools/tier0_dev_set.py writes the proof into the manifest and refuses a set that fails it). Output: output/tier0_dev/ (untracked). The 74 held-out documents are not read by any step here.",
+ "decision": "D-1479",
+ "seed": 1479,
+ "seed_note": "the draw of pages (output_quality_ogl.draw), the choice of the clean documents and the faults (output_quality_ogl.plant) all follow this seed; output_quality_ogl.json's own seed (20261212, batch 1) is not used",
+ "draw": {"detailed_guide": 65, "answer": 20, "guide": 20, "correspondence": 25, "research": 25, "statutory_guidance": 25},
+ "pages_most": 130,
+ "pages_most_note": "the fetch stops once this many pages are kept; a drawn page whose URL batch 1, the training rows or the set already holds is never fetched",
+ "documents_most": 100,
+ "documents_most_note": "about 100 (G-20261212-1045: the report part must stay meaningful); the plant takes the first pages, in the fetch's order, that give this many documents",
+ "clean_share": 0.25,
+ "overlap_run": 12,
+ "split": {"seed": 14791045, "choose_share": 0.5,
+           "note": "the documents are split once, stratified by clean against faulty, into a choose part (the threshold is chosen there alone) and a report part (every reported figure); the split is written into the manifest before any result"},
+ "probe": {
+  "arms": [
+   {"name": "before", "result": null},
+   {"name": "trial", "result": "external/s05/RUNPOD_RESULTS/tier0-train-2"},
+   {"name": "recipe2", "result": "external/s05/RUNPOD_RESULTS/tier0-train-r2-1"}
+  ],
+  "arms_note": "before: the pinned base alone, as tier0-form3-1 asked it; each other arm: the base with the adapter its launch saved, both files held to the SHA-256 that launch's RESULT.json names. No other model, and no Mistral-family model anywhere (G-20261212-1045).",
+  "answers": [{"label": "change", "surface": "CHANGE:"}, {"label": "no change", "surface": "ANSWER: no change"}],
+  "answers_note": "the fixed two-way answer set (CHOICE-A, scripts/choice_decision.py): the first reply token of a change reply against that of \"ANSWER: no change\", the form 3 prompt's two outcomes, renormalised over the two; declared_mass is recorded beside it",
+  "contrast": "P(change) is the probability of the first token of \"CHANGE:\" against the first token of \"ANSWER: no change\", renormalised over those two tokens. That second token is the ANSWER token, which \"ANSWER: edit\" also begins with: a reply that would begin \"ANSWER: edit\" counts toward no change here. The scorer counts greedy replies that begin \"ANSWER: edit\" per arm (tools/tier0_probe_score.py, answer_edit_starts) so this is read beside every figure.",
+  "answer_edit_surface": "ANSWER: edit",
+  "forced_prefix": "CHANGE:",
+  "forced_note": "where the greedy reply does not begin with a change, a second greedy reply is written from this prefix, so a threshold below the arm's own choice has a change to keep",
+  "same_card_as": "tier0-form3-1",
+  "card": "NVIDIA A40",
+  "max_cost_usd": 1.0,
+  "minutes_margin": 1.5,
+  "minutes_note": "minutes = the measured setup plus each arm's measured seconds a reply (tier0-form3-1, tier0-train-2, tier0-train-r2-1), times minutes_margin, plus the door's ten minutes (tools/runpod_jobs/rp_probe.py estimate)"
+ }
+}

@@ -1,3 +1,5 @@
+> Superseded (9 Dec 2026, D-1402): this draft for the release then called v1.0-beta was replaced by docs/release/drafts/RELEASE_NOTE_v0.9-preview_TEXT.md (research preview 0.9.0, D-1374); its TO_FILL slots stay unfilled on purpose. Kept as a record only.
+
 # Shimmer v1.0-beta release note (draft text, not published)
 
 Status: draft for the operator. Nothing here is published, tagged or pushed. A slot written TO_FILL(what; source) is filled from the named record after the gate and the readings; nothing is guessed. A slot written CONFIRM(what) needs the operator's word. Two results are still coming and are marked with slots: TO_FILL_C2 (the dev36 rerun C2) and TO_FILL_CAUSAL_FIX1 / TO_FILL_CAUSAL_CONSTRAINED (the causal development steps). All dev36 and causal figures are development figures, never release code claims. Newest result first (G-1346, D-1326).

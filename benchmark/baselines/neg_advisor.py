@@ -1149,7 +1149,8 @@ def read_file(path):
 
 def make_backend(reader, context):
     import bare_model
-    return bare_model.LocalBackend(reader, context)
+    import vllm_bare
+    return vllm_bare.backend(bare_model.LocalBackend)(reader, context)
 
 
 def reader_of(group, allowance, *, root=ROOT, resolve=None):
@@ -2378,15 +2379,20 @@ def recorded_text(record, config, form):
 def make_advisor_backend(reader, context):
     import bare_model
 
-    class AdvisorBackend(bare_model.LocalBackend):
+    import vllm_bare
+
+    class AdvisorBackend(vllm_bare.backend(bare_model.LocalBackend)):      # itself, unless the vLLM switch is on (#264)
         """bare_model's local backend, with a constrained generate for the advisor's schema groups: the same
         model, rendering, attention and prefill as generate(), the constraint's processor added."""
 
         def generate_constrained(self, system, user, max_new_tokens, schema, source):
+            import schema_decoding
+            if getattr(self, "_served", None) is not None:      # #264: the same schema, built by the server too
+                return self.serve(system, user, max_new_tokens, {"schema": schema, "source": source},
+                                  lambda tok, n, eos: schema_decoding.constraint(source, schema, tok, n, eos, source))
             import torch
             import decoding_policy
             import final_models
-            import schema_decoding
             tok, mdl = self._loaded()
             prompt = self._render(system, user)
             inputs = tok(prompt, return_tensors="pt", add_special_tokens=False).to(mdl.device)
@@ -2408,6 +2414,12 @@ def make_advisor_backend(reader, context):
                     "attention": dict(attention, **observed), "prefill": measured, "constraint": built.summary()}
 
     return AdvisorBackend(reader, context)
+
+
+def server_failed(exc):
+    """#264: a call the vLLM server could not answer (scripts/vllm_bare.py) is one recorded failed call."""
+    import vllm_bare
+    return isinstance(exc, vllm_bare.ServerFailed)
 
 
 def call(backend, prompt, config):
@@ -2473,8 +2485,13 @@ def stepwise_call(backend, prompt, config, limit, record, rows, verdict):
             row["failure"] = error = "prompt_over_context"
         else:
             started = time.perf_counter()
-            result = (backend.choose(None, user, step_answers(answers)) if answers
-                      else backend.generate(None, user, n)) or {}
+            try:
+                result = (backend.choose(None, user, step_answers(answers)) if answers
+                          else backend.generate(None, user, n)) or {}
+            except Exception as exc:
+                if not server_failed(exc):
+                    raise
+                row["failure"] = error = exc.kind
             row["seconds"] = round(time.perf_counter() - started, 3)
         if isinstance(result.get("decision"), dict):
             text = choice_decision.settle(result["decision"], threshold)["decided"]
@@ -2697,7 +2714,12 @@ def run(prompts_path, out, *, backend_factory=None, reader_for=None, run_id=None
                     row["failure"] = error = "prompt_over_context"
                 else:
                     started = time.perf_counter()
-                    result = call(backend, p, config) or {}
+                    try:
+                        result = call(backend, p, config) or {}
+                    except Exception as exc:
+                        if not server_failed(exc):
+                            raise
+                        row["failure"] = error = exc.kind
                     row["seconds"] = round(time.perf_counter() - started, 3)
                 text = result.get("text") if isinstance(result.get("text"), str) else None
                 texts[p["prompt_id"]] = text

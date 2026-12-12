@@ -18,11 +18,10 @@ for _p in (str(HERE.parent), str(HERE)):
         sys.path.insert(0, _p)
 
 import loop_budget_guard as guard  # noqa: E402
-import fs_listing as fs  # noqa: E402
 
 START = 1_800_000_000.0
 RATE = 1.29
-HARD_STOP = 780.0      # fixture hard stop above the 765 USD declared ceiling (D-1339: the real reaper stop is 765, equal to the ceiling; 755 under D-1327, 750 under D-1164, 730 under D-1160, 700 under D-1127)
+HARD_STOP = 10100.0    # fixture hard stop above the 10000 USD declared ceiling (D-1384: cap lifted, G-20261209-1310; the real reaper stop is 10000, equal to the ceiling; 765 under D-1339, 755 under D-1327, 750 under D-1164, 730 under D-1160, 700 under D-1127)
 
 
 def minutes_for(usd, rate=RATE):
@@ -144,29 +143,6 @@ def proof_a_real_launch_reads_the_file_at_call_time(base):
             setattr(guard, name, value)
 
 
-def proof_listing_cap_follows_the_declared_step(base):
-    """tools/loop/fs_listing.py's own cap is the declared per-step pre-approval: 5.00 admitted, 5.01 refused;
-    and it follows the file (a file saying 3 refuses a 4 USD cap)."""
-    fs.check_plan(50.0, 15.0, 30.0, 0.0)
-    try:
-        fs.check_plan(50.01, 15.0, 30.0, 0.0)
-    except fs.ListingRefusal as exc:
-        assert 'per-step pre-approval' in str(exc), exc
-    else:
-        raise AssertionError('a 50.01 USD listing cap was admitted')
-    saved = guard.SPEND_LIMITS
-    guard.SPEND_LIMITS = limits_file(base, 3.0, 140.0)
-    try:
-        try:
-            fs.check_plan(4.0, 15.0, 30.0, 0.0)
-        except fs.ListingRefusal:
-            pass
-        else:
-            raise AssertionError('the listing cap did not follow the declared figure')
-    finally:
-        guard.SPEND_LIMITS = saved
-
-
 def ledger_with_running(base, names):
     """The closed-spend ledger plus one open launch per name (no termination line), deadlines in the future."""
     path = ledger_with_spend(base, 250.0)
@@ -207,8 +183,7 @@ def proof_at_most_the_declared_machines_at_once(base):
 
 
 PROOFS = [proof_step_five_admitted_five_point_oh_one_refused, proof_remaining_limit_from_the_declared_baseline,
-          proof_a_real_launch_reads_the_file_at_call_time, proof_listing_cap_follows_the_declared_step,
-          proof_at_most_the_declared_machines_at_once]
+          proof_a_real_launch_reads_the_file_at_call_time, proof_at_most_the_declared_machines_at_once]
 
 
 def run(proof):
@@ -232,8 +207,6 @@ NEUTRALISE = {
                                                          round(limits['remaining_ceiling_usd'] - committed, 4)),
     # a real launch no longer reads the file: no limit applies
     'proof_a_real_launch_reads_the_file_at_call_time': patch_attr(guard, 'read_spend_limits', lambda path=None: None),
-    # the old constant back in the listing tool
-    'proof_listing_cap_follows_the_declared_step': patch_attr(fs, 'max_cap_usd', lambda: 3.0),
     # the machine count no longer refuses: a fifth machine goes ahead
     'proof_at_most_the_declared_machines_at_once': patch_attr(guard, 'machines_refusal', lambda running, listed, limits: None),
 }
@@ -272,7 +245,7 @@ def check():
                     'unless approved under a decision; the '
                     'declared remaining-spend limit from the declared baseline (%s: %.0f USD from %.0f, ceiling %.0f) '
                     'refusing a forecast past it that the hard stop would admit; a real launch reading config/loop_spend_limits.json at call '
-                    'time; the listing cap following the declared step; at most the declared number of loop machines '
+                    'time; at most the declared number of loop machines '
                     'running at once (D-1232, 5 under D-1327)'
                     % ((len(passed),) + _declared_figures()))
 

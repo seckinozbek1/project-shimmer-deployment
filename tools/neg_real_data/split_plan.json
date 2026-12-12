@@ -1,0 +1,11 @@
+{
+  "rule": "One entry per whole document (split_group), never per row. A row of a document that is not listed is refused.",
+  "documents": [
+    {
+      "group": "uk-bill-3737",
+      "side": "train",
+      "reason": "The only document at hand. Its rows were read and counted while the advice form was built, so it cannot test anything."
+    }
+  ],
+  "used_in_training": ["uk-bill-3737"]
+}

@@ -2,6 +2,7 @@
 
     py -3.12 -X utf8 tools/loop/restore_drill.py                    # one small covered part from each backup
     py -3.12 -X utf8 tools/loop/restore_drill.py --part private/hooks --kinds git
+    py -3.12 -X utf8 tools/loop/restore_drill.py --kinds onedrive   # one recent small OneDrive archive
 
 For each backup kind (git: the records/private snapshot of the private git backup; drive: a verified Drive
 archive with a content list) it picks the smallest part that backup_coverage finds fully held by that kind
@@ -19,25 +20,37 @@ is at most restore_drill.local_max_bytes, or when it is cloud-only and at most
 restore_drill.cloud_only_max_bytes (config/drive_no_download.json, read at call time); any other archive is
 refused before it is opened, so the drill never streams a whole cloud archive. Its content list comes from
 the local manifest copy (backup_coverage.drive_archives), never from Drive.
+
+OneDrive (kind onedrive, run only when --kinds names it): the newest archive backup_coverage counts
+(verified newest line, local manifest copy) of a part that is not drive-only and is at most
+restore_drill.onedrive_max_bytes, or that of --part, is fetched into the drill folder by one `rclone cat`
+(read-only: it names one remote file and no destination, so nothing on OneDrive can be written, moved or
+deleted), killed at restore_drill.onedrive_deadline_s. PASS when its size and SHA-256 equal the log line's
+and its members, read from the archive without unpacking them, are exactly the manifest's with the same
+size and SHA-256. The live files are not compared: the archive may be older than they are.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
 import time
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import backup_coverage as cov  # noqa: E402
 
-KINDS = ('git', 'drive')
+KINDS = ('git', 'drive')        # the daily drill
+ALL_KINDS = KINDS + ('onedrive',)
 SMALL = 20 * 1024 * 1024        # a drilled part is at most this many bytes
 
 
@@ -182,6 +195,107 @@ def restore_drive(paths, part, dest, live):
     return got, a.name
 
 
+def onedrive_limits():
+    """(largest archive in bytes, deadline in seconds) as config/drive_no_download.json declares; 0 when absent."""
+    cfg = cov.no_download_config().get('restore_drill') or {}
+    return int(cfg.get('onedrive_max_bytes', 0)), int(cfg.get('onedrive_deadline_s', 0))
+
+
+def pick_onedrive(paths, part=None):
+    """The newest counted OneDrive archive within the size limit (of `part` when named), never a drive-only part:
+    its mismatch lines would name files."""
+    limit, _ = onedrive_limits()
+    newest = cov.onedrive_newest(cov.read_log(paths['log']))
+    rows = [ln for p, ln in newest.items() if not cov.drive_only(p) and (part is None or p == part)
+            and isinstance(ln.get('bytes'), int) and 0 < ln['bytes'] <= limit]
+    for line in sorted(rows, key=lambda ln: cov.parse_time(ln['time']), reverse=True):
+        archive, _ = cov.onedrive_archive(line)
+        if archive is not None:
+            return archive
+    raise DrillRefused('no counted OneDrive archive of %s within onedrive_max_bytes %d' % (part or 'any part', limit))
+
+
+def onedrive_exe():
+    import onedrive_archive
+    try:
+        return onedrive_archive.rclone_exe()
+    except onedrive_archive.Refused as exc:
+        raise DrillRefused(str(exc))
+
+
+def onedrive_fetch_cmd(exe, remote, size):
+    """The one rclone call of the drill: `cat` of one archive under the OneDrive backup folder, at most one byte
+    more than it should have. No destination, so no write, move or delete on OneDrive is possible."""
+    import onedrive_archive
+    if not re.fullmatch(re.escape(onedrive_archive.DEST) + r'/parts_\d{8}/[^/\\]+\.tar\.gz', remote):
+        raise DrillRefused('the logged remote name is not an archive under %s' % onedrive_archive.DEST)
+    return list(exe) + ['cat', '--count', str(size + 1), '--retries', '1', '--log-level', 'ERROR', remote]
+
+
+def fetch_onedrive(line, out):
+    _, deadline = onedrive_limits()
+    if deadline <= 0:
+        raise DrillRefused('config declares no onedrive_deadline_s')
+    cmd = onedrive_fetch_cmd(onedrive_exe(), line['file'], line['bytes'])
+    try:
+        with open(out, 'xb') as f:
+            done = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.DEVNULL,
+                                  timeout=deadline, creationflags=cov.no_window())
+    except subprocess.TimeoutExpired:
+        raise DrillRefused('rclone cat passed its deadline of %d s and was killed' % deadline)
+    if done.returncode != 0:
+        raise DrillRefused('rclone cat exit %d' % done.returncode)
+
+
+def manifest_hashes(line):
+    data = json.loads(Path(line['manifest_local']).read_text(encoding='utf-8'))
+    return {e['path']: (e['size'], e['sha256']) for e in data['entries']}
+
+
+def check_onedrive(path, line, wanted):
+    """([(name, reason)], members read): the fetched archive against its log line, then every member against the
+    manifest; an archive whose own size or hash is wrong is not opened."""
+    name = line['file'].rsplit('/', 1)[-1]
+    size = path.stat().st_size
+    if size != line['bytes']:
+        return [(name, 'archive size %d, logged %d' % (size, line['bytes']))], 0
+    if cov.sha256_file(path) != line['sha256']:
+        return [(name, 'archive SHA-256 differs from the logged one')], 0
+    got = {}
+    with tarfile.open(path, 'r|gz') as t:
+        for m in t:
+            if m.isreg():
+                h, f = hashlib.sha256(), t.extractfile(m)
+                for chunk in iter(lambda: f.read(1 << 20), b''):
+                    h.update(chunk)
+                got[m.name] = (m.size, h.hexdigest())
+            elif m.islnk():            # a hard link inside the archive: the bytes of its earlier member
+                got[m.name] = got.get(m.linkname, (None, None))
+            else:
+                got[m.name] = (None, None)
+    bad = []
+    for logical in sorted(set(wanted) | set(got)):
+        if logical not in got:
+            bad.append((logical, 'in the manifest, not in the archive'))
+        elif logical not in wanted:
+            bad.append((logical, 'in the archive, not in the manifest'))
+        elif not wanted[logical][1] or got[logical] != tuple(wanted[logical]):
+            bad.append((logical, 'size or SHA-256 differs from the manifest'))
+    return bad, len(got)
+
+
+def drill_onedrive(paths, dest, part, res):
+    line = pick_onedrive(paths, part).line
+    res['part'] = line['part']
+    dest.mkdir()
+    out = dest / 'archive.tar.gz'
+    fetch_onedrive(line, out)
+    wanted = manifest_hashes(line)
+    bad, members = check_onedrive(out, line, wanted)
+    res.update(source=line['file'].rsplit('/', 1)[-1], files=len(wanted), restored=members, mismatches=bad[:50],
+               result='PASS' if not bad and wanted else 'FAIL')
+
+
 def compare(live, restored_root, restored):
     """[(logical, reason)] for every file that differs, is missing, or is extra."""
     bad = []
@@ -199,11 +313,15 @@ def compare(live, restored_root, restored):
 def drill(paths, scratch_root, kinds=KINDS, part=None, settle=10, now=None):
     now = now or dt.datetime.now().astimezone()
     folder = drill_folder(scratch_root, paths['main'], now)
-    report = cov.coverage(paths, secret_check=lambda u: set())
+    report = cov.coverage(paths, secret_check=lambda u: set()) if set(kinds) & set(KINDS) else None
     results = []
     for kind in kinds:
         res = {'kind': kind}
         try:
+            if kind == 'onedrive':
+                drill_onedrive(paths, folder / kind, part, res)
+                results.append(res)
+                continue
             if part:
                 chosen = part
             else:
@@ -223,7 +341,8 @@ def drill(paths, scratch_root, kinds=KINDS, part=None, settle=10, now=None):
             bad = compare(live, dest, restored)
             res.update(source=source, files=len(live), restored=len(restored), mismatches=bad[:50],
                        result='PASS' if not bad and live else 'FAIL')
-        except (DrillRefused, cov.CoverageError, OSError, tarfile.TarError, zipfile.BadZipFile) as exc:
+        except (DrillRefused, cov.CoverageError, OSError, EOFError, ValueError, KeyError, TypeError,
+                tarfile.TarError, zipfile.BadZipFile, zlib.error) as exc:
             res.update(result='FAIL', reason=str(exc)[:300])
         results.append(res)
     overall = 'PASS' if results and all(r['result'] == 'PASS' for r in results) else 'FAIL'
@@ -234,7 +353,7 @@ def drill(paths, scratch_root, kinds=KINDS, part=None, settle=10, now=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--kinds', default=','.join(KINDS))
+    ap.add_argument('--kinds', default=','.join(KINDS), help='of ' + ', '.join(ALL_KINDS))
     ap.add_argument('--part')
     ap.add_argument('--settle', type=float, default=10, help='minutes a drilled part must be unchanged')
     ap.add_argument('--scratch-root')
@@ -249,8 +368,8 @@ def main(argv=None):
             paths[key] = Path(getattr(args, key))
     scratch = Path(args.scratch_root) if args.scratch_root else Path(paths['main']).parent / 'shimmer-scratch'
     kinds = [k for k in args.kinds.split(',') if k]
-    if any(k not in KINDS for k in kinds):
-        print('kinds are git and drive')
+    if any(k not in ALL_KINDS for k in kinds):
+        print('kinds are git, drive and onedrive')
         return 2
     try:
         summary = drill(paths, scratch, kinds, args.part, args.settle)

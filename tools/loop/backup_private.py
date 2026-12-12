@@ -772,6 +772,17 @@ def hook_scan(root, text, url=None, git=run_git):
         return 1, 'the scan could not run (%s)' % type(exc).__name__
 
 
+def main_root(given=None):
+    """The main checkout by shared_paths' one rule (DELETE-SAFE-A: SHIMMER_MAIN_CHECKOUT, else git's common
+    directory as seen from this folder); a --root given by hand must be the main checkout itself (D-435). No longer
+    through session_end_salvage, which imports the Lambda reaper (retired-mechanisms cut plan, stage 0.5), so
+    this tool and backup_records load with the reaper gone. A refusal raises shared_paths.MainCheckoutError."""
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import shared_paths
+    return shared_paths.checked_main_checkout(given) if given else shared_paths.main_checkout(HERE)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Back up all local branches and tags to a private repository.')
     parser.add_argument('--setup', metavar='URL', help='add the backup remote with this URL, once')
@@ -787,8 +798,7 @@ def main(argv=None):
             print('backup scan refused: %s' % reason)
         return code
     try:
-        import session_end_salvage
-        root = session_end_salvage.checked_root(args.root) if args.root else session_end_salvage.main_root()
+        root = main_root(args.root)
         if args.setup:
             setup(root, args.setup, args.remote)
             print('remote %s added' % args.remote)

@@ -93,7 +93,14 @@ def main_root(start=HERE, runner=subprocess.run):
 
 
 def checked_root(root, finder=None):
-    """A --root given by hand must be the main checkout itself, never a worktree (D-435)."""
+    """A --root given by hand must be the main checkout itself, never a worktree (D-435): shared_paths'
+    checked_main_checkout, the one rule (cut plan stage 0.5), unless a proof injects its own finder."""
+    if finder is None:
+        import shared_paths
+        try:
+            return shared_paths.checked_main_checkout(root)
+        except shared_paths.MainCheckoutError as exc:
+            raise HookError(str(exc))
     root = Path(root).resolve()
     found = (finder or main_root)(root).resolve()
     if found != root:

@@ -55,6 +55,20 @@ def _reading(free_gib, memory_gb=4.0):
     return dict(memory_gb=memory_gb, disk_bytes=int(free_gib * GIB), disk_gb=round(free_gib, 2), other_seals=0)
 
 
+_REAL_SLEEP = time.sleep
+
+
+def _driver_sleep(drv, stub):
+    """time.sleep replaced for the driver's own waits only. Any other caller (on Linux, subprocess's own wait for a
+    child calls time.sleep in its loop; the rented gate of 11 December 2026, D-1444) gets the real sleep and is not
+    recorded, so the events are the driver's waits on every system."""
+    def sleep(seconds):
+        if sys._getframe(1).f_globals is vars(drv):
+            return stub(seconds)
+        return _REAL_SLEEP(seconds)
+    return patch.object(time, "sleep", sleep)
+
+
 def _admit(drv, frees, on_sleep):
     """admit() with steps on the stand-in job; free disk read from `frees` in turn (the last repeated), each read,
     sleep, lock, step and unlock recorded in order."""
@@ -76,7 +90,7 @@ def _admit(drv, frees, on_sleep):
         tmp = Path(tmp)
         job_bundle, run_folder, reuse, live, _result, _base = src.returned_job(tmp)
         out = tmp / "out"
-        with patch.object(drv, "resources", resources), patch.object(time, "sleep", sleep):
+        with patch.object(drv, "resources", resources), _driver_sleep(drv, sleep):
             try:
                 rows = drv.admit(job_bundle, run_folder, reuse, out, live, live["budget_ledger"], steps=True,
                                  run=step_run, lock=lambda ledger: events.append("lock") or "held",
@@ -247,7 +261,7 @@ def _admit_steps(drv, step_run, capacity=None):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         job_bundle, run_folder, reuse, live, _result, _base = src.returned_job(tmp)
-        with patch.object(drv, "resources", lambda _p: _reading(20.0)), patch.object(time, "sleep", sleep), \
+        with patch.object(drv, "resources", lambda _p: _reading(20.0)), _driver_sleep(drv, sleep), \
                 contextlib.redirect_stdout(log):
             try:
                 rows = drv.admit(job_bundle, run_folder, reuse, tmp / "out", live, live["budget_ledger"], steps=True,
@@ -307,8 +321,44 @@ def neutralise_capacity_waited_before_the_lock():
     return patch.object(driver, "wait_for_capacity", lambda manifests, probe, stream=None: probe(manifests) and None)
 
 
+def proof_only_the_drivers_sleep_is_replaced(drv=None):
+    """The stand-in sleep sees the driver's own waits and nothing else: a sleep from another module (here directly,
+    and inside a real subprocess.run with a timeout, whose wait sleeps on Linux) runs the real sleep, unrecorded."""
+    import subprocess
+    from cloud_run_common import no_window
+    drv = drv or driver
+    seen = {"driver": [], "other": []}
+    with _driver_sleep(drv, lambda s: seen["driver"].append("sleep")):
+        eval(compile("time.sleep(0)", "<driver frame>", "eval"), vars(drv))
+        before = list(seen["driver"])
+        time.sleep(0)
+        subprocess.run([sys.executable, "-c", "pass"], timeout=120, capture_output=True,
+                       stdin=subprocess.DEVNULL, creationflags=no_window())
+        seen["other"] = seen["driver"][len(before):]
+        seen["driver"] = before
+    return seen
+
+
+def expected_only_the_drivers_sleep_is_replaced():
+    return {"driver": ["sleep"], "other": []}
+
+
+def neutralise_only_the_drivers_sleep_is_replaced():
+    # The form the rented gate failed on: every caller's time.sleep replaced.
+    @contextlib.contextmanager
+    def everywhere():
+        original = globals()["_driver_sleep"]
+        globals()["_driver_sleep"] = lambda drv, stub: patch.object(time, "sleep", stub)
+        try:
+            yield
+        finally:
+            globals()["_driver_sleep"] = original
+    return everywhere()
+
+
 PROOFS = ("floor", "no_wait_under_the_lock", "refusal_under_the_lock", "refusing_reading_logged",
-          "evidence_counted_before_the_lock", "refusal_tail_logged", "capacity_waited_before_the_lock")
+          "evidence_counted_before_the_lock", "refusal_tail_logged", "capacity_waited_before_the_lock",
+          "only_the_drivers_sleep_is_replaced")
 VIEWS = {"evidence_counted_before_the_lock": _evidence_view}
 
 
@@ -342,7 +392,7 @@ def run_check():
         done.append(name)
     return "PASS", ("%d proofs, each neutralise, fail, restore, pass, stand-ins only: the admission's room is its "
                     "expected bytes plus the 10 GiB margin of config/laptop_disk_floor.json (D-849; 12 GiB until 20 Nov 2026), waited for before the ledger lock, refused (never waited "
-                    "for) under it, its refusing reading logged, the evidence archive counted, a refusing step's tail in admit.log, capacity waited for before the lock (%s)" % (len(done), ", ".join(done)))
+                    "for) under it, its refusing reading logged, the evidence archive counted, a refusing step's tail in admit.log, capacity waited for before the lock, the stand-in sleep replacing the driver's waits only (%s)" % (len(done), ", ".join(done)))
 
 
 if __name__ == "__main__":

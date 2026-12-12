@@ -13,7 +13,7 @@ those that need it. At the end of the sweep the lead runs
 and gh is not called), and writes docs/loop/private/issue_sweep.json (the time from the clock, the two counts the
 lead gives, the counts by milestone). The private folder is the main checkout's, found through
 tools/loop/shared_paths.py (mechanism_common.PRIVATE). `line` prints the plain FOR_SECKIN line and, on the next
-line, the JSON object for the panel's REL gh field, {alpha, beta, full, v11: {open, closed, at}}.
+line, the JSON object for the panel's REL gh field, {alpha, beta, ops, full, v11: {open, closed, at}}.
 
 tools/loop/sync_watch.py reads the record: an issue update counts as done only when the sweep is newer than the
 decision or result that made it due, and a sweep over 24 hours old alerts "issue sweep due".
@@ -32,7 +32,10 @@ import sync_watch as sw  # noqa: E402
 
 RECORD_NAME = 'issue_sweep.json'
 # Panel REL gh keys, in the order of the FOR_SECKIN line, and the milestone title each stands for.
-PANEL_KEYS = (('alpha', 'v1.0-alpha'), ('beta', 'v1.0-beta'), ('full', 'v1.0'), ('v11', 'v1.1'))
+# The keys beta, full and v11 keep their old names on the panel; the milestones were renamed on 3 December 2026
+# (D-1374), and ops is the transition milestone of 10 December (D-1432).
+PANEL_KEYS = (('alpha', 'v1.0-alpha'), ('beta', 'research preview'),
+              ('ops', 'Transition: backups, cleanup and RunPod setup'), ('full', 'beta'), ('v11', '1.0'))
 
 
 class SweepError(Exception):
@@ -94,7 +97,7 @@ def load(private=None):
 
 
 def panel_gh(body):
-    """The panel REL gh field: {alpha, beta, full, v11: {open, closed, at}} (None counts for a missing milestone)."""
+    """The panel REL gh field: {alpha, beta, ops, full, v11: {open, closed, at}} (None counts for a missing milestone)."""
     milestones = body.get('milestones') or {}
     return {key: {'open': (milestones.get(title) or {}).get('open'), 'closed': (milestones.get(title) or {}).get('closed'),
                   'at': body.get('at')} for key, title in PANEL_KEYS}

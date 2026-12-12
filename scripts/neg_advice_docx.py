@@ -50,6 +50,7 @@ import finding_record  # noqa: E402
 import localization  # noqa: E402
 
 AGENT = "NEG_ADVISOR"
+MARKED_PROMPTS = "neg-advisor-marked-prompts-v1"     # neg_advisor_marked.PROMPTS_SCHEMA
 DEFAULT_GROUP = "system_advice"
 FILE_NAME = "negotiation_advice.docx"
 MODEL_MARK = finding_record.MODEL_FINDING_MARK
@@ -66,6 +67,7 @@ GATE_WORDS = {
     "empty_quote": "The advice gave no quote from the document.",
     "not_in_source": "Its quote is not found word for word in the document.",
     "cited_passage_unknown": "It cites a passage that was not shown for this proposal.",
+    "weak_quote": "Its quote is too short or too common to support the advice.",
     "not_in_cited_passage": "Its quote is not in the passage it cites.",
 }
 # Every text this render writes of its own. Each has a row in the second language (tr) in
@@ -107,7 +109,14 @@ def _read(path):
 
 def advice_inputs(prompts_value, answers_value, item_id, group=DEFAULT_GROUP):
     """(config, prompt, row): the one advice prompt and the one answers row of `item_id` in `group`; refused
-    otherwise, and for a game item (no document text to change)."""
+    otherwise, and for a game item (no document text to change). A marked prompts file (neg_advisor_marked.py: one
+    prompt per proposal) gives its own one row, held to its raw replies."""
+    if prompts_value.get("schema") == MARKED_PROMPTS:
+        import neg_advisor_marked
+        try:
+            return neg_advisor_marked.reader_inputs(prompts_value, answers_value, item_id, group)
+        except ValueError as e:
+            raise Refused(str(e))
     prompts = [p for p in prompts_value.get("prompts") or [] if p.get("form") == "advice"
                and p.get("group") == group and p.get("item_id") == item_id]
     rows = [r for r in answers_value.get("rows") or [] if r.get("form") == "advice"
@@ -238,6 +247,28 @@ def _entry_lines(entry, row, pid, *, applied):
     return lines
 
 
+def mark_lines(row, pid, loud_only=False):
+    """Python's marks on one proposal as lines; none for a row of any form but neg_advisor_marked.py's."""
+    if not isinstance(row.get("marks"), dict):
+        return []
+    import neg_advisor_marked
+    return neg_advisor_marked.mark_lines(row["marks"].get(pid), loud_only)
+
+
+def held_back(row, gates):
+    """The quote gate's results, a marked answer's weak quote failing it: no tracked change rests on one."""
+    if not isinstance(row.get("marks"), dict):
+        return gates
+    import neg_advisor_marked
+    weak = {pid for pid, marks in row["marks"].items() for m in marks if m["code"] in neg_advisor_marked.WEAK_QUOTE}
+    return {pid: dict(g, passed=False, reason="weak_quote") if pid in weak else g for pid, g in gates.items()}
+
+
+def marked_heading(key, **values):
+    import neg_advisor_marked
+    return _t(neg_advisor_marked.HEADINGS[key], **values)
+
+
 class NegAdviceDocxBuilder(docx_builder.AmendmentDocxBuilder):
     """docx_builder's page, revision marks and comments part, laid out on one advice item's document."""
 
@@ -254,6 +285,28 @@ class NegAdviceDocxBuilder(docx_builder.AmendmentDocxBuilder):
         p._p.append(self._make_run(text, italic=italic))
         return p
 
+    def _bold(self, lines):
+        for line in lines:
+            for run in self._plain(line).runs:
+                run.bold = True
+
+    def _loud_section(self):
+        """The loud marks (a red-line accept), first thing in the draft; nothing for an answer without marks."""
+        lines = [line for pid in self.row.get("marks") or {} for line in mark_lines(self.row, pid, loud_only=True)]
+        if lines:
+            self._add_header(marked_heading("loud"))
+            self._bold(lines)
+
+    def _whole_replies(self):
+        """A marked answer's replies, each whole, last in the draft; nothing for an answer without marks."""
+        if not isinstance(self.row.get("marks"), dict):
+            return
+        self._add_header(marked_heading("whole"))
+        for pid, raw in self.row["raw"].items():
+            self._bold([marked_heading("one", id=pid)])
+            for line in mark_lines(self.row, pid) if raw is None else [_t(MODEL_MARK)] + raw.split("\n"):
+                self._plain(line)
+
     def _proposal(self, proposal, entry, checked):
         """One proposal paragraph: its id, then its text, with a tracked change when the checked advice proposes one
         and a margin comment when the advice is checked; its plain text otherwise."""
@@ -263,10 +316,12 @@ class NegAdviceDocxBuilder(docx_builder.AmendmentDocxBuilder):
         pe.append(self._make_run("%s: " % proposal["id"]))
         if not (checked and entry):
             pe.append(self._make_run(proposal["text"]))
+            self._bold(mark_lines(self.row, proposal["id"], loud_only=True))
             return
         change = _is_change(entry, checked)
         mark = QUOTE_CHECKED_MARK if change else QUOTE_CHECKED_COMMENT_MARK
         body = "\n".join([_t(mark), _t("Proposal {id}", id=proposal["id"])]
+                         + mark_lines(self.row, proposal["id"])
                          + _entry_lines(entry, self.row, proposal["id"], applied=change))
         cid = self._new_comment(body, PROVENANCE)
         self.counts["comments"] += 1
@@ -279,6 +334,7 @@ class NegAdviceDocxBuilder(docx_builder.AmendmentDocxBuilder):
             pe.append(self._make_run(proposal["text"]))
         pe.append(self._make_comment_range_end(cid))
         pe.append(self._make_comment_reference(cid))
+        self._bold(mark_lines(self.row, proposal["id"], loud_only=True))
 
     def _apart(self, heading, lines):
         """One unchecked model item, apart: its heading, the mark on its own line, then what it says."""
@@ -286,6 +342,8 @@ class NegAdviceDocxBuilder(docx_builder.AmendmentDocxBuilder):
         for run in self._plain(heading).runs:
             run.bold = True
         self._plain(_t(MODEL_MARK), italic=True)
+        if isinstance(self.row.get("marks"), dict):   # free text of several lines, kept as written
+            lines = [part for line in lines for part in line.split("\n")]
         for line in lines:
             self._plain(line)
 
@@ -299,13 +357,14 @@ class NegAdviceDocxBuilder(docx_builder.AmendmentDocxBuilder):
         persona = item.get("persona") or {}
         self._plain(_t("Advice for {persona}, round {round}.", persona=persona.get("id", "?"),
                        round=item.get("round", "?")))
+        self._loud_section()
         self._ensure_comments_part()
         readable = isinstance(reply, dict)
         # Only the well-formed parts are laid on the text or gated; every other part is shown apart below.
         given = set(reply["proposals"]) if readable and isinstance(reply.get("proposals"), dict) else set()
         reply, malformed = sanitise(reply, set(na.proposal_ids_in_order(item))) if readable else (None, [])
         entries = reply["proposals"] if readable else {}
-        gates = gate(self.config, self.prompt, reply) if readable else {}
+        gates = held_back(self.row, gate(self.config, self.prompt, reply)) if readable else {}
         self._add_header(_t("Draft text with the advice's tracked changes"))
         self._plain(_t("Only a counter-proposal with its own wording, whose quote Python found in the document, is a "
                        "tracked change. Every other piece of advice is a comment, or is listed apart below."),
@@ -336,7 +395,7 @@ class NegAdviceDocxBuilder(docx_builder.AmendmentDocxBuilder):
                 continue
             if g.get("passed"):
                 continue
-            lines = _entry_lines(entry, self.row, pid, applied=False)
+            lines = mark_lines(self.row, pid) + _entry_lines(entry, self.row, pid, applied=False)
             lines.append(_t("Why Python did not check it: {why}", why=_t(GATE_WORDS.get(g.get("reason"), "-"))))
             self._apart(_t("Proposal {id}", id=pid), lines)
         for (head, head_values), (why, why_values), raw in malformed:
@@ -363,6 +422,7 @@ class NegAdviceDocxBuilder(docx_builder.AmendmentDocxBuilder):
                 self._apart(_t("Alignment on article {id}", id=aid), lines)
             for aid, state in sorted(reply["state"].items()):
                 self._apart(_t("State of article {id}: {state}.", id=aid, state=localization.label(state)), [])
+        self._whole_replies()
         self._flush_comments()
         output_path = Path(output_path)
         output_path.parent.mkdir(parents=True, exist_ok=True)

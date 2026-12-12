@@ -270,14 +270,14 @@ def recovery():
     if silent and not done and not stop_allowed:
         first = mc.alert('loop_recovery:silent', 'Loop lead silent: no lead heartbeat for %s minutes (newest %s, %s); '
                          'LOOP_STATE is not DONE. Please restart the lead session. Task ShimmerLoopRecovery only '
-                         'reports; it starts nothing. Lambda machines are watched by ShimmerLoopReaper.' % (
+                         'reports; it starts nothing.' % (
                              details['silent_min'], details['newest_heartbeat'], newest_key), every=2 * 3600)
         if first:
             add_for_seckin('Bilgi, denetçiye: Döngü oturumu %s dakikadır ses vermiyor; yeniden başlatılması gerekiyor' % (
                 int(details['silent_min']) if details['silent_min'] is not None else 'uzun süre'),
                 'Son işaret: %s (%s). LOOP_STATE durumu DONE değil, STOP_ALLOWED yok. Bu satırı Windows görevi '
-                'ShimmerLoopRecovery yazdı; Claude\'u kendisi başlatmaz, yalnızca haber verir. Kiralık makineleri '
-                'ShimmerLoopReaper ayrıca izliyor. Kanıt: docs/loop/private/mechanism_trace.jsonl.' % (
+                'ShimmerLoopRecovery yazdı; Claude\'u kendisi başlatmaz, yalnızca haber verir. '
+                'Kanıt: docs/loop/private/mechanism_trace.jsonl.' % (
                     details['newest_heartbeat'], newest_key))
         details['alert_written'] = first
         mc.trace(name, 'lead_silent', **details)

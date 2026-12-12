@@ -63,8 +63,10 @@ HASH_FILE_CAP = 256 << 20       # a file in a candidate larger than this is not 
 HASH_TOTAL_CAP = 2 * GIB
 NLINK_PROBE_BYTES = 1 << 20     # only files this large are asked for their link count (os.stat per file is slow)
 
-PATH_RE = re.compile(rb'(?:[A-Za-z]:)?[\\/]{0,4}(?:[A-Za-z0-9_.@+=\-]+[\\/]{1,4})+[A-Za-z0-9_.@+=\-]+')
-FILE_RE = re.compile(rb'[A-Za-z_][A-Za-z0-9_\-]*\.[A-Za-z][A-Za-z0-9]{0,7}')
+# A match starts only where a run of name characters starts: a run that fails from its start fails from every later
+# place in it, and trying each one made every 64-hex digest cost its length squared (over an hour a sweep, 10 Dec 2026).
+PATH_RE = re.compile(rb'(?:[A-Za-z]:|(?<![A-Za-z0-9_.@+=\-]))[\\/]{0,4}(?:[A-Za-z0-9_.@+=\-]+[\\/]{1,4})+[A-Za-z0-9_.@+=\-]+')
+FILE_RE = re.compile(rb'[A-Za-z_][A-Za-z0-9_\-]*(\.[A-Za-z][A-Za-z0-9]{0,7})?')   # a file name only with group 1
 DIGEST_RE = re.compile(rb'(?<![0-9A-Fa-f])[0-9a-fA-F]{64}(?![0-9A-Fa-f])')
 CHUNK = 1 << 20
 DEVICE_NAMES = {'nul', 'con', 'prn', 'aux'} | {'com%d' % n for n in range(1, 10)} | {'lpt%d' % n for n in range(1, 10)}
@@ -221,6 +223,9 @@ def scan_tree(root, cfg):
 
 # ----------------------------------------------------------------------------------------- reference index
 
+_NO_NAMES = frozenset()
+
+
 class Index:
     """Path strings and 64-hex digests named in the reference files. `existing` are the indexed paths that
     exist inside the root when the index is built (what the post-check confirms again)."""
@@ -243,18 +248,32 @@ class Index:
         if (not parent or not name or parent.endswith(':') or name in ('.', '..') or '/./' in text
                 or '/../' in text or name[-1] in '. ' or '~' in text or ':' in name):
             return os.path.lexists(text)
-        names = self._dirs.get(parent, False)
-        if names is False:
-            try:
-                names = {n.lower() for n in os.listdir(parent)}
-            except (FileNotFoundError, NotADirectoryError):
-                names = set()
-            except OSError:
-                names = None
-            self._dirs[parent] = names
+        names = self._names(parent)
         if names is None:
             return os.path.lexists(text)
         return name in names
+
+    def _names(self, folder):
+        """The folder's lower-case names (empty: no such folder; None: unreadable), listed once. A folder its own
+        parent's listing does not hold is missing, with no disk call: nearly every folder a manifest's relative path
+        gives is missing, and asking the disk for each one ran the daily sweep into its two-hour limit (10 Dec 2026)."""
+        names = self._dirs.get(folder, False)
+        if names is not False:
+            return names
+        parent, _, name = folder.rpartition('/')
+        plain = (parent and name and not parent.endswith(':') and name not in ('.', '..') and name[-1] not in '. '
+                 and '~' not in name and ':' not in name)
+        above = self._names(parent) if plain else None
+        if above is not None and name not in above:
+            return _NO_NAMES               # not kept: millions of missing folders would fill the memory
+        try:
+            names = {n.lower() for n in os.listdir(folder)}
+        except (FileNotFoundError, NotADirectoryError):
+            names = _NO_NAMES
+        except OSError:
+            names = None
+        self._dirs[folder] = names
+        return names
 
     def finish(self, root):
         self.sorted = sorted(self.paths)
@@ -268,7 +287,8 @@ def _tokens(data):
     for m in PATH_RE.finditer(data):
         yield m.group(0), True
     for m in FILE_RE.finditer(data):
-        yield m.group(0), False
+        if m.group(1):
+            yield m.group(0), False
 
 
 def read_reference_file(index, root, path, cfg):
@@ -288,7 +308,7 @@ def read_reference_file(index, root, path, cfg):
         return
     base = norm(os.path.dirname(path))
     top = norm(root)
-    local = set()
+    local, seen = set(), set()
     try:
         with open(path, 'rb') as stream:
             tail = b''
@@ -299,7 +319,11 @@ def read_reference_file(index, root, path, cfg):
                 data = tail + block
                 for m in DIGEST_RE.finditer(data):
                     index.digests.add(m.group(0).decode('ascii').lower())
-                for token, has_sep in _tokens(data):
+                for found in _tokens(data):
+                    if found in seen:          # a manifest repeats its paths many times
+                        continue
+                    seen.add(found)
+                    token, has_sep = found
                     text = norm(token.decode('ascii', 'ignore').replace('\\', '/'))
                     if not text:
                         continue

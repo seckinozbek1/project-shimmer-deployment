@@ -84,8 +84,46 @@ def floor_gib(step, lambda_steps=(), path=None):
     return (float(fallback) if _number(fallback) else FALLBACK_GIB), kind, 'fallback'
 
 
+def no_new_local_work_gib(path=None):
+    """(threshold in GiB, source) of the resource reading's flag no_new_local_work (D-1470, Seckin 12 Dec 2026):
+    under it no new local work starts. Read now from `no_new_local_work_gib` in config/launch_ram_floors.json; an
+    unreadable file or a missing number holds the file's fallback_gib, else FALLBACK_GIB, so the flag is never
+    raised less often for a broken declaration."""
+    try:
+        cfg = load(path)
+    except (OSError, ValueError):
+        return FALLBACK_GIB, 'fallback'
+    value = cfg.get('no_new_local_work_gib')
+    if _number(value):
+        return float(value), 'config'
+    fallback = cfg.get('fallback_gib')
+    return (float(fallback) if _number(fallback) else FALLBACK_GIB), 'fallback'
+
+
+LAUNCHING = ('request', 'seal', 'part')     # the kinds that launch on Lambda, or prepare the launch right after them
+
+
+def launch_refusal():
+    """cloud_run_common.lambda_launch_refusal, loaded by path from this tree (a launch folder loads this file by path,
+    beside its own bound tree). A module that cannot be read refuses: a launch is never let through on a fault."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('cloud_run_common_for_floors',
+                                                      Path(__file__).resolve().parents[1] / 'cloud_run_common.py')
+        common = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(common)
+        return common.lambda_launch_refusal()
+    except Exception as exc:     # noqa: BLE001 - named in the refusal
+        return 'Lambda launch refused: the launch guard could not be read (%s)' % type(exc).__name__
+
+
 def ram_problem(step, free_gib, lambda_steps=(), path=None):
-    """None when free RAM holds the step's floor, else the preflight's problem line."""
+    """None when the step may go ahead: no Lambda launch while Lambda is retired (every launch folder's launch.py
+    asks here before its launch), and free RAM at the step's floor. Else the preflight's problem line."""
+    if kind_of(step, lambda_steps) in LAUNCHING:
+        refusal = launch_refusal()
+        if refusal:
+            return refusal
     floor, kind, source = floor_gib(step, lambda_steps, path)
     try:
         free = float(free_gib)

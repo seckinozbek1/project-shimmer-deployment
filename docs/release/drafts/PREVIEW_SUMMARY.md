@@ -17,4 +17,4 @@ All on development material; none shows accuracy on unseen documents.
 
 Spend: about 748 USD of the 765 USD ceiling for rented machines.
 
-Not in the preview: final tests, larger negotiation sets, clean install from the README alone, the justified-abstention bonus (the beta); credentials and desk access key (1.0). The live negotiation simulation comes after 9 December, separately.
+Not in the preview: final tests, larger negotiation sets, clean install from the README alone, the justified-abstention bonus (the beta); credentials and desk access key (1.0). The live negotiation simulation is the first task of the beta, run on the preview version.

@@ -15,6 +15,7 @@ import os
 import secrets
 import sys
 import tempfile
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -106,7 +107,8 @@ def sandbox(credential=True, budget=True, settings=True, asset_copy=None):
                 patch.object(instance_reaper, 'PRIVATE_LEDGER', private), \
                 patch.object(instance_reaper, 'R_LEDGER', r_ledger), \
                 patch.object(agent_wrapper, 'resolve_config_path', located), \
-                patch.dict(os.environ, {'SHIMMER_CONFIG_PATH': str(credential_file)}):
+                patch.dict(os.environ, {'SHIMMER_CONFIG_PATH': str(credential_file),
+                                        'SHIMMER_LAMBDA_LAUNCH_OVERRIDE': time.strftime('%Y-%m-%d')}):
             yield dict(root=root, private=private, cloud=cloud, credential_file=credential_file)
 
 
@@ -132,6 +134,26 @@ def refused(call):
 # ----------------------------------------------------------------------------------------------
 # The proofs. Each returns (ok, detail).
 # ----------------------------------------------------------------------------------------------
+def proof_lambda_retired_refuses():
+    """Lambda is retired: without the operator's override prepare, confirmation and launch refuse and run no step, the
+    first screen says why, and a plan's status stays readable."""
+    with sandbox():
+        desk, runner, _clock, plan_id = ready_desk()
+        code = desk.confirmation(plan_id)
+        steps = len(runner.calls)
+        with patch.dict(os.environ):
+            os.environ.pop('SHIMMER_LAMBDA_LAUNCH_OVERRIDE')
+            said = [refused(lambda: desk.prepare(FILES['targets'], FILES['grounding'], FILES['conventions'])),
+                    refused(lambda: desk.confirmation(plan_id)),
+                    refused(lambda: desk.launch(plan_id, code['code'], code['quote']['cap_text']))]
+            state = cc.setup_state(NOW)
+            readable = desk.status(plan_id, observe=False)['state'] == 'ready'
+        ok = (all(s and 'Lambda is retired' in s for s in said) and len(runner.calls) == steps and readable
+              and state['settings_ready'] is False and 'Lambda is retired' in state['settings_problem'])
+        return ok, 'prepare, confirmation and launch refused %s; steps run %d; status readable %s' % (
+            [bool(s) for s in said], len(runner.calls) - steps, readable)
+
+
 def proof_no_credential_refuses():
     with sandbox(credential=False):
         desk = cc.Desk(runner=FakeRunner(), clock=Clock(), threads=False)
@@ -566,6 +588,8 @@ def proof_dates_and_times_are_shown_in_words():
 
 
 PROOFS = [
+    ('Lambda is retired: nothing is prepared, confirmed or launched without the operator override',
+     proof_lambda_retired_refuses),
     ('no credential file found refuses before anything', proof_no_credential_refuses),
     ('no budget_open line refuses and no ledger line is written', proof_no_budget_refuses_and_writes_nothing),
     ('a sealed run is refused', proof_sealed_refused),
@@ -614,6 +638,8 @@ def _keep_code(self, plan_id, code, confirm_cap_usd):
 
 # (what, proof, patcher): with the rule neutralised the proof must fail.
 NEUTRALISATIONS = [
+    ('the Lambda refusal removed', proof_lambda_retired_refuses,
+     lambda: patch.object(cc.cloud_run_common, 'lambda_launch_refusal', lambda: None)),
     ('credential check removed', proof_no_credential_refuses, lambda: patch.object(cc, 'credential_located', lambda: True)),
     ('budget check removed', proof_no_budget_refuses_and_writes_nothing,
      lambda: patch.object(cc, 'require_budget', lambda now=None: {})),

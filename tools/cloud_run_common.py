@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import tarfile
+import time
 from pathlib import Path, PurePosixPath
 
 
@@ -44,6 +45,24 @@ def hidden_run(*args, **kwargs):
 def require(condition, reason):
     if not condition:
         raise InvalidPreparation(reason)
+
+
+# Lambda is retired (cut plan of 10 December 2026, stage 1); its API key stays valid, so the launch tools refuse.
+LAMBDA_OVERRIDE = 'SHIMMER_LAMBDA_LAUNCH_OVERRIDE'
+
+
+def lambda_launch_refusal(environ=None, today=None):
+    """None when a Lambda launch may go ahead, else the one-line refusal every launch tool shows.
+
+    The override is the operator's alone, set by hand in his own shell for one day: SHIMMER_LAMBDA_LAUNCH_OVERRIDE
+    holding today's date (YYYY-MM-DD, this machine's date). Any other value refuses, so it ends by itself at midnight.
+    No agent, script, start file or task sets it. Listing, reading and terminating never come here."""
+    environ = os.environ if environ is None else environ
+    today = time.strftime('%Y-%m-%d') if today is None else today
+    if environ.get(LAMBDA_OVERRIDE) == today:
+        return None
+    return ('Lambda is retired: no launch is made (the operator alone can allow one for today, by setting %s to the '
+            'date)' % LAMBDA_OVERRIDE)
 
 
 def digest(path):
