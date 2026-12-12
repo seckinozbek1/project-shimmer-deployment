@@ -413,6 +413,13 @@ def issues_part(main, cfg, steps):
             else None}
 
 
+def alerts_part(main):
+    """The alert lines tools/loop/alert_push.py copied for the panel (raw ALERT.md text, newest first); [] without them."""
+    feed = read_json(Path(main) / 'docs' / 'loop' / 'private' / 'panel' / 'alerts_feed.json')
+    lines = feed.get('lines') if isinstance(feed, dict) else None
+    return lines if isinstance(lines, list) else []
+
+
 def build(main=None, now=None, cfg=None, runner=None):
     cfg = cfg or load_config()
     main = Path(main) if main else shared_paths.main_checkout()
@@ -443,6 +450,7 @@ def build(main=None, now=None, cfg=None, runner=None):
         'konular': issues,
         'sorular': questions(main, cfg, now),
         'oturumlar': session_state.collect(main=main),   # D-791: technical, never rendered
+        'alarmlar': alerts_part(main),   # D-1518: raw ALERT.md lines from alert_push, never rendered here
         'surum_parcalari': items,
         'plan': rows[:cfg['max_plan_rows']],
         'plan_fazlasi': 'Gösterilmeyen adım: %d.' % extra if extra > 0 else None,
@@ -541,7 +549,7 @@ BANNED = [re.compile(r'\bD-S?\d+'), re.compile(r'\b[\w-]+\.(?:md|jsonl|json|py|p
 
 
 def turkish_texts(obj, key=None):
-    if key in ('teknik', 'oturumlar'):
+    if key in ('teknik', 'oturumlar', 'alarmlar'):
         return
     if isinstance(obj, dict):
         for k, v in obj.items():

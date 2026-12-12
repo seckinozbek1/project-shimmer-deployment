@@ -1,0 +1,13 @@
+{
+  "schema": "neg-advisor-counterfactual-v1",
+  "written": "2 December 2026, D-1163 (Seckin 12:36 through G-20261202-1237, issue #312): the counterfactual step in the negotiation advice prompt, queued after negotiation attempt 4, measured in a later dated attempt with and without it",
+  "enabled": false,
+  "enabled_note": "Off by default. While false no prompt changes, no prompt carries the counterfactual mark and no reply field is read: an advice prompt and its reading are byte for byte as at the attempt 4 commit. Turning it on is a dated decision in this file, made before the attempt that measures it.",
+  "groups": ["system_advice"],
+  "groups_note": "The advice groups whose prompt gets the step when it is on (b1 and system_advice may be named). Each named group must run the plain method; a group with another method is refused at build, never silently skipped.",
+  "field": "if_rejected",
+  "max_chars": 300,
+  "max_chars_note": "One sentence per proposal; a conventional cap, no evidence for this exact figure.",
+  "instruction": "In each entry of \"proposals\" also give \"if_rejected\": one sentence on what the party you advise is left with on that article if this proposal is NOT accepted (the wording now on the table, its own earlier position on record, or a fallback it stated on record), and whether that is better or worse for it than accepting. Name only what is on record above; write \"not on record\" when the record says nothing.",
+  "model_marking": "model_written, not_promoted, not_scored: the if_rejected text is kept beside its entry and never changes a label, a score or the quote gate"
+}

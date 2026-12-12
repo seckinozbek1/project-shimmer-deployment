@@ -282,6 +282,65 @@ def proposal_checklist(config, item):
     return _fill(config["advice"]["proposal_checklist"], {"{count}": len(ids), "{ids}": ", ".join(ids) or "(none)"})
 
 
+# Issue #312 in the advice prompt (D-1163): the counterfactual step, declared in its own file so the advice config
+# (bound by attempt 4) keeps its bytes. Off by default; read at call time.
+COUNTERFACTUAL_PATH = HERE.parent.parent / "config" / "neg_advisor_counterfactual.json"
+COUNTERFACTUAL_SCHEMA = "neg-advisor-counterfactual-v1"
+COUNTERFACTUAL_FIELD = "if_rejected"
+COUNTERFACTUAL_MAX_CHARS = 300
+COUNTERFACTUAL_GROUPS = ("b1", "system_advice")
+
+
+def check_counterfactual(value):
+    """The counterfactual declaration whole, or refused: its schema, a boolean switch, the advice groups it names
+    (b1 and system_advice only), its field and cap as this module reads them, and an instruction naming the field."""
+    if not isinstance(value, dict) or value.get("schema") != COUNTERFACTUAL_SCHEMA:
+        raise ValueError("not a counterfactual declaration (%s)" % COUNTERFACTUAL_SCHEMA)
+    if type(value.get("enabled")) is not bool:
+        raise ValueError("the counterfactual declaration's enabled is true or false")
+    groups = value.get("groups")
+    if not isinstance(groups, list) or not groups or len(set(groups)) != len(groups) or not set(groups) <= set(COUNTERFACTUAL_GROUPS):
+        raise ValueError("the counterfactual declaration names advice groups among %s, each once" % (COUNTERFACTUAL_GROUPS,))
+    if value.get("field") != COUNTERFACTUAL_FIELD or value.get("max_chars") != COUNTERFACTUAL_MAX_CHARS:
+        raise ValueError("the counterfactual field is %s with a cap of %d characters" % (COUNTERFACTUAL_FIELD, COUNTERFACTUAL_MAX_CHARS))
+    text = value.get("instruction")
+    if not isinstance(text, str) or ('"%s"' % COUNTERFACTUAL_FIELD) not in text:
+        raise ValueError("the counterfactual instruction names its field")
+    return value
+
+
+def load_counterfactual(path=None):
+    """The declaration at `path` (default COUNTERFACTUAL_PATH, read at call time). A missing file is off without being
+    read; a file that does not parse, or says `enabled` false, is off; a malformed file asking for the step is refused."""
+    p = Path(path) if path is not None else COUNTERFACTUAL_PATH
+    if not p.exists():
+        return {"enabled": False}          # absent: off, nothing read
+    try:
+        value = json.loads(p.read_text(encoding="utf-8"))
+    except ValueError:
+        return {"enabled": False}          # unreadable and cannot be a request: an off run never crashes on it
+    if not isinstance(value, dict) or value.get("enabled") is False:
+        return {"enabled": False}          # off is off whatever else the file holds; the shipped file is held by its check
+    return check_counterfactual(value)     # anything else is a request for the step: refused unless whole
+
+
+def counterfactual_of(config, group, declared=None):
+    """True when the step is on for this advice group. A named group under a method other than plain is refused."""
+    if group is None:
+        return False
+    cf = declared if declared is not None else load_counterfactual()
+    if not cf.get("enabled") or group not in cf["groups"]:
+        return False
+    if method_of(config, group) != PLAIN:
+        raise ValueError("the counterfactual step runs under the plain method only; %s declares %s"
+                         % (group, method_of(config, group)))
+    import neg_position_checks
+    if neg_position_checks.is_on(config, group):
+        # position_checks re-reads the reply without the step's field (D-1245); the two are not run together
+        raise ValueError("the counterfactual step does not run with position_checks on; %s declares it on" % group)
+    return True
+
+
 def retrieval_of(config, group):
     """True when the named model group declares retrieval (check_decoding holds it to the plain system advice)."""
     for g in config["models"]:
@@ -414,8 +473,22 @@ def advice_slots(config, item, method=None, group=None):
             "{mandate}": mandate, "{positions}": others, "{parties}": parties,
             "{articles}": "\n\n".join(blocks), "{round_index}": index(item["round_index"]),
             "{previous_index}": index(item["previous_index"]), "{trades}": trades, "{retrieved}": retrieved,
-            "{instructions}": block + a["instructions"] + method_instructions(config, method),
+            "{instructions}": block + a["instructions"] + method_instructions(config, method) + counterfactual_text(config, group),
             "{proposal_checklist}": proposal_checklist(config, item)}
+
+
+def require_marked(prompts):
+    """#312: a build under a declared switch that is on must mark at least one prompt; none marked (the groups asked
+    for are not the groups the declaration names) stops the build rather than writing a file that looks like the on arm."""
+    if load_counterfactual().get("enabled") and not any(p.get("counterfactual") is True for p in prompts):
+        raise ValueError("the counterfactual switch is on but no prompt of this build is marked: its groups %s are not "
+                         "among the groups asked for" % (load_counterfactual().get("groups"),))
+
+
+def counterfactual_text(config, group):
+    """The counterfactual instruction for a group it is on for, on a line of its own; "" otherwise (off: no byte
+    of the prompt changes)."""
+    return ("\n" + load_counterfactual()["instruction"]) if counterfactual_of(config, group) else ""
 
 
 def item_ids(item):
@@ -786,7 +859,7 @@ def _one_id(value):
     return str(value) if isinstance(value, int) and not isinstance(value, bool) else value
 
 
-def parse_advice(text, item, strategy=False):
+def parse_advice(text, item, strategy=False, counterfactual=False):
     """The reply read by the schema of the plan's section 5.1, or None when it does not parse. Unknown ids
     are dropped and counted (`unknown_ids`); a field outside its declared values is left out of its entry, so
     the scorer reads it as no_answer. `strategy` (strategy_line on): a non-empty top-level `strategy` string is
@@ -832,6 +905,9 @@ def parse_advice(text, item, strategy=False):
             entry["basis_quote"] = e["basis_quote"].strip()
         if isinstance(e.get("rationale"), str) and e["rationale"].strip():
             entry["rationale"] = e["rationale"].strip()   # D-713: kept apart, never scored
+        if counterfactual and isinstance(e.get(COUNTERFACTUAL_FIELD), str) and e[COUNTERFACTUAL_FIELD].strip():
+            # #312, D-1163: read only for a prompt marked counterfactual; model-written, kept apart, never scored.
+            entry[COUNTERFACTUAL_FIELD] = e[COUNTERFACTUAL_FIELD].strip()[:COUNTERFACTUAL_MAX_CHARS]
         proposals[entry["id"]] = entry
     trades = []
     for t in value.get("trades") if isinstance(value.get("trades"), list) else []:
@@ -979,9 +1055,12 @@ def build(set_dir, form, groups, out, *, config_path=CONFIG_PATH, positions=None
                     prompt = dict(declared[group], prompt_id="a%04d" % (len(prompts) + 1), form="advice",
                                   item_id=item_id, item=item, user=user, user_sha256=_sha(user), system=None,
                                   max_new_tokens=advice_allowance(config, group))
+                    if counterfactual_of(config, group):
+                        prompt["counterfactual"] = True      # #312, D-1163: marked only when on
                     if arm_here is not None:
                         prompt["stance_context"] = arm_here
                     prompts.append(prompt)
+        require_marked(prompts)
         audit = "system_advice" in groups
         return _write(out, _file(config, prompts, dict(extra, audit=audit)))
     if form == "validate":
@@ -1018,9 +1097,12 @@ def rebuild(prompts_path, out, *, config_path, operator_path=None, earlier=None)
         prompt = dict(declared[p["group"]], prompt_id=p["prompt_id"], form="advice", item_id=p["item_id"],
                       item=item, user=user, user_sha256=_sha(user), system=None,
                       max_new_tokens=advice_allowance(config, p["group"]))
+        if counterfactual_of(config, p["group"]):
+            prompt["counterfactual"] = True
         if arm is not None:
             prompt["stance_context"] = arm
         prompts.append(prompt)
+    require_marked(prompts)
     extra = {k: value[k] for k in ("subset_sha256",) if k in value}
     extra.update(audit=any(p["group"] == "system_advice" for p in prompts),
                  rebuilt_from=hashlib.sha256(source.read_bytes()).hexdigest())
@@ -1118,6 +1200,9 @@ def load_prompts(path):
             arm = check_stance_context(config, p["group"], p.get("stance_context"))
             user = render_advice(config, p["item"], method_of(config, p["group"]), p["group"])
             key = (p["group"], p["item_id"], arm)
+            if (p.get("counterfactual") is True) != counterfactual_of(config, p["group"]):
+                # #312: the mark, the instruction and the schema stand or fall with the switch read now
+                raise ValueError("a prompt's counterfactual mark does not match the switch: %s" % p.get("prompt_id"))
         elif p.get("form") == "validate" and p["group"] == "validate":
             user, key = render_validate(config, p["item"], p["position"]), ("validate", p["item_id"], p["position"]["id"])
         elif p.get("form") == "judge" and p["group"] == "judge":
@@ -1188,7 +1273,7 @@ def token_counter(name=TOKENIZER):
 def audit_prompts(config, prompt, text, reply=None):
     """The derived audit prompts of one system advice reply: one per piece of advice that parses. A
     step-wise reply (composed by Python from the checked steps, `reply`) is audited the same way."""
-    reply = parse_advice(text, prompt["item"]) if reply is None else reply
+    reply = parse_advice(text, prompt["item"], counterfactual=prompt.get("counterfactual") is True) if reply is None else reply
     if reply is None or prompt["item"].get("game"):
         return []
     group = {g["group"]: g for g in config["models"]}["system_audit"]
@@ -2301,7 +2386,7 @@ def _list_of(node):
     return {"type": "array", "items": node}
 
 
-def advice_schema(item, method=None, strategy=False):
+def advice_schema(item, method=None, strategy=False, counterfactual=False):
     method = method or PLAIN
     """The plan's section 5.1 reply as a schema, its ids read from the item (the game reply for a game)."""
     if item.get("game"):
@@ -2323,7 +2408,9 @@ def advice_schema(item, method=None, strategy=False):
             ["basis", _enum(BASES), False], ["basis_quote", {"type": "string", "max_chars": BASIS_QUOTE_MAX_CHARS}, False],
             ["cites", {"type": "string", "max_chars": CITES_MAX_CHARS}, False],
             ["wording", {"type": "string", "max_chars": WORDING_MAX_CHARS}, False],
-            ["reasons", dict(_list_of(_enum(pars | poss)), max_items=REASONS_MAX), True]]}
+            ["reasons", dict(_list_of(_enum(pars | poss)), max_items=REASONS_MAX), True]] + (
+            [[COUNTERFACTUAL_FIELD, {"type": "string", "max_chars": COUNTERFACTUAL_MAX_CHARS}, True]]
+            if counterfactual else [])}
     # One entry per proposal of the item, in the excerpt's order, each with its own id (lane neg-round1: on
     # the pilot's 18 development items the free replies gave a piece for 32 of 179 proposals, the system, and
     # 61, B1; a list of any length let the model stop after a few).
@@ -2353,7 +2440,8 @@ def validate_schema(item):
 
 
 def schema_of(prompt):
-    return (advice_schema(prompt["item"], prompt.get("method") or PLAIN, prompt.get(STRATEGY_KEY) == STRATEGY_ON)
+    return (advice_schema(prompt["item"], prompt.get("method") or PLAIN, prompt.get(STRATEGY_KEY) == STRATEGY_ON,
+                          prompt.get("counterfactual") is True)
             if prompt["form"] == "advice" else validate_schema(prompt["item"]))
 
 
@@ -2814,6 +2902,8 @@ def answers_from_texts(value, texts, *, measured_audits=None, composed=None, ret
             chain = (composed or {}).get(p["prompt_id"])
             # strategy_line on: the reader keeps the closing line; off, parse_advice exactly as before
             reader = functools.partial(parse_advice, strategy=True) if strategy_on(config, p["group"]) else None
+            if p.get("counterfactual") is True:    # #312: read the step's field for a marked prompt only
+                reader = functools.partial(reader.func if reader else parse_advice, strategy=bool(reader), counterfactual=True)
             row["reply"] = (reader or parse_advice)(text, p["item"]) if chain is None else chain[0]
             if chain is not None:
                 refused = Counter("%s:%s" % (s["step"], s["refused"]) for s in chain[1] if s["refused"])

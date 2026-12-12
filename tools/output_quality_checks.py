@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -706,9 +707,25 @@ def page_docs():
             {"id": "l1", "split": "training", "text": L1}, {"id": "l2", "split": "training", "text": DOC + " Keep this letter."}]
 
 
+def page_replies():
+    return {"t1": REPLY, "t2": "nonsense", "l1": L1_REPLY,
+            "l2": 'CHANGE: "Keep this letter." -> "Keep this letter safe."\nREASON: </script><b>nonsense\nANSWER: edit'}
+
+
 def page(m):
-    return m.page_value({"t1": REPLY, "t2": "nonsense", "l1": L1_REPLY,
-                         "l2": 'CHANGE: "Keep this letter." -> "Keep this letter safe."\nREASON: </script><b>nonsense\nANSWER: edit'}, page_docs())
+    return m.page_value(page_replies(), page_docs())
+
+
+# D-1496: the parser's salvage on t2 (output_quality.salvage, 9260b610), a reply it could not read in full; its raw
+# text is no script, whatever it holds.
+RAW_T2 = 'CHANGE: "opens at nine" -> "opens at ten"\nREASON: The time.\nCHANGE: "Bring a pen"\nREASON: Vague </script><b>x'
+SALVAGE = {"t2": {"kind": "parser_failure", "why": "change_without_new_words", "reason": "Not read in full: its CHANGE lines quote words.",
+                  "changes": [{"old": "opens at nine", "new": "opens at ten", "start": 9, "end": 22, "reason": "The time."}],
+                  "flagged": [{"words": "Bring a pen", "start": 24, "end": 35, "reason": "Vague </script><b>x"}], "raw": RAW_T2}}
+
+
+def salvaged_page(m):
+    return m.page_value(page_replies(), page_docs(), salvage={i: m.salvage_of({"id": i, "salvage": s}) for i, s in SALVAGE.items()})
 
 
 def check_page_order(m):
@@ -1002,9 +1019,9 @@ def check_report_key(m):
 
 # ---- the page's script -------------------------------------------------------------------------------------------
 
-def node(m, script, also=()):
+def node(m, script, also=(), value=None):
     """The page's own script with a stand-in for the browser, and `script` around it; what it prints last."""
-    text = m.build(page(m), also=also)
+    text = m.build(value or page(m), also=also)
     text = m.web_page(text) if "WEB;" in script else text
     code = text[text.rindex("<script>") + 8:text.rindex("</script>")]
     data = text[text.index('id="data">') + 10:]
@@ -1039,7 +1056,7 @@ def check_screens(m):
     return got == [["t1", 0], ["t1", -1], ["l1", 0], ["l1", 1], ["l1", -1], ["t2", -1], ["l2", 0], ["l2", -1]]
 
 
-def web(m, kept, act="", get=0, fail=0, cache="false", here=None, also=(), use="({doc:DOCS})", msg="x", pend=()):
+def web(m, kept, act="", get=0, fail=0, cache="false", here=None, also=(), use="({doc:DOCS})", msg="x", pend=(), value=None):
     """A page with that kept in its store: {written, the most writes at once, tries, A, the status line}."""
     return node(m, """
 const KEPT=%s;let sets=[],open=0,most=0,tries=0;
@@ -1049,7 +1066,7 @@ window.claude={use:async()=>%s};globalThis.setTimeout=(f,n)=>REAL(f,n>=100?10:n)
 const HERE=%s;if(HERE)KEEP["shimmer-"+"%s"]=JSON.stringify(HERE);KEEP["shimmer-"+"%s"+"-pending"]=%s;
 WEB;(async()=>{await wait(40);%s;await wait(600);console.log(JSON.stringify({sets:sets,most:most,tries:tries,A:A,status:STATUS.t}));process.exit(0)})();
 """ % (json.dumps(kept), get, cache, fail, json.dumps(msg), use, json.dumps(here), m.set_id(page(m)), m.set_id(page(m)),
-       json.dumps(json.dumps(list(pend))), act), also)
+       json.dumps(json.dumps(list(pend))), act), also, value)
 
 
 OLD = {"changes": {"0": {"verdict": "good", "reason": "right"}}, "found": {"1": {"text": "The club pays all the rest of it."}}, "missed": "yes"}
@@ -1165,6 +1182,156 @@ def check_web_page(m):
         and ':root[data-theme="dark"]' in text and "tier0/answers" in text
 
 
+# ---- D-1496: a reply not read in full, his comments, the answers saved before --------------------------------------
+
+KIDS = """const kid=()=>({kids:[],style:{},appendChild(x){this.kids.push(x)},remove(){},focus(){},select(){},set textContent(v){this.t=v;if(v==="")this.kids=[]},get textContent(){return this.t}});
+document.createElement=kid;M.appendChild=function(x){(this.kids=this.kids||[]).push(x)};
+const flat=e=>[e,...(e.kids||[]).flatMap(flat)],shown=()=>(M.kids||[]).flatMap(flat);
+const after=(label)=>{const all=shown(),i=all.findIndex(e=>e.t===label);return i<0?null:all.slice(i).find(e=>e.oninput)};
+const box=()=>after(T.comment);
+const press=txt=>{const b=shown().find(e=>e.onclick&&flat(e).some(k=>k.t===txt));if(!b)throw Error("no button "+txt);b.onclick()};"""
+
+
+def check_page_partial(m):
+    """A reply not read in full: its raw text shown as text, one plain line on why, the places it quoted with no new
+    words, and the changes salvaged from it as ordinary screens; with no salvage the page is as it was."""
+    v = salvaged_page(m)
+    c = next(x for x in v["items"] if x["id"] == "t2")
+    ch = c["changes"][0] if c["changes"] else {}
+    got = node(m, """PAGE;""" + KIDS + """const c=D.items.find(x=>x.id==="t2");missed(c);const all=shown(),pre=all.find(e=>e.className==="raw");
+console.log(JSON.stringify({raw:pre?pre.t:null,open:all.some(e=>e.open===true),why:all.some(e=>e.t===T.partial_reasons.change_without_new_words),
+ flagged:all.some(e=>e.t==="\\u201cBring a pen\\u201d: Vague </script><b>x"),old:all.some(e=>e.t===T.unreadable),screens:screens([c]).map(x=>x.i)}))""", value=v)
+    plain = next(x for x in page(m)["items"] if x["id"] == "t2")
+    return got == {"raw": RAW_T2, "open": True, "why": True, "flagged": True, "old": False, "screens": [0, -1]} \
+        and c["partial"] == {"kind": "parser_failure", "why": "change_without_new_words", "raw": RAW_T2,
+                             "flagged": [{"words": "Bring a pen", "reason": "Vague </script><b>x"}]} \
+        and c["unreadable"] and ch.get("salvaged") is True \
+        and (ch["before"], ch["after"], ch["reason"]) == ("The hall opens at nine.", "The hall opens at ten.", "The time.") \
+        and m.build(v).count("</script") == 2 and "partial" not in plain and plain["changes"] == []
+
+
+def check_salvaged_optional(m):
+    """A salvaged change screen is optional: a document answered before it was shown stays finished, in Python and on
+    the page; a verdict given on it is held to the usual rules."""
+    v = salvaged_page(m)
+    it = next(x for x in v["items"] if x["id"] == "t2")
+    steps, why = m.steps_of(it, {"missed": "no"})
+    half, why2 = m.steps_of(it, {"changes": {"0": {"verdict": "good"}}, "missed": "no"})
+    got = node(m, """PAGE;const c=D.items.find(x=>x.id==="t2"),s=screens([c]),r=[done(s[0])];A.items.t2={changes:{"0":{verdict:"good"}}};
+r.push(done(s[0]));console.log(JSON.stringify(r))""", value=v)
+    return steps == [] and why is None and half is None and why2 == "not finished" and got == [True, False]
+
+
+def check_salvage_map(m):
+    """The salvage map is computed from the replies by the parser's own salvage, for unreadable replies alone."""
+    docs = page_docs()
+    raw = 'CHANGE: "opens at nine" -> "opens at ten"\nREASON: The time.\nANSWER: edit\n<text>\nabc'
+    got = m.salvage_map({"t1": REPLY, "t2": raw}, docs)
+    return set(got) == {"t2"} and got["t2"]["kind"] == "parser_failure" and got["t2"]["raw"] == raw \
+        and [(c["old"], c["new"]) for c in got["t2"]["changes"]] == [("opens at nine", "opens at ten")]
+
+
+def check_salvage_form(m):
+    """The salvage is read in the parser's own form, and one in any other form is refused, never guessed at."""
+    ok = m.salvage_of({"id": "t2", "salvage": SALVAGE["t2"]})
+    bad = 0
+    for s in (dict(SALVAGE["t2"], kind="odd"), dict(SALVAGE["t2"], changes=[{"old": "x"}]), dict(SALVAGE["t2"], flagged="x"), "x"):
+        try:
+            m.salvage_of({"id": "t2", "salvage": s})
+        except ValueError:
+            bad += 1
+    return ok["changes"][0]["start"] == 9 and ok["raw"] == RAW_T2 and bad == 4 and m.salvage_of({"id": "t2", "text": "x"}) is None
+
+
+def check_skip(m):
+    """Atla (D-1499): a screen skipped with a reason counts as done for the batch, is stored as skipped (his words with
+    "other"), never as an answer, and answering the screen later replaces the skip."""
+    got = node(m, """PAGE;""" + KIDS + """const c=D.items.find(x=>x.id==="t1"),s=screens([c]),r=[];
+change(c,0);press(T.skip);press(T.skips.other);M.kids=[];change(c,0);const t=after(T.skip_other);t.value="Kaynağa bakmalıyım.";t.oninput();
+r.push(JSON.parse(JSON.stringify(A.items.t1)),done(s[0]));
+M.kids=[];missed(c);press(T.skip);press(T.skips.unsure);r.push(JSON.parse(JSON.stringify(A.items.t1)),done(s[1]));
+M.kids=[];change(c,0);press(T.verdicts.good[0]);M.kids=[];missed(c);press(T.none_err);
+r.push(JSON.parse(JSON.stringify(A.items.t1)),done(s[0]),[...pending.keys()].sort());console.log(JSON.stringify(r))""")
+    other = {"changes": {"0": {"skipped": {"reason": "other", "text": "Kaynağa bakmalıyım."}}}, "found": {}}
+    return got == [other, True, dict(other, missed_skipped={"reason": "unsure"}), True,
+                   {"changes": {"0": {"verdict": "good"}}, "found": {}, "missed": "no"}, False, ["t1|c0", "t1|m", "t1|s"]] \
+        and json.loads(m.TEXT.read_text(encoding="utf-8"))["skips"] == {
+            "unsure": "Emin değilim", "rule": "Bir kural ya da biçim düzeltmesinin bunu çözebileceğini tahmin ediyorum",
+            "unreadable": "Belge okunamıyor ya da eksik", "other": "Diğer"}
+
+
+def check_skip_record(m):
+    """Python reads a skip as a skip: listed per batch for the supervisor, never a rating or a training pair; a skip
+    beside an answer, or with a reason the page does not give, is refused."""
+    v = page(m)
+    t1 = {"changes": {"0": {"skipped": {"reason": "rule"}}}, "missed_skipped": {"reason": "other", "text": " Sonra. "}}
+    l1 = {"changes": {"0": {"skipped": {"reason": "unsure"}}, "1": {"verdict": "bad", "reason": "wrong"}}, "missed": "no"}
+    got = m.read_answers(answers_of(m, v, test_only={"t1": t1}, training_only={"l1": l1}), REPLIES, v)
+    return got["skipped_by_batch"] == {"1": [{"id": "t1", "side": "test", "screen": "c0", "reason": "rule"},
+                                             {"id": "t1", "side": "test", "screen": "missed", "reason": "other", "text": "Sonra."},
+                                             {"id": "l1", "side": "training", "screen": "c0", "reason": "unsure"}]} \
+        and got["pairs_training_only"] == [] and got["not_built"][0]["why"] == "not finished" and sum(got["counts"]["verdict"].values()) == 0 \
+        and refused(m, answers_of(m, v, test_only={"t1": {"changes": {"0": {"skipped": {"reason": "bored"}}}}}), v) \
+        and refused(m, answers_of(m, v, test_only={"t1": {"changes": {"0": {"skipped": {"reason": "rule"}, "verdict": "good"}}}}), v) \
+        and refused(m, answers_of(m, v, test_only={"t1": {"missed": "no", "missed_skipped": {"reason": "rule"}}}), v)
+
+
+def check_skip_merge(m):
+    """A skip of the missed screen is one answer whole across two devices: kept when another answer is written, and
+    replaced when this device answers the screen."""
+    kept = web(m, store(m, training={"l1": {"changes": {}, "found": {}, "missed_skipped": {"reason": "unsure"}}}), TAP.split(";mine(\"l1\")")[0])
+    again = web(m, store(m, training={"l1": {"changes": {}, "found": {}, "missed_skipped": {"reason": "unsure"}}}),
+                'const q=mine("l1");q.missed="no";delete q.missed_skipped;touch("l1","m","s")')
+    return kept["sets"][-1][1]["training_only"]["l1"].get("missed_skipped") == {"reason": "unsure"} \
+        and again["sets"][-1][1]["training_only"]["l1"] == {"changes": {}, "found": {}, "missed": "no"}
+
+
+def check_page_comment(m):
+    """Every screen has his comment box: a change's comment is kept in that change's answer, the missed screen's in the
+    document's, and both open again with what he wrote."""
+    got = node(m, """PAGE;""" + KIDS + """const c=D.items.find(x=>x.id==="t1");
+change(c,0);let t=box();t.value="Bence gereksiz.";t.oninput();M.kids=[];missed(c);t=box();t.value="Başka hata yok.";t.oninput();
+M.kids=[];change(c,0);const back=box().value;M.kids=[];missed(c);
+console.log(JSON.stringify({a:A.items.t1,back:[back,box().value],pend:[...pending.keys()].sort()}))""")
+    return got == {"a": {"changes": {"0": {"his_comment": "Bence gereksiz."}}, "found": {}, "his_comment": "Başka hata yok."},
+                   "back": ["Bence gereksiz.", "Başka hata yok."], "pend": ["t1|c0", "t1|k"]} \
+        and json.loads(m.TEXT.read_text(encoding="utf-8"))["comment"] == "Görüşün"
+
+
+COMMENT_TAP = 'mine("t1").changes[0]={verdict:"good",his_comment:"Bence iyi."};touch("t1","c0");mine("l1").his_comment="Başka yok.";touch("l1","k")'
+
+
+def check_comment_saved(m):
+    """A comment is saved with its screen's answer, read back from the store, kept when another answer of the document is
+    written (each answer whole), and listed in Python as his, never as a rating."""
+    a = web(m, store(m), COMMENT_TAP)
+    last = a["sets"][-1][1] if a["sets"] else {}
+    b = web(m, {"tier0/answers": {"json": json.dumps(last)}})
+    c = web(m, store(m, training={"l1": dict(OLD, his_comment="Eski.")}), 'mine("l1").missed="no";touch("l1","m")')
+    v = page(m)
+    record = m.read_answers(last, REPLIES, v)
+    return last["test_only"]["t1"]["changes"]["0"]["his_comment"] == "Bence iyi." and last["training_only"]["l1"]["his_comment"] == "Başka yok." \
+        and b["A"]["items"]["t1"]["changes"]["0"]["his_comment"] == "Bence iyi." and b["A"]["items"]["l1"]["his_comment"] == "Başka yok." \
+        and c["sets"][-1][1]["training_only"]["l1"]["his_comment"] == "Eski." and c["sets"][-1][1]["training_only"]["l1"]["missed"] == "no" \
+        and record["his_comments"] == [{"id": "t1", "side": "test", "screen": "c0", "text": "Bence iyi.", "tag": "his comment"},
+                                       {"id": "l1", "side": "training", "screen": "missed", "text": "Başka yok.", "tag": "his comment"}] \
+        and refused(m, answers_of(m, v, test_only={"t1": dict(GOOD, his_comment=5)}), v)
+
+
+def check_old_answers(m):
+    """Answers saved before D-1496 still load: the set id is the one the page had (with salvage too), an old answer with
+    no comment is read, and the store's old answers open on the salvaged page."""
+    import hashlib
+    v, s = page(m), salvaged_page(m)
+    before = hashlib.sha256(json.dumps([m.PAGE_KIND, v], sort_keys=True).encode()).hexdigest()[:12]
+    old = answers_of(m, v)
+    w = web(m, store(m), value=s)
+    on_salvage = answers_of(m, s, test_only={"t1": GOOD, "t2": {"changes": {"0": {"verdict": "good", "reason": "right"}}, "missed": "no"}})
+    return m.set_id(v) == m.set_id(s) == before and not refused(m, old, s) and not refused(m, old, v) \
+        and w["A"]["items"]["l1"] == OLD and w["A"]["items"]["t1"] == {"changes": {"0": {"verdict": "bad", "reason": "wrong"}}, "found": {}} \
+        and not refused(m, on_salvage, s) and refused(m, on_salvage, v)
+
+
 # ---- the run ------------------------------------------------------------------------------------------------------
 
 class Backend:
@@ -1209,6 +1376,227 @@ def check_ask_prompts(m):
             return False
         except SystemExit:
             return True
+
+
+def check_first(m):
+    """`--first N` asks exactly the first N prompts, in the workload's own order; without it every prompt is asked."""
+    rows = [{"id": "t%02d" % i, "split": "test", "user": "u%d" % i, "user_sha256": m.sha("u%d" % i), "max_new_tokens": 20}
+            for i in range(5)]
+    value, got = {"prompts": rows, "asked_by": 1}, {}
+    for n in (None, 3):
+        backend = Backend()
+        with tempfile.TemporaryDirectory() as t:
+            m.ask_all(backend, m.first_of(value, n)["prompts"], t, lambda line, flush: None)
+            kept = (Path(t) / "replies.jsonl").read_text(encoding="utf-8").count("\n")
+        got[n] = ([u for _, u in backend.asked], kept)
+    return got[3] == (["u0", "u1", "u2"], 3) and got[None] == (["u0", "u1", "u2", "u3", "u4"], 5)
+
+
+def _rows(m, n=5):
+    return [{"id": "t%02d" % i, "split": "test", "user": "u%d" % i, "user_sha256": m.sha("u%d" % i), "max_new_tokens": 20}
+            for i in range(n)]
+
+
+def check_ask_main_first(m):
+    """tier0_ask.main with --first 3: exactly the first three prompts reach ask_all (and all five without it)."""
+    import types
+    seen = {}
+    names = ("ordinary_final_run", "final_models", "cloud_run_observer", "bare_model")
+    old_modules, old_dir, old_path, old_env = {n: sys.modules.get(n) for n in names}, os.getcwd(), list(sys.path), os.environ.get("HF_HUB_CACHE")
+    class Reader:
+        pass
+    class Backend2:
+        def __init__(self, reader, ctx):
+            pass
+        def prepare(self):
+            return {"model_id": "x", "digest": "d", "checkpoint": "base", "decoding": {}}
+        def _loaded(self):
+            return types.SimpleNamespace(chat_template=""), None
+    class Rec:
+        def __init__(self, path):
+            pass
+        def close(self):
+            pass
+    sys.modules["ordinary_final_run"] = types.SimpleNamespace(admit_cache_ref=lambda *a: None)
+    sys.modules["final_models"] = types.SimpleNamespace(admit_ordinary=lambda: None)
+    sys.modules["cloud_run_observer"] = types.SimpleNamespace(Recorder=Rec, deny_network=lambda rec: None)
+    sys.modules["bare_model"] = types.SimpleNamespace(resolve_reader=lambda **k: Reader(), BASE="base", LocalBackend=Backend2,
+                                                      RunContext=lambda *a: None)
+    try:
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            (t / "run" / "code").mkdir(parents=True)
+            (t / "out").mkdir()
+            (t / "run" / "pin.json").write_text(json.dumps({"models": []}), encoding="utf-8")
+            (t / "p.json").write_text(json.dumps({"prompts": _rows(m)}), encoding="utf-8")
+            os.environ["HF_HUB_CACHE"] = str(t)
+            m.ask_all = lambda backend, prompts, out, emit=print: seen.setdefault("n", []).append([p["id"] for p in prompts])
+            base = ["--run", str(t / "run"), "--prompts", str(t / "p.json"), "--out", str(t / "out")]
+            try:
+                m.main(base + ["--first", "3"])
+                m.main(base)
+            finally:
+                os.chdir(old_dir)
+    finally:
+        sys.path[:] = old_path
+        for n, v in old_modules.items():
+            if v is None:
+                sys.modules.pop(n, None)
+            else:
+                sys.modules[n] = v
+        if old_env is None:
+            os.environ.pop("HF_HUB_CACHE", None)
+        else:
+            os.environ["HF_HUB_CACHE"] = old_env
+    return seen.get("n") == [["t00", "t01", "t02"], ["t00", "t01", "t02", "t03", "t04"]]
+
+
+class _Child:
+    def __init__(self):
+        self.stdout = [b'SHIMMER_ITEM {"id": "t00"}\n'] * 3
+
+    def wait(self):
+        return 0
+
+    def kill(self):
+        pass
+
+
+def check_pod_passes_first(m):
+    """pod_tier0 hands --first N to the ask script's command line, and main hands the parsed first on to ask."""
+    import types
+    argvs = []
+    def popen(argv, **kw):
+        argvs.append(argv)
+        return _Child()
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        pin = {"assets": {"sha256": "x"}, "environment": {}}
+        (t / "run").mkdir()
+        (t / "run" / "install.lock").write_text("lock", encoding="utf-8")
+        for first in (3, None):
+            m.ask(t / "run", pin, t, t, 60, lambda line, flush: None, popen=popen, first=first)
+        # main: everything before the ask is replaced by stubs; the ask records what it is given
+        class Refusal(Exception):
+            pass
+        class Stages:
+            def __init__(self, run):
+                pass
+            def stage(self, name, fn, *a):
+                pass
+        m.lr = types.SimpleNamespace(
+            LIGHT=t, read=lambda p: {"prompts": _rows(types.SimpleNamespace(sha=lambda x: "0"))} if "prompts" in str(p) else {},
+            write=lambda *a: None, machine_facts=lambda: {}, Stages=Stages, StageRefusal=Refusal,
+            stage_code=lambda *a: None)
+        m.pm = types.SimpleNamespace(config=lambda: {}, candidate=lambda *a: "c", stage_hardware=None,
+                                     cgroup=lambda: {"limit_bytes": 1}, frozen=None, stage_weights=None, stage_env=None)
+        m.lay_out = lambda package, plan, machine, volume: (t / "run", plan)
+        m.pod_common = types.SimpleNamespace(seconds_left=lambda environ: 600, MARGIN_S=300)
+        given = []
+        m.ask = lambda *a, **k: given.append(k.get("first", "missing")) or (3, 0)
+        (t / "o").mkdir()
+        environ = {"SHIMMER_VOLUME": str(t), "SHIMMER_OUT": str(t / "o"), "SHIMMER_GPU": "g"}
+        code = m.main(environ, lambda *a, **k: None, argv=["--first", "3"])
+        wrote = json.loads((t / "o" / "tier0_run.json").read_text(encoding="utf-8"))
+    return argvs[0][-2:] == ["--first", "3"] and "--first" not in argvs[1] and given == [3] and code == 0 \
+        and wrote["first"] == 3
+
+
+def _arm_value(*names, adapter=True):
+    return {"prompts": [], "arms": [{"name": n, "adapter": ({"weights_sha256": _sha_of(b"w"), "config_sha256": _sha_of(b"c")}
+                                                          if adapter else None)} for n in names]}
+
+
+def _sha_of(data):
+    import hashlib
+    return hashlib.sha256(data).hexdigest()
+
+
+def _lay(m, value, put=((b"w", b"w"), (b"c", b"c")), taken=False):
+    """pod_tier0.lay_arms over a fixture package and store; returns (laid folder or None, refusal text or None)."""
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        (t / "pkg" / "input").mkdir(parents=True)
+        (t / "pkg" / "input" / "prompts.json").write_text(json.dumps(value), encoding="utf-8")
+        (t / "vol" / "light" / "frozen").mkdir(parents=True)
+        (t / "run").mkdir()
+        for name, data in put:
+            (t / "vol" / "light" / "frozen" / _sha_of(name)).write_bytes(data)
+        if taken:
+            (t / "run" / "adapters").mkdir()
+        try:
+            n = m.lay_arms(t / "run", t / "pkg", t / "vol")
+        except m.lr.StageRefusal as exc:
+            return None, str(exc)
+        got = {f.name: f.read_bytes() for f in (t / "run" / "adapters").rglob("*") if f.is_file()}
+        return (n, got), None
+
+
+def check_lay_arms(m):
+    """One adapter arm lays both files; no arms lays nothing; an arm with no adapter is skipped; a wrong or an absent
+    store file, two arms, and a run folder that already holds adapters refuse."""
+    one, why = _lay(m, _arm_value("trained"))
+    none, _ = _lay(m, {"prompts": []})
+    plain, _ = _lay(m, _arm_value("base", adapter=False))
+    wrong, why_wrong = _lay(m, _arm_value("trained"), put=((b"w", b"x"), (b"c", b"c")))
+    absent, why_absent = _lay(m, _arm_value("trained"), put=((b"w", b"w"),))
+    two, why_two = _lay(m, _arm_value("a", "b"))
+    taken, why_taken = _lay(m, _arm_value("trained"), taken=True)
+    return one == (1, {"adapter_model.safetensors": b"w", "adapter_config.json": b"c"}) and why is None \
+        and none == (0, {}) and plain == (1, {}) and wrong is None and "not the one named" in why_wrong \
+        and absent is None and "did not come" in why_absent and two is None and taken is None \
+        and bool(why_two) and bool(why_taken)
+
+
+def check_arm_reader(m):
+    """No `arms` gives the base reader unchanged; one adapter arm gives the base with that adapter path and both SHA-256;
+    two arms, or one arm with no adapter, refuse."""
+    base = {"model": "b"}
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        def ask(value):
+            (t / "p.json").write_text(json.dumps(value), encoding="utf-8")
+            a = type("A", (), {"prompts": t / "p.json", "run": t / "run"})
+            try:
+                return m.arm_reader(a, {}, base)
+            except SystemExit as exc:
+                return "refused" if exc.code else None
+        unchanged = ask({"prompts": []}) is base and ask({"prompts": [], "arms": []}) is base
+        got = ask(_arm_value("trained"))
+        refused = ask(_arm_value("a", "b")) == "refused" and ask(_arm_value("base", adapter=False)) == "refused"
+    return unchanged and refused and base == {"model": "b"} and got == {"model": "b", "adapter": {
+        "path": str(t / "run" / "adapters" / "trained"), "weights_sha256": _sha_of(b"w"), "config_sha256": _sha_of(b"c")}}
+
+
+def check_arms_laid_once(m):
+    """pod_tier0.main adds its own `arms` stage only when none was handed in (pod_probe hands its own): one stage, not two."""
+    import types
+    stages = []
+    class Stages:
+        def __init__(self, run):
+            pass
+        def stage(self, name, fn, *a):
+            stages.append(name)
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        m.lr = types.SimpleNamespace(
+            LIGHT=t, read=lambda p: dict(asked_now) if "prompts" in str(p) else {},
+            write=lambda *a: None, machine_facts=lambda: {}, Stages=Stages, StageRefusal=Exception, stage_code=lambda *a: None)
+        m.pm = types.SimpleNamespace(config=lambda: {}, candidate=lambda *a: "c", stage_hardware=None,
+                                     cgroup=lambda: {"limit_bytes": 1}, frozen=None, stage_weights=None, stage_env=None)
+        m.lay_out = lambda package, plan, machine, volume: (t / "run", plan)
+        (t / "run").mkdir()
+        (t / "run" / "install.lock").write_text("x", encoding="utf-8")
+        m.pod_common = types.SimpleNamespace(seconds_left=lambda environ: 0, MARGIN_S=300)
+        (t / "o").mkdir()
+        environ = {"SHIMMER_VOLUME": str(t), "SHIMMER_OUT": str(t / "o")}
+        counts = []
+        with_arms, without = {"prompts": [{}], "arms": [{"name": "x"}]}, {"prompts": [{}]}
+        for asked_now, more in ((with_arms, ()), (with_arms, [("arms", lambda *a: None)]), (without, ())):
+            stages.clear()
+            m.main(environ, lambda *a, **k: None, more=more, argv=[])
+            counts.append(stages.count("arms"))
+    return counts == [1, 1, 0]   # a workload with no arms gets no arms stage at all
 
 
 def check_spec(m):
@@ -1257,6 +1645,176 @@ def check_second_apart(m):
 
 def check_second_balance(m):
     return second_refused(m, m.documents("second")[1:])
+
+
+# ---- the third held-out batch (D-1574): h001 to h110, one locked read -------------------------------------------
+
+def third_home(m, t, make=None):
+    """A made-up third batch in a temporary copy of the set's folder: the second batch's 55 documents renamed h..., split
+    third, each text one sentence longer (so no text or page repeats), the key renamed with them. `make(docs)` may spoil it."""
+    t = Path(t)
+    for name in ("documents.json", "documents_2.json", "planted.json", "planted_2.json", "prompt.json"):
+        (t / name).write_bytes((m.HOME / name).read_bytes())
+    docs = json.loads((t / "documents_2.json").read_text(encoding="utf-8"))["documents"]
+    key = json.loads((t / "planted_2.json").read_text(encoding="utf-8"))
+    rename = {d["id"]: "h" + d["id"][1:].zfill(3) for d in docs}
+    docs = [dict(d, id=rename[d["id"]], split="third", text=d["text"] + " Ask the clerk %s." % rename[d["id"]],
+                 **({"source": dict(d["source"], url=d["source"]["url"] + "#third")} if d["origin"] == "human" else {})) for d in docs]
+    if make:
+        make(docs)
+    faults = [dict(f, id=rename[f["id"]]) for f in key["faults"]]
+    (t / "documents_3.json").write_text(json.dumps({"documents": docs}), encoding="utf-8")
+    (t / "planted_3.json").write_text(json.dumps({"clean": [rename[i] for i in key["clean"]], "faults": faults}), encoding="utf-8")
+    m.HOME = t
+    return docs
+
+
+def check_third(m):
+    """The third batch is read, keyed and scored alone; the t, u and `all` sets do not move; its report compares."""
+    with tempfile.TemporaryDirectory() as t:
+        third_home(m, t)
+        docs = m.documents("third")
+        keys = m.key(docs)
+        good = {d["id"]: answer_of(m, d, keys.get(d["id"], [])) for d in docs}
+        rep = m.report(good, "third")
+        r = rep["criteria"]["right"]
+        same = m.compare(rep, rep, 10)
+        return len(docs) == 55 and all(d["id"].startswith("h") for d in docs) and len(keys) == 54 and "h027" not in keys \
+            and (r["passed"], r["of"]) == (54, 54) and sum(not f for f in keys.values()) == 19 and bool(same) \
+            and len(m.prompts_value("third")["prompts"]) == 55 and len(m.prompts_value("all")["prompts"]) == 95 \
+            and len(m.documents("held_out")) == 75 and m.HELD_OUT == ("test", "second")
+
+
+def third_refused(m, make=None):
+    with tempfile.TemporaryDirectory() as t:
+        third_home(m, t, make)
+        try:
+            m.documents("third")
+        except ValueError:
+            return True
+    return False
+
+
+def check_third_split(m):
+    """A document of the third file that says another split refuses."""
+    def other(docs):
+        docs[0]["split"] = "second"
+    return third_refused(m, other)
+
+
+def check_third_apart(m):
+    """The third batch repeats no source page of the first or second batch."""
+    def page(docs):
+        n = next(n for n, d in enumerate(docs) if d["origin"] == "human")
+        docs[n]["source"] = next(d["source"] for d in m.documents("second") if d["origin"] == "human")
+    return third_refused(m, page)
+
+
+def check_third_key(m):
+    """The third batch's key is planted_3.json: with another file in its place the h documents have no answer."""
+    with tempfile.TemporaryDirectory() as t:
+        docs = third_home(m, t)
+        return all(d["id"] in m.key(m.documents("third")) or d["id"] == "h027" for d in docs)
+
+
+def check_third_compare(m):
+    with tempfile.TemporaryDirectory() as t:
+        third_home(m, t)
+        rep = m.report({}, "third")
+        return bool(m.compare(rep, rep, 10))
+
+
+# ---- the development head of a workload (D-1574) -----------------------------------------------------------------
+
+def head_work(m, t):
+    """A prepared work folder (code, pin, plan) and a made-up development prompts file, in one temporary folder."""
+    t = Path(t)
+    (t / "src").mkdir()
+    for name, body in (("code.tar.gz", b"code"), ("pin.json", b"{}"), ("install.lock", b"lock")):
+        (t / "src" / name).write_bytes(body)
+    (t / "src" / "plan.json").write_text(json.dumps({"code": {"archive_sha256": m.work.sha(b"code")}, "pin_sha256": m.work.sha(b"{}")}), encoding="utf-8")
+    row = lambda i: {"id": i, "split": "test", "user": "u " + i, "user_sha256": "0" * 64, "max_new_tokens": 20}
+    value = {"schema": "output-quality-prompts-v1", "form_sha256": "f" * 64, "prompts": [row("h001"), row("h002")]}
+    (t / "dev.json").write_text(json.dumps(dict(value, prompts=[row("dev-0001"), row("dev-0002"), row("dev-0003"), row("dev-0004")])), encoding="utf-8")
+    return value, t / "src", t / "dev.json", row
+
+
+def head_refuses(m, change):
+    with tempfile.TemporaryDirectory() as t:
+        value, src, dev, row = head_work(m, t)
+        value, dev_ids = change(value, dev, row)
+        try:
+            m.prepare(src, Path(t) / "out", value=value, dev_file=dev, dev_ids=dev_ids)
+        except m.core.Refused:
+            return True
+    return False
+
+
+def check_head_first(m):
+    """The 3 development prompts come first, in the order named, then the workload; a smoke of --first 3 asks them alone."""
+    import tier0_ask
+    with tempfile.TemporaryDirectory() as t:
+        value, src, dev, row = head_work(m, t)
+        n = m.prepare(src, Path(t) / "out", value=value, dev_file=dev, dev_ids=["dev-0003", "dev-0001", "dev-0002"])
+        got = json.loads((Path(t) / "out" / "prompts.json").read_text(encoding="utf-8"))
+        smoke = tier0_ask.first_of(got, 3)
+        return n == 5 and [p["id"] for p in got["prompts"]] == ["dev-0003", "dev-0001", "dev-0002", "h001", "h002"] \
+            and [p["id"] for p in smoke["prompts"]] == ["dev-0003", "dev-0001", "dev-0002"] and got["form_sha256"] == value["form_sha256"]
+
+
+def check_head_off(m):
+    """Unused, the workload is byte for byte what it was."""
+    with tempfile.TemporaryDirectory() as t:
+        value, src, dev, row = head_work(m, t)
+        m.prepare(src, Path(t) / "out", value=value)
+        return (Path(t) / "out" / "prompts.json").read_bytes() == (json.dumps(value, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def check_head_three(m):
+    """Exactly 3 distinct ids: two, four and a repeated one refuse."""
+    return all(head_refuses(m, lambda v, d, r, ids=ids: (v, ids)) for ids in
+               (["dev-0001", "dev-0002"], ["dev-0001", "dev-0002", "dev-0003", "dev-0004"], ["dev-0001", "dev-0001", "dev-0002"]))
+
+
+def check_head_form(m):
+    """A development file in another reply form refuses."""
+    def spoil(value, dev, row):
+        body = json.loads(dev.read_text(encoding="utf-8"))
+        dev.write_text(json.dumps(dict(body, form_sha256="e" * 64)), encoding="utf-8")
+        return value, ["dev-0001", "dev-0002", "dev-0003"]
+    return head_refuses(m, spoil)
+
+
+def check_head_held(m):
+    """A development prompt with a held-out marker in its id (answer_key, nda/, ...) is refused by with_dev_head itself, ahead of
+    the held-out test prepare makes on the whole workload."""
+    with tempfile.TemporaryDirectory() as t:
+        value, src, dev, row = head_work(m, t)
+        body = json.loads(dev.read_text(encoding="utf-8"))
+        dev.write_text(json.dumps(dict(body, prompts=body["prompts"] + [row("answer_key-0001")])), encoding="utf-8")
+        try:
+            m.with_dev_head(value, dev, ["dev-0001", "dev-0002", "answer_key-0001"])
+        except m.core.Refused:
+            return True
+    return False
+
+
+def check_spec_look(m):
+    """build_spec takes the kind, reads_locked and a smoke's first N, passes the launch tool's form check, and without them is as before."""
+    import rp_launch
+    plain = m.build_spec("NVIDIA A40", 0.5, "t-1", "0" * 64, 40, 113, m.model.config())
+    smoke = m.build_spec("NVIDIA A40", 0.5, "t-2", "0" * 64, 40, 113, m.model.config(), kind="smoke", reads_locked="D-1575", first=3)
+    paid = m.build_spec("NVIDIA A40", 0.5, "t-3", "0" * 64, 40, 113, m.model.config(), kind="paid", reads_locked="D-1575")
+    return (rp_launch.check_spec(smoke) == [] and smoke["command"][-2:] == ["--first", "3"] and smoke["items_expected"] == 3
+            and smoke["reads_locked"] == "D-1575" and paid["kind"] == "paid" and paid["items_expected"] == 113
+            and "--first" not in paid["command"] and "reads_locked" not in plain and plain["kind"] == "smoke"
+            and plain["command"][-1].endswith("pod_tier0.py") and rp_launch.check_spec(plain) == [])
+
+
+def check_head_overlap(m):
+    """A development prompt that is also in the workload refuses; so does an id the file does not hold."""
+    return head_refuses(m, lambda v, d, r: (dict(v, prompts=v["prompts"] + [r("dev-0002")]), ["dev-0001", "dev-0002", "dev-0003"])) \
+        and head_refuses(m, lambda v, d, r: (v, ["dev-0001", "dev-0002", "dev-9999"]))
 
 
 def check_jury_second(m):
@@ -1746,6 +2304,258 @@ def check_salvage_row(m):
     return row["answered"] == 0 and row["salvage"]["kind"] == "parser_failure" and len(row["salvage"]["flagged"]) == 1
 
 
+# ---- D-1535: the reply rules (identical pair dropped, reason quotes flagged, no new words counted) ---------------------
+
+SAME_PAIR = ('CHANGE: "pays 400 in May" -> "pays 400 in May"\nREASON: The sum is wrong.\n'
+             'CHANGE: "400" -> "600"\nREASON: The sum is wrong.\nANSWER: edit')
+GHOST = 'CHANGE: "400" -> "600"\nREASON: The word "pension" is wrong here.\nANSWER: edit'
+HONEST = 'CHANGE: "400" -> "600"\nREASON: The figure "400" should read "600".\nANSWER: edit'
+
+
+def check_reply_rules_switch(m):
+    """The reply rules are off as shipped, on only when the file says "on", and any other value is refused."""
+    with tempfile.TemporaryDirectory() as t:
+        on, bad = Path(t) / "on.json", Path(t) / "bad.json"
+        on.write_text('{"reply_rules": "on"}', encoding="utf-8")
+        bad.write_text('{"reply_rules": "yes"}', encoding="utf-8")
+        try:
+            m.reply_rules(bad)
+            refused = False
+        except m.Refused:
+            refused = True
+        return m.reply_rules() is False and m.reply_rules(on) is True and refused
+
+
+def check_no_change_pair(m):
+    """On, a change whose before and after are the same words is dropped and counted, the other change is read; off, it
+    stays, and its count is none."""
+    on, _ = m.from_reply("x", DOC, SAME_PAIR, markdown=False, rules=True)
+    off, _ = m.from_reply("x", DOC, SAME_PAIR, markdown=False, rules=False)
+    return ([c["new"] for c in on["changes"]] == ["600"] and on["reply_rules"]["no_change_pair"] == 1
+            and on["reply_rules"]["switch"] == "on" and len(off["changes"]) == 2 and off["reply_rules"]["no_change_pair"] == 0
+            and off["reply_rules"]["switch"] == "off")
+
+
+def check_reason_quotes_absent(m):
+    """On, a reason quoting a word that stands in neither the document nor the proposed text is kept and flagged; a quote
+    of the document's words or of the proposed words is not; off, nothing is flagged."""
+    ghost, _ = m.from_reply("x", DOC, GHOST, markdown=False, rules=True)
+    honest, _ = m.from_reply("x", DOC, HONEST, markdown=False, rules=True)
+    off, _ = m.from_reply("x", DOC, GHOST, markdown=False, rules=False)
+    return (ghost["reply_rules"]["reason_quotes_absent"] == ["r1"] and ghost["reasons"][0]["text"].startswith("The word")
+            and honest["reply_rules"]["reason_quotes_absent"] == [] and off["reply_rules"]["reason_quotes_absent"] == [])
+
+
+def check_reason_quote_proposed(m):
+    """A word that stands only in the proposed text counts as present."""
+    got, _ = m.from_reply("x", DOC, 'CHANGE: "400" -> "sixty"\nREASON: It should say "sixty".\nANSWER: edit', markdown=False, rules=True)
+    return got["reply_rules"]["reason_quotes_absent"] == []
+
+
+def check_flagged_counted(m):
+    """The lines that point at a place and give no new words are counted under either switch."""
+    lone = 'CHANGE: "pays 400 in May"\nREASON: The sum is wrong.\nANSWER: edit'
+    a, _ = m.from_reply("x", DOC, lone + "\nCHANGE: \"400\" -> \"600\"", markdown=False, rules=False)
+    b, _ = m.from_reply("x", DOC, lone + "\nCHANGE: \"400\" -> \"600\"", markdown=False, rules=True)
+    return a["reply_rules"]["flagged_no_new_words"] == 1 == b["reply_rules"]["flagged_no_new_words"]
+
+
+def check_rule_counts(m):
+    """A scored row carries the switch and the three counts, a row of an unreadable reply the lines it flagged; the report's
+    figures add them and name the switch (and "mixed" where the rows differ)."""
+    doc = {"id": "x", "text": DOC}
+    a, _ = m.score_reply(doc, SAME_PAIR, [], rules=True)
+    b, _ = m.score_reply(doc, GHOST, [], rules=True)
+    c, _ = m.score_reply(doc, 'CHANGE: "pays 400 in May"\nREASON: Wrong.\nANSWER: edit', [], markdown=False, rules=True)
+    d, _ = m.score_reply(doc, GHOST, [], rules=False)
+    got = m.reply_rule_counts({"a": a, "b": b, "c": c})
+    return (got["switch"] == "on" and got["no_change_pair"] == 1 and got["reason_quotes_absent"] == 1
+            and got["flagged_no_new_words"] == 1 and got["flagged_no_new_words_ids"] == ["c"]
+            and m.reply_rule_counts({"a": a, "d": d})["switch"] == "mixed" and "no_change_pair 1" in m.reply_rule_line(got))
+
+
+def check_rules_keep_scoring(m):
+    """The switch given reaches the reader (off counts no dropped pair, on counts one), and where the dropped pair
+    touches no other change, right, fault_fixed and left_alone are the same off and on."""
+    faults = [{"find": "400", "accept": ["600"], "start": DOC.index("400"), "end": DOC.index("400") + 3}]
+    doc = {"id": "x", "text": DOC}
+    apart = SAME_PAIR.replace('"pays 400 in May" -> "pays 400 in May"', '"kept for a year" -> "kept for a year"')
+    a, _ = m.score_reply(doc, apart, faults, rules=False)
+    b, _ = m.score_reply(doc, apart, faults, rules=True)
+    return (all(a[k] == b[k] for k in ("right", "fault_fixed", "left_alone", "answered")) and a["fault_fixed"] == 1
+            and (a["reply_rules"]["no_change_pair"], b["reply_rules"]["no_change_pair"]) == (0, 1))
+
+
+def check_md_score_rules(m):
+    """The Markdown score names the switch and the counts per form."""
+    plain, text = "Steps\n\nWait for the bel. Then go in.", "Steps\n\n- Wait for the bel. Then go in."
+    value = {"documents": [{"id": "dev-1", "side": "development", "plain": plain, "markdown": text, "marked": True,
+                            "key_plain": [{"find": "bel.", "accept": ["bell."], "start": 20, "end": 24}],
+                            "key_markdown": [{"find": "bel.", "accept": ["bell."], "start": 22, "end": 26}]}]}
+    raws = {"dev-1@plain": 'CHANGE: "the bel."\nREASON: r\nANSWER: edit',
+            "dev-1@markdown": 'CHANGE: "* Wait for the bel." -> "* Wait for the bell."\nREASON: r\nANSWER: edit'}
+    got = m.score(value, raws)["forms"]
+    return (got["plain"]["reply_rules"]["flagged_no_new_words"] == 1 and got["plain"]["reply_rules"]["switch"] in ("on", "off")
+            and got["markdown, Markdown-aware reading"]["reply_rules"]["flagged_no_new_words"] == 0)
+
+
+# ---- G-20261212-1548 item 7: the input form "marks" (tier0_markdown.py, the page's --marks-set, the Markdown reading) ----
+
+MARKS_TEXT = "## Fees\n\nThe fund pays 400 in May.\n\n- by card\n\n3. Ask at the desk."
+MARKS = [{"kind": "heading", "level": 2}, {"kind": "paragraph"}, {"kind": "item", "list": "ul", "number": 1, "depth": 1},
+         {"kind": "item", "list": "ol", "number": 3, "depth": 1}]
+MARKS_REPLY = 'CHANGE: "pays 400" -> "pays 600"\nREASON: The sum is wrong.\nANSWER: edit'
+PLAIN_SET_ID = "959edabd07dc"       # the plain fixture page's set id before the marks form existed
+
+
+def marks_docs():
+    return [{"id": "d1", "split": "test", "text": MARKS_TEXT, "marks": MARKS}]
+
+
+def marks_page(m, docs=None):
+    return m.page_value({"d1": MARKS_REPLY}, docs or marks_docs())
+
+
+def check_marks_plain_same(m):
+    """A plain set's page is the template filled in and nothing more, byte for byte, with the set id it always had."""
+    v = page(m)
+    text = json.loads(m.TEXT.read_text(encoding="utf-8"))
+    data = dict(items=v["items"], text=text, batch=m.BATCH, set=m.set_id(v), also=[])
+    body = json.dumps(data, ensure_ascii=False).replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+    bare = m.PAGE % {"title": m.html.escape(text["title"]), "data": body, "schema": m.ANSWERS_SCHEMA}
+    return m.build(v) == bare and m.set_id(v) == PLAIN_SET_ID and all("blocks" not in c for c in v["items"]) and "function rich" not in bare
+
+
+def check_marks_blocks(m):
+    """A marks document's item carries each paragraph's offsets, mark length and block kind."""
+    b = marks_page(m)["items"][0]["blocks"]
+    return [(x["s"], x["e"], x["m"], x["type"]) for x in b] == [(0, 7, 3, "heading"), (9, 34, 0, "paragraph"), (36, 45, 2, "item"), (47, 66, 3, "item")] \
+        and b[0]["level"] == 2 and (b[3]["list"], b[3]["number"], b[3]["depth"]) == ("ol", 3, 1) and b[2]["list"] == "ul"
+
+
+def check_marks_bad_set(m):
+    """A mark that does not fit its paragraph refuses the page."""
+    for docs in ([dict(marks_docs()[0], marks=MARKS[:3])], [dict(marks_docs()[0], text=MARKS_TEXT.replace("- by", "by"))]):
+        try:
+            marks_page(m, docs)
+            return False
+        except ValueError:
+            pass
+    return True
+
+
+def check_marks_frozen(m):
+    """A document of the frozen set never carries marks."""
+    try:
+        marks_page(m, [dict(marks_docs()[0], id=m.oqs.documents()[0]["id"])])
+        return False
+    except ValueError:
+        return True
+
+
+def check_marks_reading(m):
+    """Replies over marked text are read Markdown-aware (a quote across a line mark is placed); the same text with no
+    marks is read by the switch, which is off."""
+    quote = 'CHANGE: "by card Ask at" -> "by card Ask in"\nREASON: r\nANSWER: edit'
+    doc = marks_docs()[0]
+    got = m.item(dict(doc, split="test"), quote)["changes"]
+    plain = m.item({"id": "d1", "split": "test", "text": MARKS_TEXT}, quote)["changes"]
+    return len(got) == 1 and got[0]["placed"] and len(plain) == 1 and not plain[0]["placed"]
+
+
+def check_marks_draws(m):
+    """The page draws a marks document's headings as headings and its list items as lists, the marks left out and the
+    change in its place; a plain item is drawn as before."""
+    got = node(m, """PAGE;el=(tag,text,cls)=>({tagName:tag.toUpperCase(),t:text,c:[],style:{},appendChild(x){this.c.push(x)}});
+const s=n=>"<"+n.tagName.toLowerCase()+(n.start?" start="+n.start:"")+(n.value?" value="+n.value:"")+">"+(n.t===undefined?"":n.t)+n.c.map(s).join("")+"</"+n.tagName.toLowerCase()+">";
+current="d1";const c=D.items[0];console.log(JSON.stringify([s(marks(c.segments,"box whole")),s(marks(c.changes[0].segs,"sent"))]))""",
+                value=marks_page(m))
+    return got == ["<div><h3><span>Fees</span></h3><p><span>The fund pays </span><del>400</del><ins>600</ins><span> in May.</span></p>"
+                   "<ul><li><span>by card</span></li></ul><ol start=3><li value=3><span>Ask at the desk.</span></li></ol></div>",
+                   "<div><p><span>The fund pays </span><del>400</del><ins>600</ins><span> in May.</span></p></div>"]
+
+
+def check_marks_main(m):
+    """--marks-set builds the page of that set; a frozen set's document in it is refused."""
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        (t / "r.jsonl").write_text(json.dumps({"id": "d1", "text": MARKS_REPLY}) + "\n", encoding="utf-8")
+        ok = []
+        for name, doc in (("a", marks_docs()[0]), ("b", dict(marks_docs()[0], id=m.oqs.documents()[0]["id"]))):
+            (t / (name + ".json")).write_text(json.dumps({"schema": "tier0-marks-set-v1", "documents": [doc]}), encoding="utf-8")
+            ok.append(m.main(["--replies", str(t / "r.jsonl"), "--marks-set", str(t / (name + ".json")), "--out", str(t / (name + ".html"))]))
+        return ok == [0, 2] and "function rich" in (t / "a.html").read_text(encoding="utf-8") and not (t / "b.html").exists()
+
+
+def marks_on(m, body):
+    """with_marks under the "marks" input form, which the shipped config leaves off."""
+    real = m.oq.input_form
+    m.oq.input_form = lambda path=None: "marks"
+    try:
+        return body()
+    finally:
+        m.oq.input_form = real
+
+
+def check_marks_off(m):
+    """Off as shipped: the marks form is refused while the input form says plain."""
+    try:
+        m.with_marks([{"id": "dev-1", "split": "test", "text": "Fees", "url": "u"}], lambda u: PAGE)
+        return False
+    except SystemExit:
+        return m.oq.input_form() == "plain"
+
+
+def check_marks_form(m):
+    """The kinds come from the source page: heading level, list item with its list and number, paragraph; the text keeps
+    the Markdown marks and the plain text beside it."""
+    doc = {"id": "dev-1", "split": "test", "text": "Fees\n\nYou pay onse.\n\nby card\n\nAsk at the desk.\n\nWait.\n\nSomething the page never said.", "url": "u"}
+    try:
+        got = marks_on(m, lambda: m.with_marks([doc], lambda u: PAGE))
+    except SystemExit:      # with a rule taken out the marks may not fit the text: a refusal is no pass
+        return False
+    row = got["documents"][0]
+    return row["text"] == "## Fees\n\nYou pay onse.\n\n- by card\n\n3. Ask at the desk.\n\n4. Wait.\n\nSomething the page never said." \
+        and row["plain"] == doc["text"] and [r["kind"] for r in row["marks"]] == ["heading", "paragraph", "item", "item", "item", "paragraph"] \
+        and row["marks"][0]["level"] == 2 and (row["marks"][4]["list"], row["marks"][4]["number"]) == ("ol", 4) \
+        and got["paragraphs"]["unmatched"] == 1 and got["input_form"] == "marks"
+
+
+def check_marks_frozen_set(m):
+    """A frozen set's document is refused by id, whatever the input form."""
+    try:
+        marks_on(m, lambda: m.with_marks([{"id": m.oqs.documents()[0]["id"], "split": "test", "text": "Fees", "url": "u"}], lambda u: PAGE))
+        return False
+    except SystemExit:
+        return True
+
+
+def check_marks_mismatch(m):
+    """A text and its kinds that do not fit are refused, and so is a record that is no block kind."""
+    bad = 0
+    for text, kinds in (("plain words", [{"kind": "heading", "level": 2}]), ("## A\n\nB", [{"kind": "heading", "level": 2}]),
+                        ("A", [{"kind": "heading", "level": 9}]), ("A", [{"kind": "item", "list": "ul", "number": -1, "depth": 1}])):
+        try:
+            m.mark_lengths(text, kinds)
+        except SystemExit:
+            bad += 1
+    return bad == 4 and m.mark_lengths("## A\n\n3. B", [{"kind": "heading", "level": 2}, {"kind": "item", "list": "ol", "number": 3, "depth": 1}]) == [3, 3]
+
+
+def check_input_form(m):
+    """plain without a word, marks when declared, anything else refused."""
+    with tempfile.TemporaryDirectory() as t:
+        got = []
+        for v in ({}, {"input_form": "marks"}, {"input_form": "maybe"}):
+            p = Path(t) / "c.json"
+            p.write_text(json.dumps(v), encoding="utf-8")
+            try:
+                got.append(m.input_form(p))
+            except m.Refused:
+                got.append("refused")
+    return got == ["plain", "marks", "refused"] and m.input_form() == "plain"
+
+
 def rule(module, old, new):
     return module, old, new
 
@@ -1814,7 +2624,7 @@ CHECKS = [
     ("the evidence goes from every input", check_whole_input, F, '{n: perturbed(t, spans.get(n, []), put) for n, t in sources.items()}', '{n: perturbed(t, spans.get(n, []), put) if n == "before" else t for n, t in sources.items()}'),
     ("no call over the limit", check_calls, F, "if max_calls is not None and need > max_calls:", "if False:"),
     ("the evidence can be replaced by a declared text", check_replaced, F, '(replacements or {}).get(case["quote"], FILLER)', "FILLER"),
-    ("a synthetic document stays in the test set", check_synthetic, S, '(d["split"] not in HELD_OUT or d.get("mark") != MARK)', 'False'),
+    ("a synthetic document stays in the test set", check_synthetic, S, '(d["split"] not in (*HELD_OUT, THIRD) or d.get("mark") != MARK)', 'False'),
     ("a source page is on one side", check_whole_split, S, 'if urls["test"] & urls["training"]:', "if False:"),
     ("both sides are balanced by kind", check_balance, S, 'if count["test"] != count["training"]:', "if False:"),
     ("the documents file tells no answer", check_tells, S, 'if set(d) & {"planted", "clean", "fault", "faults"}:', "if False:"),
@@ -1826,19 +2636,47 @@ CHECKS = [
     ("the interval is paired and reproducible", check_paired, S, "rng = random.Random(seed)", "rng = random.Random()"),
     ("the interval leaves out the far draws", check_paired, S, "percentile(means, 0.025)", "percentile(means, 0.0)"),
     ("the comparison is over the same documents", check_compare, S, 'if before["documents"] != after["documents"]:', "if False:"),
-    ("the comparison is over the test set", check_test_only, S, 'or r["split"] not in (*HELD_OUT, "held_out")', ""),
+    ("the comparison is over the test set", check_test_only, S, 'or r["split"] not in (*HELD_OUT, THIRD, "held_out")', ""),
     ("the sign test is two-sided", check_sign, S, "return min(1.0, 2 * sum(", "return min(1.0, sum("),
     ("the interval is printed", check_line, S, '95%% interval %s, better', 'interval hidden%.0s, better'),
     ("every accepted wording counts", check_other_wordings, S, 'for w in fault["accept"]]', 'for w in fault["accept"][:1]]'),
     ("one criterion over all twenty", check_report, S, 'row["right"] = row["fault_fixed"] if faults else row["left_alone"]', 'row["right"] = row["fault_fixed"]'),
     ("every reply is kept, with what went wrong", check_ask, A, "ok=text is not None and not error", "ok=True"),
     ("a prompt is the one its hash names", check_ask_prompts, A, "if sha(p['user']) != p['user_sha256']:", "if False:"),
+    ("--first N asks exactly the first N prompts", check_first, A, "prompts=value['prompts'][:first])", "prompts=value['prompts'])"),
+    ("tier0_ask.main hands --first to ask_all", check_ask_main_first, A, "    value = first_of(value, a.first)\n", ""),
+    ("the pod puts --first on the ask command line", check_pod_passes_first, "pod_tier0", "    if first is not None:\n        argv += ['--first', str(first)]\n", ""),
+    ("the pod's main hands first on to ask", check_pod_passes_first, "pod_tier0", "emit, script=script, first=first)", "emit, script=script)"),
+    ("an adapter arm is laid out from the store", check_lay_arms, "pod_tier0", "    lr.refuse(len(value.get('arms', [])) <= 1,", "    lr.refuse(True,"),
+    ("an adapter file is held to its SHA-256", check_lay_arms, "pod_tier0", "lr.sha_file(home / name) == sha,", "True,"),
+    ("an absent adapter file refuses", check_lay_arms, "pod_tier0", "lr.refuse((store / sha).is_file(),", "lr.refuse(True,"),
+    ("a run folder with adapters refuses", check_lay_arms, "pod_tier0", "not (Path(run) / 'adapters').exists()", "True"),
+    ("an arm with no adapter lays nothing", check_lay_arms, "pod_tier0", "        if arm.get('adapter') is None:\n            continue\n", ""),
+    ("the ask reads the arm's adapter", check_arm_reader, A, "    return dict(reader, adapter=dict(path=str(Path(a.run) / 'adapters' / arms[0]['name']),", "    return dict(reader, adapter=dict(path=str(Path(a.run) / 'adapters'),"),
+    ("two arms are not asked", check_arm_reader, A, "if len(arms) != 1 or not arms[0].get('adapter'):", "if not arms[0].get('adapter'):"),
+    ("no arms keeps the base reader", check_arm_reader, A, "    if not arms:\n        return reader\n", ""),
+    ("the arms stage is laid once", check_arms_laid_once, "pod_tier0", "and 'arms' not in [n for n, _ in more]", ""),
+    ("a workload with no arms gets no arms stage", check_arms_laid_once, "pod_tier0", "if asked.get('arms') and 'arms' not in", "if 'arms' not in"),
     ("the launch spec is one the launch tool takes", check_spec, J, "disk_gb=cfg['disk_gb']", "disk_gb=0"),
     ("the pod gets what it imports", check_code_ships, J, "'tools/runpod/pod_model.py', ", ""),
     ("the jury sees the test set only", check_jury_test_only, U, "batches = [oqs.documents(s) for s in oqs.HELD_OUT]", "batches = [oqs.documents(), oqs.documents('second')]"),
     ("the second batch repeats no page", check_second_apart, S, 'raise ValueError("a source page in both batches")', "pass"),
-    ("the second batch is balanced", check_second_balance, S, 'raise ValueError("the second batch is not balanced by kind")', "pass"),
+    ("the second batch is balanced", check_second_balance, S, 'raise ValueError("the %s batch is not balanced by kind" % name)', "pass"),
     ("the second batch's key fits", check_second, S, 'value = {k: value[k] + more[k] for k in ("clean", "faults")}', "pass"),
+    ("the third batch has its own split", check_third_split, S, 'one_document(d, (split,), made_up)', 'one_document(d, ("second", "third"), made_up)'),
+    ("the third batch repeats no page of the second", check_third_apart, S, 'first + documents("second"), third["documents"]', 'first, third["documents"]'),
+    ("the third batch is keyed by planted_3.json", check_third_key, S, '(THIRD, "planted_3.json")', '(THIRD, "planted_2.json")'),
+    ("the third batch is read, scored and kept apart", check_third, S, 'if split == THIRD:\n        third = _read("documents_3.json")', 'if split == "never":\n        third = _read("documents_3.json")'),
+    ("two reports of the third batch compare", check_third_compare, S, '(*HELD_OUT, THIRD, "held_out")', '(*HELD_OUT, "held_out")'),
+    ("the development head comes first", check_head_first, J, "prompts=[by_id[i] for i in dev_ids] + list(value['prompts']))", "prompts=list(value['prompts']) + [by_id[i] for i in dev_ids])"),
+    ("the development head is off unless asked", check_head_off, J, "if dev_file is not None or dev_ids is not None:", "if True:"),
+    ("the development head is 3 distinct ids", check_head_three, J, "len(dev_ids) == DEV_HEAD and len(set(dev_ids)) == DEV_HEAD,", "True,"),
+    ("the development head is in the workload's form", check_head_form, J, "dev.get('form_sha256') == value.get('form_sha256')", "True"),
+    ("the development head is no workload prompt", check_head_overlap, J, "not set(dev_ids) & {p['id'] for p in value['prompts']}", "True"),
+    ("a held-out development prompt", check_head_held, J, "model.need(model.light().held_out_refusal(*dev_ids) is None,", "model.need(True,"),
+    ("the spec carries the look, the kind and the smoke's first N", check_spec_look, J, "spec['reads_locked'] = reads_locked", "pass"),
+    ("the smoke asks the first N", check_spec_look, J, "(['--first', str(first)] if first is not None else [])", "[]"),
+    ("the development head's ids are in its file", check_head_overlap, J, "all(i in by_id for i in dev_ids)", "True"),
     ("a batch is judged whole", check_jury_second, U, 'for docs in batches if set(replies)', 'for docs in batches[:1] if set(replies)'),
     ("a fault put right at another place", check_other_place, S, "    if any(fixed(doc, other, after, lenient) for other in fault.get(\"or\", [])):\n        return True\n", ""),
     ("what is not known has no value", check_jury_unknown, U, "if i in keys else None", "if i in keys else 0"),
@@ -1945,6 +2783,36 @@ CHECKS = [
     ("the page opens in ten seconds at most", check_web_opens, P, "setTimeout(open,10000);", ""),
     ("the browser keeps the answers in their own form", check_web_local, P, "localStorage.setItem(KEY,out())", "localStorage.setItem(KEY,JSON.stringify(A))"),
     ("the web page is a body alone", check_web_page, P, 'text.index("<title>"):', "0:"),
+    ("a reply not read in full is shown raw", check_page_partial, P, "if(c.partial)partial(c,true);else if(c.unreadable)", "if(c.unreadable)"),
+    ("its salvaged changes are screens", check_page_partial, P, '        c["changes"] = rescued(text, salvage)\n', "        pass\n"),
+    ("a salvaged change says so", check_page_partial, P, '**({"salvaged": True} if x.get("salvaged") else {})', "**{}"),
+    ("why, in one plain line", check_page_partial, P, "T.partial_reasons[p.why]||", ""),
+    ("the places it quoted are shown", check_page_partial, P, "if(p.flagged.length){", "if(false){"),
+    ("the salvage is the parser's form", check_salvage_form, P, "if not isinstance(s, dict) or s.get(\"kind\") not in SALVAGE_KINDS", "if not isinstance(s, dict)"),
+    ("a salvaged screen is optional in Python", check_salvaged_optional, P,
+     '        if ch.get("salvaged") and v.get("verdict") is None:\n            continue', "        pass"),
+    ("a salvaged screen is optional on the page", check_salvaged_optional, P, "if(ch.salvaged&&v.verdict===undefined)return true;", ""),
+    ("the salvage map is the parser's, on unreadable replies", check_salvage_map, P, "        if output is None:\n            out[d[\"id\"]]", "        if True:\n            out[d[\"id\"]]"),
+    ("a skipped screen is done", check_skip, P, "if(x.i<0?a.missed_skipped:((a.changes||{})[x.i]||{}).skipped)return true;", ""),
+    ("a skip is stored with its reason", check_skip, P, 'set(k==="other"&&s&&s.text?{reason:k,text:s.text}:{reason:k});', "set({});"),
+    ("an answer replaces the skip", check_skip, P, "const live=()=>{const y=own();delete y.skipped;return y};", "const live=own;"),
+    ("an answer on the missed screen replaces its skip", check_skip, P, "m.missed=k;delete m.missed_skipped;", "m.missed=k;"),
+    ("skips are listed per batch", check_skip_record, P, '"skipped_by_batch": skipped_by_batch(value, test, training)', '"skipped_by_batch": {}'),
+    ("a skip beside an answer is refused", check_skip_record, P, "(not a_skip(v[SKIP]) or set(v) - {SKIP, COMMENT})", "(not a_skip(v[SKIP]))"),
+    ("a missed-screen skip survives the merge", check_skip_merge, P,
+     'const s=take("s",x.missed_skipped,y.missed_skipped);if(s!==undefined)r.missed_skipped=s;', ""),
+    ("a change screen has his comment box", check_page_comment, P,
+     "draw();add(M,remark(()=>((got(c.id).changes||{})[i]||{}).his_comment,v=>{own().his_comment=v},put))}", "draw()}"),
+    ("the missed screen has his comment box", check_page_comment, P,
+     'draw();add(M,remark(()=>got(c.id).his_comment,v=>{mine(c.id).his_comment=v},()=>touch(c.id,"k")))}', "draw()}"),
+    ("a comment box opens with what he wrote", check_page_comment, P, 't.value=get()||"";t.oninput', "t.oninput"),
+    ("the missed screen's comment survives the merge", check_comment_saved, P,
+     'const k=take("k",x.his_comment,y.his_comment);if(k!==undefined)r.his_comment=k;', ""),
+    ("his comments are read and listed as his", check_comment_saved, P, '"missed", "from_v1", COMMENT, MISSED_SKIP}', '"missed", "from_v1", MISSED_SKIP}'),
+    ("his comment is text", check_comment_saved, P, 'if not isinstance(answer.get(COMMENT, ""), str):', "if False:"),
+    ("the set id is the page's without salvage", check_old_answers, P, "json.dumps([PAGE_KIND, base_value(value)]", "json.dumps([PAGE_KIND, value]"),
+    ("a salvaged answer is refused on a page without it", check_old_answers, P,
+     'if not (str(n).isdigit() and int(n) < len(it["changes"])) or not isinstance(v, dict):', "if not isinstance(v, dict):"),
     ("a sentence he wrote counts", check_key_merge, S, 'if any(oq.flat(s) in flat for s in fault.get("accept_sentences", [])):', "if False:"),
     ("a harmless change is put back", check_key_merge, S, 'flat = flat.replace(oq.flat(t["after"]), oq.flat(t["before"]))', "pass"),
     ("the frozen key is not written", check_key_merge, S, "out = {i: [dict(f) for f in fs] for i, fs in keys.items()}", "out = keys"),
@@ -1969,6 +2837,39 @@ CHECKS = [
     ("the Markdown form is scored under the Markdown reading too", check_md_score, M, '("markdown, Markdown-aware reading", "markdown", True)', '("markdown, Markdown-aware reading", "markdown", False)'),
     ("only a reply with nothing labelled or quoted is gibberish", check_salvage, Q, "kind = PARSER_FAILURE if changes or flagged or labelled else GIBBERISH", "kind = GIBBERISH"),
     ("a quoted place is kept with its reason", check_salvage, Q, '            flagged.append({"words": words, "start": start, "end": end, "reason": reason})\n', "            pass\n"),
+    ("the reply rules are off unless the file says on", check_reply_rules_switch, Q, 'if value not in ("on", "off"):', "if False:"),
+    ("a change with the same words both sides is dropped", check_no_change_pair, Q, "if rules and flat(change[0]) == flat(new):", "if False:"),
+    ("the dropped pair is counted", check_no_change_pair, Q, 'met["no_change_pair"] += 1', "pass"),
+    ("a reason quoting absent words is flagged", check_reason_quotes_absent, Q, 'met["reason_quotes_absent"] = [r["id"] for r in out["reasons"] if quotes_absent(r["text"], known)]', 'pass'),
+    ("a quote of the document's words is not flagged", check_reason_quotes_absent, Q, "return any(w not in known for q in quoted(reason or \"\") for w in words_of(q))", "return any(True for q in quoted(reason or \"\"))"),
+    ("the proposed text's words are known", check_reason_quote_proposed, Q, ' | set(words_of(out["proposed"] or ""))', ""),
+    ("a flagged reason is kept", check_reason_quotes_absent, Q, 'out["reply_rules"] = met', 'out["reply_rules"] = met\n    out["reasons"] = [r for r in out["reasons"] if r["id"] not in met["reason_quotes_absent"]]'),
+    ("a line with no new words is counted", check_flagged_counted, Q, 'met["flagged_no_new_words"] = len(empty)', "pass"),
+    ("a row carries the reply rule counts", check_rule_counts, S, 'row["reply_rules"] = output["reply_rules"]', "pass"),
+    ("an unreadable row counts its flagged lines", check_rule_counts, S, '"flagged_no_new_words": len(rescued["flagged"]), "negation_changed": []}', '"flagged_no_new_words": 0, "negation_changed": []}'),
+    ("the report adds the counts", check_rule_counts, S, '"no_change_pair": sum(v["no_change_pair"] for v in got.values()),', '"no_change_pair": 0,'),
+    ("the report names the switch", check_rule_counts, S, 'switches.pop() if len(switches) == 1 else ("mixed" if switches else "none")', '"off"'),
+    ("the frozen figures do not move with the switch", check_rules_keep_scoring, S, 'output, why = oq.from_reply(doc["id"], doc["text"], raw, markdown=markdown, rules=rules)', 'output, why = oq.from_reply(doc["id"], doc["text"], raw, markdown=markdown, rules=True)'),
+    ("a plain set's page is unchanged", check_marks_plain_same, P, 'if any("blocks" in c for c in value["items"]):', "if True:"),
+    ("a plain set keeps its set id", check_marks_plain_same, P, '**({"blocks": blocks_of(doc)} if doc.get("marks") is not None else {}))', '**({"blocks": blocks_of(doc)} if doc.get("marks") is None else {}))'),
+    ("a marks item carries its blocks", check_marks_blocks, P, 'b.update(list=rec["list"], number=rec["number"], depth=rec["depth"])', 'b.update(list=rec["list"], depth=rec["depth"])'),
+    ("a mark that does not fit refuses the page", check_marks_bad_set, P, "lens = tm.mark_lengths(text, marks)", "lens = [0] * len(marks)"),
+    ("a frozen set's document takes no marks on the page", check_marks_frozen, P, 'if any(d["id"] in frozen for d in docs if d.get("marks") is not None):', "if False:"),
+    ("replies over marked text are read Markdown-aware", check_marks_reading, P, 'return True if doc.get("marks") is not None else None', "return None"),
+    ("the page draws headings as headings", check_marks_draws, P, 'cur=el(b.type==="heading"?"h3":"p")', 'cur=el("p")'),
+    ("the page draws list items as lists", check_marks_draws, P, 'const tag=b.list==="ol"?"ol":"ul";', 'const tag="ul";'),
+    ("the page leaves the mark characters out", check_marks_draws, P, 'if(p<b.s+b.m)n=Math.min(t.length-i,b.s+b.m-p);', 'if(false)n=0;'),
+    ("a new block opens its own element", check_marks_draws, P, "if(at!==b)start(b);", "if(!at)start(b);"),
+    ("--marks-set is the page's set", check_marks_main, P, "value = page_value(replies, docs, salvage=salvage_map(replies, docs))", "value = page_value(replies, None, salvage=salvage_map(replies, None))"),
+    ("the marks form is off while the input form is plain", check_marks_off, M, 'ogl.need(oq.input_form() == "marks", \'the input form is "plain": marks are off (config/output_quality_form.json input_form)\')', "pass"),
+    ("the kinds come from the source page", check_marks_form, M, '"number": kind[1], "depth": kind[2]}', '"number": 1, "depth": kind[2]}'),
+    ("a paragraph with no block stays a paragraph", check_marks_form, M, 'kinds = [k or ("p",) for k in kinds]', 'kinds = [k or ("h2",) for k in kinds]'),
+    ("the marks form refuses a frozen set's document", check_marks_frozen_set, M, 'ogl.need(d["id"] not in frozen, "a frozen set\'s document never takes marks: %s" % d["id"])', "pass"),
+    ("a kind that is no block kind is refused", check_marks_mismatch, M, 'rec.get("level") in (2, 3, 4)', "True"),
+    ("a mark for every paragraph", check_marks_mismatch, M, 'ogl.need(len(paras) == len(marks),', 'ogl.need(True,'),
+    ("the input form is declared", check_input_form, Q, 'if value not in INPUT_FORMS:', "if False:"),
+    ("the input form is plain unless declared", check_input_form, Q, '.get("input_form", "plain")', '.get("input_form", "marks")'),
+    ("the Markdown score carries the counts", check_md_score_rules, M, '"reply_rules": oqs.reply_rule_counts(g)} for n, g in rows.items()}', '} for n, g in rows.items()}'),
     ("an unreadable row carries its salvage", check_salvage_row, S, "unchanged=False, salvage=rescued), None", "unchanged=False), None"),
 ]
 

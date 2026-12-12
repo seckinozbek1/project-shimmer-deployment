@@ -160,9 +160,55 @@ def limits(ctx):
             raise ValueError
         for n in cfg['smoke_limits'].values():
             number(n)
+        number(cfg['smoke_max_items'], 1)
+        check_by_form(cfg.get('smoke_limits_by_form') or {})
+        for key in ('smoke_allowed_scripts', 'smoke_item_cap_exempt'):
+            if not isinstance(cfg[key], list) or not all(isinstance(x, str) for x in cfg[key]):
+                raise ValueError
+        if not cfg['smoke_allowed_scripts']:
+            raise ValueError
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         raise Refused('config/runpod_limits.json cannot be read (%s)' % type(exc).__name__) from None
     return cfg
+
+
+BY_FORM_FORMS = ('tier0',)
+BY_FORM_KEYS = ('unreadable_per_10',)
+BY_FORM_MAX = 1
+WRITER_HEAD = ['python3', '-u', 'tools/runpod_jobs/pod_tier0.py']
+
+
+def check_by_form(by_form):
+    """smoke_limits_by_form (G-20261212-2033 item 3, D-1553): {'tier0': {unreadable_per_10: 0 or 1}}.
+    Refused: any form other than tier0, any other key (only the category unreadable may be named), a value that is
+    not a whole number from 0 to 1."""
+    if not isinstance(by_form, dict):
+        raise Refused('smoke_limits_by_form is not a mapping')
+    for form, entry in by_form.items():
+        if form not in BY_FORM_FORMS or not isinstance(entry, dict):
+            raise Refused('smoke_limits_by_form names %r: only tier0 may be named' % (form,))
+        for key, n in entry.items():
+            if key not in BY_FORM_KEYS:
+                raise Refused('smoke_limits_by_form[%s] names %r: only unreadable_per_10 may be named' % (form, key))
+            if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= BY_FORM_MAX:
+                raise Refused('smoke_limits_by_form[%s][%s] is not a whole number from 0 to %d' % (form, key, BY_FORM_MAX))
+
+
+def smoke_allowance(cfg, form, replies, command_head=None):
+    """The limits one smoke record is judged at: smoke_limits, raised for the form's own allowance
+    (floor(replies * n / 10) for a *_per_10 key). A form not named uses smoke_limits alone. The allowance is given only
+    to a smoke launch whose command_head is exactly WRITER_HEAD (pod_tier0.py): the form is what the caller said, the
+    command is what the launch ran. (pod_tier0.py also carries the guideline rule writer; no field of the launch tells
+    the two apart, and a rule reply is unreadable in the tier0 form, so it cannot pass as one.)"""
+    allowed = dict(cfg['smoke_limits'])
+    by_form = cfg.get('smoke_limits_by_form') or {}
+    check_by_form(by_form)
+    if command_head != WRITER_HEAD:
+        return allowed
+    for key, n in (by_form.get(form) or {}).items():
+        category = key[:-len('_per_10')]
+        allowed[category] = max(allowed.get(category, 0), int(replies) * n // 10)
+    return allowed
 
 
 def starts_allowed(cfg):

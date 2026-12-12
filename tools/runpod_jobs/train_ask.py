@@ -42,6 +42,14 @@ def digest(value):
 
 WEIGHTINGS = ("per_row", "per_token")
 CODE_MADE = "code"      # a row with no free words: "ANSWER: no change" on a document where nothing was planted
+# A row of a training document where a Claude reviewer's suggestion, approved by the operator item by item, changed his
+# answer (D-1488): tagged so, with each item's batch and time, and counted apart (tools/output_quality_review.py).
+# Note: this file is pod code (rp_train.py packs it at a named commit). The D-1488 change touches only rows tagged
+# APPROVED; tier0-train-2 (11665e65) and tier0-train-r2-1 (b68bdf6a) ran from code packed at their own commits.
+# The tag is the operator's, declared in config/tier0_review.json (packed beside this file).
+APPROVED = json.loads((Path(__file__).resolve().parents[2] / "config" / "tier0_review.json").read_text(
+    encoding="utf-8"))["approved_provenance"]
+APPROVED_KINDS = ("missed", "verdict", "found_withdrawn", "reason_fix", "skipped_resolved")
 
 
 def pinned_writer():
@@ -95,7 +103,7 @@ def check_file(value, prompts, dry=False):
     need(value["form_sha256"] == prompts["form_sha256"], "the prompts are of another form than the training pairs")
     weighting(value["recipe"])  # an unknown loss_weighting is refused before anything is trained
     held = [p for p in prompts["prompts"] if p["split"] != "training"]
-    mine = {"operator"} | ({"dummy"} if dry and value.get("dummy") else set())
+    mine = {"operator", APPROVED} | ({"dummy"} if dry and value.get("dummy") else set())
     writers = {d["tag"]: writer_of(d) for d in sources_of(value)}
     need(not mine & set(writers), "a second source that calls itself the operator")
     rows = value["rows"]
@@ -103,8 +111,13 @@ def check_file(value, prompts, dry=False):
     for r in rows:
         need(r["id"] not in {p["id"] for p in held} and r["user"] not in {p["user"] for p in held}, "%s: a held-out document" % r["id"])
         need(r["provenance"] in mine or r["provenance"] in writers, "%s: its provenance is not declared" % r["id"])
-        need(r["written_by"] == "human" if r["provenance"] in mine else written_right(r, writers[r["provenance"]]),
-             "%s: not written by a human" % r["id"])
+        if r["provenance"] == APPROVED:
+            approved_items(r)
+        else:
+            need(not {"items", "approved", "approved_fixes"} & set(r) and APPROVED not in json.dumps(r, ensure_ascii=False),
+                 "%s: a row not tagged approved that carries approved items" % r["id"])
+            need(r["written_by"] == "human" if r["provenance"] in mine else written_right(r, writers[r["provenance"]]),
+                 "%s: not written by a human" % r["id"])
         need(r["target"].strip() and r["user"].strip(), "%s: an empty side" % r["id"])
         also = r.get("accepted", [])
         need(isinstance(also, list) and all(isinstance(x, str) and x.strip() and x != r["target"] for x in also),
@@ -112,6 +125,23 @@ def check_file(value, prompts, dry=False):
     need(len(rows) >= value["min_pairs"], "fewer than %d pairs" % value["min_pairs"])
     need(any(r["held_aside"] for r in rows) and not all(r["held_aside"] for r in rows), "nothing set aside, or nothing left")
     return value
+
+
+def approved_items(r):
+    """A row an approved Claude suggestion changed (D-1488): each of its items carries its own provenance, his first
+    pass ("operator", written by a human) or APPROVED with its batch and time; at least one is approved, the approved
+    fixes are counted apart, and a fix whose target is a public source sentence was found in that source."""
+    items = r.get("items")
+    need(r["written_by"] == APPROVED and isinstance(items, list) and items and all(
+        isinstance(x, dict) and isinstance(x.get("key"), str) and x.get("provenance") in ("operator", APPROVED) for x in items),
+        "%s: an approved row without its items' provenance" % r["id"])
+    mine = [x for x in items if x["provenance"] == APPROVED]
+    need(mine and all(isinstance(x.get("batch"), int) and x.get("at") not in (None, "") and x.get("kind") in APPROVED_KINDS for x in mine),
+         "%s: an approved row without its batch and time" % r["id"])
+    need(all(x.get("written_by") == "human" for x in items if x["provenance"] == "operator"), "%s: not written by a human" % r["id"])
+    need(r.get("approved_fixes") == sum(x["kind"] == "missed" for x in mine), "%s: the approved fixes not counted apart" % r["id"])
+    need(all(x.get("source_match") is True and x.get("source_url") and x.get("fetched") for x in mine if x.get("target_from") == "source sentence"),
+         "%s: a source sentence not found in its source" % r["id"])
 
 
 def encode(tok, row, most):

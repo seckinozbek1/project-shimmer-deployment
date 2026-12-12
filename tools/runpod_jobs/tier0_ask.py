@@ -2,7 +2,7 @@
 """Every prompt of prompts.json once through the plain base producer, inside the pod's pinned environment.
 
 The model, its own chat template, the attention, the prefill and the frozen decoding are bare_model.LocalBackend's, the
-checkpoint `base`: no adapter of ours. One user turn, no system turn of ours. The network is denied before any load.
+checkpoint `base`: no adapter of ours, unless prompts.json names one arm with a saved adapter (arm_reader). One user turn, no system turn of ours. The network is denied before any load.
 """
 from __future__ import annotations
 
@@ -25,6 +25,15 @@ def read_prompts(path):
         if sha(p['user']) != p['user_sha256']:
             raise SystemExit('a prompt is not the one its hash names: %s' % p['id'])
     return value
+
+
+def first_of(value, first):
+    """The prompts as they are, or only the first `first` of them in the workload's own order."""
+    if first is None:
+        return value
+    if first < 1:
+        raise SystemExit('--first is at least 1')
+    return dict(value, prompts=value['prompts'][:first])
 
 
 def reply_row(p, result, error, seconds):
@@ -53,13 +62,28 @@ def ask_all(backend, prompts, out, emit=print):
         emit('SHIMMER_ITEM ' + line, flush=True)
 
 
-def main(argv=None, reader_of=lambda a, pin, reader: reader):
+def arm_reader(a, pin, reader):
+    """The base reader, or, where prompts.json names exactly one arm with an adapter (laid out by pod_tier0.lay_arms), the
+    base with that adapter, held to its two SHA-256 (probe_ask.reader_of's own form). No `arms`: the base alone."""
+    arms = json.loads(a.prompts.read_text(encoding='utf-8')).get('arms') or []
+    if not arms:
+        return reader
+    if len(arms) != 1 or not arms[0].get('adapter'):
+        raise SystemExit('prompts.json names arms this script does not ask: exactly one arm with an adapter')
+    adapter = arms[0]['adapter']
+    return dict(reader, adapter=dict(path=str(Path(a.run) / 'adapters' / arms[0]['name']),
+                                     weights_sha256=adapter['weights_sha256'], config_sha256=adapter['config_sha256']))
+
+
+def main(argv=None, reader_of=arm_reader):
     """`reader_of` gives the reader the prompts are put to (train_ask.py: the same base with an adapter)."""
     ap = argparse.ArgumentParser()
     for name in ('--run', '--prompts', '--out'):
         ap.add_argument(name, required=True, type=Path)
+    ap.add_argument('--first', type=int, default=None)
     a = ap.parse_args(argv)
     value, code = read_prompts(a.prompts), a.run / 'code'
+    value = first_of(value, a.first)
     pin = json.loads((a.run / 'pin.json').read_text(encoding='utf-8'))
     sys.path[:0] = [str(code / x) for x in ('scripts', 'tools', 'benchmark/baselines')]
     os.chdir(code)

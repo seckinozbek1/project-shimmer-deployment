@@ -1,0 +1,10 @@
+{
+ "version": 1,
+ "decision": "G-20261212-1300 item 1: the public-state rule read Lambda gate folders and logged ok while blind; it now reads the push record and the push clone's local ref",
+ "push_clone": "../shimmer-push-clone",
+ "push_clone_ref": "refs/remotes/origin/main",
+ "push_record": "docs/loop/private/PUSH_RECORD.md",
+ "lead_commits_late_hours": 24,
+ "why": "push_clone is relative to the main checkout and resolved at run time. Local files and local refs only: nothing is fetched or pushed. Either source unreadable is an alert, never ok. The clone's tip commit older than the last push record by more than clone_older_tolerance_hours is an alert.",
+ "clone_older_tolerance_hours": 3
+}

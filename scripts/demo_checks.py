@@ -20,6 +20,9 @@ clicks every button the page shows, in both languages, on every case and every s
    is written as failed, and its screens name the set-aside agent and Python's reason in both languages.
 7. A batch entry whose seal record says sealed is refused; an exposed one is built.
 
+8. The fallback package (D-1563, tools/build_demo_fallback.py): no remote reference, no held-out id, the
+   recorded-showing banner and policy on its landing page, the advice Word file offered byte for byte.
+
 Each is neutralise, fail, restore, pass: a fetch in the page, a token read, the mark dropped from the
 model item, the policy removed, a clock in the build. Needs Node: without it the check says SKIP.
 """
@@ -502,6 +505,52 @@ def template_with(old, new, what):
             yield
 
 
+def check_fallback():
+    """D-1563: the fallback package (tools/build_demo_fallback.py) opens with no request and no model: the landing
+    page and every page of the package name no remote address and load nothing from one, every page says it is a
+    recorded showing, the advice Markdown, the advice Word file and the DEMO-A folder are there, the Word copy in
+    demo/files is the advice file byte for byte, and no locked or held-out id (t01 to t20, u01 to u55, l01 to l20,
+    bare or with a hyphen tail, except the invented documents' own unit labels, read from the fixture) is in the folder,
+    text or .docx XML; no "United Nations", "UN text", "BM " or "Birleşmiş" anywhere; the label (invented, recorded,
+    no model call) on the landing page, the demo page, both advice files and both Word files (body and author); no
+    internal code or jargon on the landing page. Built from the committed fixture only."""
+    import build_demo_fallback as fb
+    with tempfile.TemporaryDirectory(prefix="shimmer_fallback_check_") as td:
+        out = Path(td) / "pkg"
+        try:
+            counts = fb.build(out)
+        except build_demo.Refused as e:
+            return "FAIL", "refused: %s" % e
+        need = ["index.html", "README.md", "advice/advice.md", "advice/advice_MODEL_ONLY.md", "advice/advice.docx",
+                "demo/index.html"]
+        missing = [n for n in need if not (out / n).is_file()]
+        if missing:
+            return "FAIL", "missing from the package: %s" % missing
+        found, counts = fb.problems(out)
+        if found:
+            return "FAIL", "the package has problems: %s" % found
+        landing = (out / "index.html").read_text(encoding="utf-8")
+        if "default-src 'none'" not in landing or "<script" in landing.lower():
+            return "FAIL", "the landing page lacks the policy or carries a script"
+        offered = list((out / "demo" / "files" / "synthetic" / "advice").glob("*.docx"))
+        if len(offered) != 1 or offered[0].read_bytes() != (out / "advice" / "advice.docx").read_bytes():
+            return "FAIL", "the advice Word file is not offered byte for byte in the demo folder"
+    return "PASS", ("fallback package: %d files read (text and the XML inside .docx files), 0 remote references, 0 held-out "
+                    "ids (bare or hyphenated), no organisation named, the invented label on every page and advice file "
+                    "(Word body and author too), no internal code on the landing page, advice Word file offered byte "
+                    "for byte" % counts["files_read"])
+
+
+def _fallback_page(old, new):
+    import build_demo_fallback as fb
+    return patch.object(fb, "PAGE", fb.PAGE.replace(old, new))
+
+
+def _fallback_readme_with(extra):
+    import build_demo_fallback as fb
+    return patch.object(fb, "README", fb.README + extra)
+
+
 NEUTRALISATIONS = [
     ("a fetch in the page", check_page,
      lambda: template_with("  render();\n})();", "  render();\n  try { fetch('results.json'); } catch (e) {}\n})();", "fetch")),
@@ -534,6 +583,22 @@ NEUTRALISATIONS = [
     ("the console copy from a fixed list missing a file", check_console_copy,
      lambda: patch.object(sys.modules[__name__], "page_assets",
                           lambda html: ["localization_catalog.js", "localization.js"])),
+    ("a web link on the fallback landing page", check_fallback,
+     lambda: _fallback_page("<nav>", '<nav><a href="https://example.org/x">x</a>')),
+    ("a held-out id in the fallback package", check_fallback,
+     lambda: _fallback_readme_with("\nSee item t07.\n")),
+    ("a hyphenated held-out id in a non-fixture file", check_fallback,
+     lambda: _fallback_readme_with("\nSee item t07-a.\n")),
+    ("a held-out id inside the Word XML", check_fallback,
+     lambda: patch.object(__import__("build_demo_fallback"), "SAMPLE_AUTHOR", "Recorded sample u07 (invented, no model call)")),
+    ("the real-UN labels left on the invented case", check_fallback,
+     lambda: patch.object(__import__("build_demo_fallback"), "RELABEL", ())),
+    ("the label left off the Word files", check_fallback,
+     lambda: patch.object(__import__("build_demo_fallback"), "_label_docx", lambda path: None)),
+    ("an internal code on the landing page", check_fallback,
+     lambda: _fallback_page("<h1>", "<p>review_data.json CONV-001</p><h1>")),
+    ("the recorded-showing banner dropped", check_fallback,
+     lambda: patch.object(__import__("build_demo_fallback"), "BANNER", "Saved page.")),
     ("a clock in the build", check_identical,
      lambda: patch.object(build_demo, "_inline", lambda v, _real=build_demo._inline: _real(v) + "/*%d*/" % __import__("time").perf_counter_ns())),
 ]
@@ -543,7 +608,7 @@ def check():
     if node() is None:
         return "SKIP", "node is not on PATH: the demo proof runs the built page's own script in Node"
     results = [check_page(), check_identical(), check_refusals(), check_archive(), check_console_copy(),
-               check_console_line()]
+               check_console_line(), check_fallback()]
     for verdict, detail in results:
         if verdict != "PASS":
             return "FAIL", "original: " + detail

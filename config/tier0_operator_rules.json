@@ -1,0 +1,42 @@
+[
+ {
+  "category": "number_agreement",
+  "text": "Numbers must agree everywhere in a document: words and digits, title and body, totals and their parts, dates and their weekdays."
+ },
+ {
+  "category": "cross_reference",
+  "text": "Every cross-reference must point to something that actually exists in the document."
+ },
+ {
+  "category": "reason_fidelity",
+  "text": "In the reason, quote only words that are in the text, and describe the edit actually proposed."
+ },
+ {
+  "category": "style_register",
+  "text": "Keep the document's own spelling variety, register and style (contractions, numerals, \"do not\"); do not switch to another variety or tone."
+ },
+ {
+  "category": "names_terms",
+  "text": "Do not change proper names, document titles, names of laws or terms of art unless clearly misspelt, and do not rewrite established legal phrasing."
+ },
+ {
+  "category": "left_alone",
+  "text": "Make a change only where something is actually wrong, and never invent values that the document does not give."
+ },
+ {
+  "category": "markdown_structure",
+  "text": "Keep headings, subheadings and list structure, and keep list punctuation consistent."
+ },
+ {
+  "category": "abbreviation_use",
+  "text": "Use abbreviations for their meaning: e.g. introduces examples, i.e. restates or explains."
+ },
+ {
+  "category": "surface_form",
+  "text": "Correct real misspellings and doubled words."
+ },
+ {
+  "category": "direction",
+  "text": "A direction must agree with its rationale: the reason given and the change made must point the same way."
+ }
+]

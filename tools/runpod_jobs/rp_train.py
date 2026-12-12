@@ -25,7 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rp_tier0 as t0  # noqa: E402
 import train_ask  # noqa: E402
 
-CODE = ('tools/runpod_jobs/pod_train.py', 'tools/runpod_jobs/train_ask.py', 'config/output_quality_ogl.json', *t0.CODE)
+CODE = ('tools/runpod_jobs/pod_train.py', 'tools/runpod_jobs/train_ask.py', 'config/output_quality_ogl.json', 'config/tier0_review.json',
+        *t0.CODE)
 
 
 def settings():

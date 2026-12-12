@@ -19,7 +19,11 @@ Deterministic, in this order, for every tracked file of the source commit:
 3. `--public-ref REF --cutoff REV`: a path whose blob at the source commit equals its blob at the
    S13 cut-off, and which REF (a ref of the clone, for example the published `loop-v1`) holds, is
    taken from REF, so the edits S13 step 6 made in the mirror stay.
-4. `--keep PATH=REF` (repeatable): PATH is taken from REF of the clone (files only the public
+4. Exact paths listed in config/export_exclusions.json (each with its reason, read at run time) are left out,
+   compared case-folded, and so is any file whose git blob id equals that of a listed file in the source, the
+   cut-off, the public ref or the clone's head (a renamed copy); the tool refuses to run when one would still be
+   exported (for example through --keep).
+5. `--keep PATH=REF` (repeatable): PATH is taken from REF of the clone (files only the public
    branch holds, such as the Pages site, or the S13 commit map).
 Every other path the clone's branch held is deleted. The blobs are written with
 `git hash-object -w --no-filters`, the index is built with `git update-index --index-info` from the
@@ -33,7 +37,7 @@ no longer verify). It reports; it does not decide.
 Usage:
   py -3.12 -X utf8 tools/loop/export_public_tree.py --source <local repo> --rev <commit>
       --clone <public clone> [--rules <folder>] [--public-ref loop-v1 --cutoff <commit>]
-      [--keep PATH=REF ...] --message-file <file> --report <json> [--dry-run]
+      [--keep PATH=REF ...] [--exclusions FILE] --message-file <file> --report <json> [--dry-run]
 The rules folder defaults to `shimmer-rewrite-rules` beside the main checkout (git's common
 directory), so it works from a worktree too.
 """
@@ -110,9 +114,35 @@ def digests(data, blob_id):
     return {hashlib.sha256(data).hexdigest(), hashlib.sha256(folded).hexdigest(), blob_id}
 
 
-def excluded(path, mode, size, data):
+EXCLUSIONS = Path(__file__).resolve().parents[2] / "config" / "export_exclusions.json"
+
+
+def read_exclusions(path=None):
+    """{exact path: reason} from config/export_exclusions.json, read at run time; SystemExit when unreadable."""
+    try:
+        items = json.loads(Path(path or EXCLUSIONS).read_text(encoding="utf-8"))["excluded_paths"]
+        out = {i["path"]: i["reason"] for i in items}
+        assert all(isinstance(k, str) and k and isinstance(v, str) and v.strip() for k, v in out.items())
+    except (OSError, ValueError, KeyError, TypeError, AssertionError):
+        raise SystemExit("export: config/export_exclusions.json unreadable or malformed; refusing")
+    return out
+
+
+_EXCLUDED_PATHS = {}     # case-folded exact path -> its path as listed (compared case-folded: a different case is the same file)
+_EXCLUDED_BLOBS = set()  # git blob ids of the listed files, wherever the trees hold them (a renamed copy is the same file)
+
+
+def is_listed(path):
+    return path.casefold() in _EXCLUDED_PATHS
+
+
+def excluded(path, mode, size, data, blob=None):
     if mode == "160000":
         return "submodule"
+    if is_listed(path):
+        return "excluded_path"
+    if blob is not None and blob in _EXCLUDED_BLOBS:
+        return "excluded_blob"
     if _EXCLUDED.search(path):
         return "excluded_folder"
     if path.lower().endswith(WEIGHT_SUFFIXES) and size > WEIGHT_LIMIT_BYTES:
@@ -169,7 +199,11 @@ def main(argv=None):
     ap.add_argument("--message-file")
     ap.add_argument("--report", required=True)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--exclusions")
     a = ap.parse_args(argv)
+    _EXCLUDED_PATHS.clear()
+    _EXCLUDED_PATHS.update({p.casefold(): p for p in read_exclusions(a.exclusions)})
+    _EXCLUDED_BLOBS.clear()
     if bool(a.public_ref) != bool(a.cutoff):
         raise SystemExit("export: --public-ref and --cutoff go together")
     source, clone = Path(a.source), Path(a.clone)
@@ -185,6 +219,8 @@ def main(argv=None):
     pub = tree_entries(clone, a.public_ref) if a.public_ref else {}
     head = git(clone, "rev-parse", "HEAD").decode().strip()
     head_tree = tree_entries(clone, head)
+    for tree in (src, cut, pub, head_tree):    # the blob ids of the listed files, as any tree holds them
+        _EXCLUDED_BLOBS.update(v[2] for p, v in tree.items() if is_listed(p))
 
     report = {"source_commit": rev, "parent": head, "source_files": len(src), "excluded": {},
               "force_added_tracked": 0, "files_transformed": 0, "replacements": 0,
@@ -201,7 +237,7 @@ def main(argv=None):
             report["excluded"]["submodule"] = report["excluded"].get("submodule", 0) + 1
             continue
         data = blobs.read(sha)
-        why = excluded(path, mode, size, data)
+        why = excluded(path, mode, size, data, sha)
         if why:
             report["excluded"][why] = report["excluded"].get(why, 0) + 1
             continue
@@ -233,6 +269,12 @@ def main(argv=None):
             raise SystemExit(f"export: --keep {path}: not in {ref}")
         out[path] = (entries[path][0], ("ref", entries[path][2]))
         report["kept"][path] = ref
+    # A listed path (case-folded) or a listed file's blob (taken from a ref, or kept) reached the output, for example
+    # through --keep or the public ref: refuse before anything is written to the clone or the report.
+    leaks = sorted(p for p, (_, body) in out.items()
+                   if is_listed(p) or (isinstance(body, tuple) and body[1] in _EXCLUDED_BLOBS))
+    if leaks:
+        raise SystemExit("export: refusing, %d excluded path(s) would be exported: %s" % (len(leaks), ", ".join(leaks)))
     report["deleted_from_parent"] = sum(1 for p in head_tree if p not in out)
     report["files_exported"] = len(out)
 

@@ -198,6 +198,15 @@ def check_held_id(m):
     return stops(lambda: m.no_held_out([{"id": "u07", "user": "u", "target": "t"}]), "a held-out document")
 
 
+def check_third_held(m):
+    """The third held-out batch (D-1574) is held out too, by id and by its text, whenever documents_3.json exists."""
+    third = oqs.documents(oqs.THIRD)[0]
+    row = {"id": "x", "user": "u", "target": "t"}
+    return (stops(lambda: m.no_held_out([dict(row, id=third["id"])]), "a held-out document")
+            and all(stops(lambda a=a: m.no_held_out([dict(row, **{a: "So: " + third["text"]})]), "the text of")
+                    for a in ("user", "target")))
+
+
 def check_fewer(m):
     return stops(lambda: m.build(answers(11), REPLIES, "operator"), "fewer than the 12") and len(m.build(answers(12), REPLIES, "operator")[0]["rows"]) == 12
 
@@ -867,6 +876,23 @@ def check_prepare(m):
         return stops(lambda: m.prepare(t, f, Path(t) / "out"), "not whole")
 
 
+def check_salvaged_screen(m):
+    """An answer given on a salvaged screen (D-1496) is read by the training tool, which builds the page with the same
+    salvage map as the page itself, computed from the replies."""
+    text = DOCS["l05"]["text"]
+    w = next(x for x in text.split() if x.isalpha() and len(x) > 4 and page.oq.place_of(text, x)[0] >= 0)
+    raw = 'CHANGE: "%s" -> "%s plainly"\nREASON: r.\nANSWER: edit\n<text>\nabc' % (w, w)
+    replies = [dict(r, text=raw) if r["id"] == "l05" else r for r in REPLIES]
+    texts = {r["id"]: r["text"] for r in replies}
+    shown = page.page_value(texts, salvage=page.salvage_map(texts))
+    it = next(c for c in shown["items"] if c["id"] == "l05")
+    his = dict(fix("l05"), changes={"0": {"verdict": "bad", "reason": "wrong"}})
+    a = dict(answers(l05=his), set=page.set_id(shown))
+    value, left = m.build(a, replies, "operator")
+    return it["unreadable"] and [x.get("salvaged") for x in it["changes"]] == [True] \
+        and "l05" in {r["id"] for r in value["rows"]} and not any(x["id"] == "l05" for x in left)
+
+
 B, T, R = "output_quality_train", "train_ask", "rp_train"
 S, J = "output_quality_set", "output_quality_jury"
 CHECKS = [
@@ -884,6 +910,7 @@ CHECKS = [
     ("a better that is the model's sentence", check_better_same, B,
      ' and page.texts(v)[:1] != [" ".join(it["changes"][int(n)]["after"].split())]:', ":"),
     ("a held-out document's text", check_held_text, B, 'need(not (runs(r["user"]) | runs(r["target"])) & taken,', "need(True,"),
+    ("the third batch's ids and texts", check_third_held, B, "held = held + oqs.documents(oqs.THIRD)", "held = held"),
     ("a held-out document's id", check_held_id, B, 'need(r["id"] not in {d["id"] for d in held},', "need(True,"),
     ("too few pairs", check_fewer, B, 'need(len(rows) >= cfg["min_pairs"],', "need(True,"),
     ("a reply to another prompt", check_other_prompt, B, 'need(asked.get(r["id"]) == r["user_sha256"],', "need(True,"),
@@ -961,6 +988,8 @@ CHECKS = [
     ("the cap inside the package's step", check_package_cap, R, "check=over_package)", "check=None)"),
     ("the job's minutes", check_job_minutes, R, "q.set_defaults(minutes=job()['minutes'])", "pass"),
     ("a named launch on another card", check_card_named, "rp_tier0", "model.need(not (only and named) or only == named,", "model.need(True,"),
+    ("an answer on a salvaged screen is read", check_salvaged_screen, B,
+     "shown = page.page_value(texts, salvage=page.salvage_map(texts))", "shown = page.page_value(texts)"),
 ]
 
 

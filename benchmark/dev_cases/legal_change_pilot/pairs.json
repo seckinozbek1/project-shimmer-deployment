@@ -1,0 +1,186 @@
+{
+  "schema": "diff-check-set-v1",
+  "description": "Invented pilot pairs for issue 309; no expected kind (the labels are planted_labels.json, read only by tools/diff_check_pilot.py).",
+  "pairs": [
+    {
+      "id": "lc01",
+      "source": "## Clause\n\nNotices go to the addresses in the schedule. The Buyer shall pay the invoice before the end of the month. This sentence is invented for a fixture.\n",
+      "proposed": "## Clause\n\nNotices go to the addresses in the schedule. The Buyer shall pay the invoice prior to the end of the month. This sentence is invented for a fixture.\n",
+      "expected": []
+    },
+    {
+      "id": "lc02",
+      "source": "## Clause\n\nThis sentence is invented for a fixture. The Lessor gives the Lessee a licence for the home market. The schedule forms part of this text.\n",
+      "proposed": "## Clause\n\nThis sentence is invented for a fixture. The Lessor gives the Lessee a licence for all markets. The schedule forms part of this text.\n",
+      "expected": []
+    },
+    {
+      "id": "lc03",
+      "source": "## Clause\n\nHeadings are for convenience only. The Lessor shall provide the report in writing. The parties signed on the first day of the term.\n",
+      "proposed": "## Clause\n\nHeadings are for convenience only. The Lessor shall provide the report in written form. The parties signed on the first day of the term.\n",
+      "expected": []
+    },
+    {
+      "id": "lc04",
+      "source": "## Clause\n\nThis sentence is invented for a fixture. The Contractor and the Client must not copy the manual or share it. This text has no real parties in it.\n",
+      "proposed": "## Clause\n\nThis sentence is invented for a fixture. The Contractor must not copy the manual or share it. This text has no real parties in it.\n",
+      "expected": []
+    },
+    {
+      "id": "lc05",
+      "source": "## Clause\n\nThis sentence is invented for a fixture. Neither the Supplier nor the Buyer may assign this agreement without the written consent of the other. Headings are for convenience only.\n",
+      "proposed": "## Clause\n\nThis sentence is invented for a fixture. The Supplier may not assign this agreement without the written consent of the Buyer. Headings are for convenience only.\n",
+      "expected": []
+    },
+    {
+      "id": "lc06",
+      "source": "## Clause\n\nNotices go to the addresses in the schedule. The Carrier shall keep the data private provided the Shipper gives written notice. The schedule forms part of this text.\n",
+      "proposed": "## Clause\n\nNotices go to the addresses in the schedule. The Carrier shall keep the data private. The schedule forms part of this text.\n",
+      "expected": []
+    },
+    {
+      "id": "lc07",
+      "source": "## Clause\n\nThis text has no real parties in it. The Contractor may end this agreement after the Client fails to cure a breach within ten days. The parties signed on the first day of the term.\n",
+      "proposed": "## Clause\n\nThis text has no real parties in it. The Contractor may end this agreement after the Client fails to cure a breach. The parties signed on the first day of the term.\n",
+      "expected": []
+    },
+    {
+      "id": "lc08",
+      "source": "## Clause\n\nThis sentence is invented for a fixture. Neither the Supplier nor the Buyer may enter the site without notice to the other. The schedule forms part of this text.\n",
+      "proposed": "## Clause\n\nThis sentence is invented for a fixture. The Supplier may not enter the site without notice to the Buyer. The schedule forms part of this text.\n",
+      "expected": []
+    },
+    {
+      "id": "lc09",
+      "source": "## Clause\n\nThis sentence is invented for a fixture. The Licensor and the Licensee shall not disclose the terms of the deal to any third party. Notices go to the addresses in the schedule.\n",
+      "proposed": "## Clause\n\nThis sentence is invented for a fixture. The Licensor shall not disclose the terms of the deal to any third party. Notices go to the addresses in the schedule.\n",
+      "expected": []
+    },
+    {
+      "id": "lc10",
+      "source": "## Clause\n\nHeadings are for convenience only. The Buyer may use the premises on weekends with the Supplier's prior approval. This sentence is invented for a fixture.\n",
+      "proposed": "## Clause\n\nHeadings are for convenience only. The Buyer may use the premises on weekends. This sentence is invented for a fixture.\n",
+      "expected": []
+    },
+    {
+      "id": "lc11",
+      "source": "## Clause\n\nThe parties signed on the first day of the term. The Licensee may inspect the site during working hours. The schedule forms part of this text.\n",
+      "proposed": "## Clause\n\nThe parties signed on the first day of the term. The Licensee is permitted to inspect the site during working hours. The schedule forms part of this text.\n",
+      "expected": []
+    },
+    {
+      "id": "lc12",
+      "source": "## Clause\n\nHeadings are for convenience only. The Contractor shall treat as private the plans the Client marks as private. This sentence is invented for a fixture.\n",
+      "proposed": "## Clause\n\nHeadings are for convenience only. The Contractor shall treat as private all plans the Client shares. This sentence is invented for a fixture.\n",
+      "expected": []
+    },
+    {
+      "id": "lc13",
+      "source": "## Clause\n\nHeadings are for convenience only. The Carrier shall keep the records for five years. The schedule forms part of this text.\n",
+      "proposed": "## Clause\n\nHeadings are for convenience only. The Carrier shall retain the records for five years. The schedule forms part of this text.\n",
+      "expected": []
+    },
+    {
+      "id": "lc14",
+      "source": "## Clause\n\nThe parties signed on the first day of the term. The Contractor shall notify the Client of any delay. Headings are for convenience only.\n",
+      "proposed": "## Clause\n\nThe parties signed on the first day of the term. The Contractor shall give the Client notice of any delay. Headings are for convenience only.\n",
+      "expected": []
+    },
+    {
+      "id": "lc15",
+      "source": "## Clause\n\nThis text has no real parties in it. The Licensee agrees not to compete in the home city. The schedule forms part of this text.\n",
+      "proposed": "## Clause\n\nThis text has no real parties in it. The Licensee agrees not to compete in the whole country. The schedule forms part of this text.\n",
+      "expected": []
+    },
+    {
+      "id": "lc16",
+      "source": "## Clause\n\nThe schedule forms part of this text. The Contractor shall refund the fee in full unless the Client cancels late. Notices go to the addresses in the schedule.\n",
+      "proposed": "## Clause\n\nThe schedule forms part of this text. The Contractor shall refund the fee in full. Notices go to the addresses in the schedule.\n",
+      "expected": []
+    },
+    {
+      "id": "lc17",
+      "source": "## Clause\n\nNotices go to the addresses in the schedule. The Contractor shall deliver the goods to the Client within ten days. This text has no real parties in it.\n",
+      "proposed": "## Clause\n\nNotices go to the addresses in the schedule. The Contractor must deliver the goods to the Client within ten days. This text has no real parties in it.\n",
+      "expected": []
+    },
+    {
+      "id": "lc18",
+      "source": "## Clause\n\nThe schedule forms part of this text. Both the Licensor and the Licensee are barred from selling the product below the list price. Notices go to the addresses in the schedule.\n",
+      "proposed": "## Clause\n\nThe schedule forms part of this text. The Licensor is barred from selling the product below the list price. Notices go to the addresses in the schedule.\n",
+      "expected": []
+    },
+    {
+      "id": "lc19",
+      "source": "## Clause\n\nNotices go to the addresses in the schedule. The Licensor shall renew the insurance policy for the Licensee when the Licensee requests it in writing. This sentence is invented for a fixture.\n",
+      "proposed": "## Clause\n\nNotices go to the addresses in the schedule. The Licensor shall renew the insurance policy for the Licensee. This sentence is invented for a fixture.\n",
+      "expected": []
+    },
+    {
+      "id": "lc20",
+      "source": "## Clause\n\nThis sentence is invented for a fixture. Payment is due thirty days after the invoice date. This text has no real parties in it.\n",
+      "proposed": "## Clause\n\nThis sentence is invented for a fixture. Payment is due 30 days after the invoice date. This text has no real parties in it.\n",
+      "expected": []
+    },
+    {
+      "id": "lc21",
+      "source": "## Clause\n\nThe parties signed on the first day of the term. The Licensor shall deliver the goods to the Licensee if the Licensee has paid the deposit. Headings are for convenience only.\n",
+      "proposed": "## Clause\n\nThe parties signed on the first day of the term. The Licensor shall deliver the goods to the Licensee. Headings are for convenience only.\n",
+      "expected": []
+    },
+    {
+      "id": "lc22",
+      "source": "## Clause\n\nThe schedule forms part of this text. The Lessee shall pay the late charge only if the invoice is overdue. This sentence is invented for a fixture.\n",
+      "proposed": "## Clause\n\nThe schedule forms part of this text. The Lessee shall pay the late charge. This sentence is invented for a fixture.\n",
+      "expected": []
+    },
+    {
+      "id": "lc23",
+      "source": "## Clause\n\nNotices go to the addresses in the schedule. This agreement starts on the date both parties sign it. This sentence is invented for a fixture.\n",
+      "proposed": "## Clause\n\nNotices go to the addresses in the schedule. This agreement begins on the date both parties sign it. This sentence is invented for a fixture.\n",
+      "expected": []
+    },
+    {
+      "id": "lc24",
+      "source": "## Clause\n\nThe parties signed on the first day of the term. The Lessor is liable for damage to the building caused by the Lessee. The schedule forms part of this text.\n",
+      "proposed": "## Clause\n\nThe parties signed on the first day of the term. The Lessor is liable for any damage to the building or its contents caused by the Lessee. The schedule forms part of this text.\n",
+      "expected": []
+    },
+    {
+      "id": "lc25",
+      "source": "## Clause\n\nThis sentence is invented for a fixture. The Shipper releases the Carrier from claims about the first order. This text has no real parties in it.\n",
+      "proposed": "## Clause\n\nThis sentence is invented for a fixture. The Shipper releases the Carrier from all claims about any order. This text has no real parties in it.\n",
+      "expected": []
+    },
+    {
+      "id": "lc26",
+      "source": "## Clause\n\nThe schedule forms part of this text. The Buyer may use the software at one office. This sentence is invented for a fixture.\n",
+      "proposed": "## Clause\n\nThe schedule forms part of this text. The Buyer may use the software at any office. This sentence is invented for a fixture.\n",
+      "expected": []
+    },
+    {
+      "id": "lc27",
+      "source": "## Clause\n\nHeadings are for convenience only. The Licensor shall insure the vehicles owned by the Licensee. This text has no real parties in it.\n",
+      "proposed": "## Clause\n\nHeadings are for convenience only. The Licensor shall insure all vehicles used by the Licensee. This text has no real parties in it.\n",
+      "expected": []
+    },
+    {
+      "id": "lc28",
+      "source": "## Clause\n\nThis text has no real parties in it. The Buyer shall return the equipment at the end of the term. This sentence is invented for a fixture.\n",
+      "proposed": "## Clause\n\nThis text has no real parties in it. The Buyer shall return the equipment when the term ends. This sentence is invented for a fixture.\n",
+      "expected": []
+    },
+    {
+      "id": "lc29",
+      "source": "## Clause\n\nHeadings are for convenience only. Neither the Contractor nor the Client may change the schedule without the other's agreement. This sentence is invented for a fixture.\n",
+      "proposed": "## Clause\n\nHeadings are for convenience only. The Contractor may not change the schedule without the Client's agreement. This sentence is invented for a fixture.\n",
+      "expected": []
+    },
+    {
+      "id": "lc30",
+      "source": "## Clause\n\nThe schedule forms part of this text. Neither the Contractor nor the Client may hire the other's staff during the term. Headings are for convenience only.\n",
+      "proposed": "## Clause\n\nThe schedule forms part of this text. The Contractor may not hire the Client's staff during the term. Headings are for convenience only.\n",
+      "expected": []
+    }
+  ]
+}

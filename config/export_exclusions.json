@@ -1,0 +1,62 @@
+{
+ "version": 1,
+ "decision": "G-20261212-1300 group P addition: exact paths the public export never carries, read at run time by tools/loop/export_public_tree.py, which also refuses to run when one would be exported",
+ "excluded_paths": [
+  {
+   "path": "benchmark/baselines/output_quality/documents.json",
+   "reason": "held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "benchmark/baselines/output_quality/documents_2.json",
+   "reason": "held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "benchmark/baselines/output_quality/planted.json",
+   "reason": "answer keys of the held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "benchmark/baselines/output_quality/planted_2.json",
+   "reason": "answer keys of the held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "benchmark/baselines/output_quality/documents_3.json",
+   "reason": "held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "benchmark/baselines/output_quality/documents_3a.json",
+   "reason": "held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "benchmark/baselines/output_quality/documents_3b.json",
+   "reason": "held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "benchmark/baselines/output_quality/planted_3.json",
+   "reason": "answer keys of the held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "benchmark/baselines/output_quality/planted_3a.json",
+   "reason": "answer keys of the held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "benchmark/baselines/output_quality/planted_3b.json",
+   "reason": "answer keys of the held-out Tier 0 set, must never go public"
+  },
+  {
+   "path": "docs/loop/stages/TIER0_BATCH_3A_RECORD_20261213.md",
+   "reason": "names clean and faulty held-out Tier 0 documents and fault wording, must never go public"
+  },
+  {
+   "path": "docs/loop/stages/TIER0_BATCH3B_RECORD_20261213.md",
+   "reason": "quotes planted faults of held-out Tier 0 documents, must never go public"
+  },
+  {
+   "path": "docs/loop/stages/drafts/TIER0_BATCH3_KEY_READ_20261213.md",
+   "reason": "second reading of the held-out Tier 0 key, must never go public"
+  },
+  {
+   "path": "docs/loop/stages/drafts/paired_reading_kit/proofs.py",
+   "reason": "a test canary that trips the key hook"
+  }
+ ]
+}

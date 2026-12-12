@@ -36,5 +36,11 @@ def view(pin):
     return dict(pin, models=[m], assets=dict(pin['assets'], members=members))
 
 
+def main(argv=None, **more):
+    """pod_tier0's run with this job's ask script and view; `--first N` (argv, default sys.argv[1:]) asks only the first N
+    prompts, with pod_tier0's why on every failed end and its time floor."""
+    return t0.main(script='reason_ask.py', view=view, adapters=False, argv=argv, **more)
+
+
 if __name__ == '__main__':
-    sys.exit(t0.main(script='reason_ask.py', view=view, adapters=False))
+    sys.exit(main())

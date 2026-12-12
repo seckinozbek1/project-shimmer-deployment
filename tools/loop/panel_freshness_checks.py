@@ -15,7 +15,8 @@ done_since.json and a panel_status reading); no real panel copy, private record,
                    "sürüyor" in a done row is WORD
   mark_records     mark records a newly done row with the time now, keeps an earlier sighting, drops a row back to run
   alert_once       the alert mode reads the newest saved copy and writes one ALERT line naming the stale section
-                   through the injected alert writer, and one trace line; a fresh copy writes none
+                   through the injected alert writer, and one trace line; a fresh copy writes none; a newest copy
+                   older than max_age_hours writes one stale-copy line and no per-row findings
   cli_exit         `check` exits 1 on a stale panel and 0 on a fresh one
 
 Each proof is run as built (passes), neutralised (must fail), restored and run again (passes).
@@ -236,22 +237,28 @@ def neutralise_mark_records():
 
 def observe_alert_once():
     out = []
-    for at in (NOW - dt.timedelta(hours=30), NOW - dt.timedelta(hours=1)):
+    for at, older in ((NOW - dt.timedelta(hours=1), NOW - dt.timedelta(hours=30)), (NOW - dt.timedelta(hours=1), None),
+                      (NOW - dt.timedelta(hours=30), None)):
         alerts, traces = [], []
         with tmp() as d:
-            res = pf.run_alert(cfg(), fixture(d, copy_at=at), NOW, status=STATUS,
+            root = fixture(d, copy_at=at)
+            if older is not None:  # an older copy of the same rows: the V105 row was first seen 30 hours ago
+                (root / 'docs' / 'loop' / 'private' / 'panel' / 'copies' / 'durum_0.json').write_text(
+                    json.dumps(dict(panel(), STAMP_ISO=iso(older)), ensure_ascii=False), encoding='utf-8')
+            res = pf.run_alert(cfg(), root, NOW, status=STATUS,
                                alert=lambda key, text, every: alerts.append((key, text)) or True,
                                trace=lambda name, result, **kw: traces.append((name, result)))
-        out.append((res['result'], len(alerts), all('V105' in k for k, _ in alerts), traces))
+        out.append((res['result'], len(alerts), all(('V105' in k) or ('stale_copy' in k) for k, _ in alerts), traces))
     return out
 
 
 def expected_alert_once():
-    return [('alert', 1, True, [('panel_freshness', 'alert')]), ('ok', 0, True, [('panel_freshness', 'ok')])]
+    return [('alert', 1, True, [('panel_freshness', 'alert')]), ('ok', 0, True, [('panel_freshness', 'ok')]),
+            ('stale_copy', 1, True, [('panel_freshness', 'stale_copy')])]
 
 
 def neutralise_alert_once():
-    return cfg_changed(saved_copies=[])
+    return cfg_changed(max_age_hours=10000)
 
 
 def observe_cli_exit():

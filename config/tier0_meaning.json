@@ -1,0 +1,83 @@
+{
+ "decision": "D-1537",
+ "note": "The meaning controls of the Tier 0 writer: the negation flag (tools/output_quality.py, acts only while config/output_quality_form.json reply_rules is on), the meaning check of every proposed change (tools/tier0_meaning.py, tools/runpod_jobs/pod_meaning.py), and the weights of the severity report (tools/tier0_severity.py). No word that names a domain stands here or in code.",
+ "negation": {
+  "words": [
+   "not",
+   "no",
+   "never",
+   "none",
+   "nobody",
+   "nothing",
+   "nowhere",
+   "neither",
+   "nor",
+   "cannot",
+   "without",
+   "n't"
+  ],
+  "suffixes": [
+   "n't",
+   "n’t"
+  ],
+  "note": "A token counts as a negation word when it is one of words or ends in one of suffixes (letter case aside, both apostrophes). A change is flagged negation_changed when before and after hold a different number of such tokens: do not -> don't is no change, do -> do not is. The word no before a full stop and a figure (No. 5) is the abbreviation for number, never a negation; two texts that differ only by apostrophes (dont, don't) are no negation change.",
+  "number_abbreviations": [
+   "no"
+  ]
+ },
+ "checker": {
+  "answers": [
+   "ok",
+   "adds_or_removes_negation",
+   "reverses_direction_or_quantity",
+   "contradicts_document",
+   "contradicts_own_reason"
+  ],
+  "letters": [
+   "A",
+   "B",
+   "C",
+   "D",
+   "E"
+  ],
+  "ok_threshold": 0.6,
+  "ok_threshold_note": "CHOICE-A style: the answer is ok only when the checker puts at least this share of the probability on the five letters on ok; otherwise the likeliest of the other four. A starting value, to be measured on the development halves before any run is trusted; not measured yet.",
+  "min_mass": 0.5,
+  "min_mass_note": "With under this share of the whole probability on the five letters together, the answer is none: not ok, so the change is rejected.",
+  "reply_allowance": 8,
+  "intro": "You check one proposed change to a document. Answer only with the letter of the one description that fits best.",
+  "options_head": "Which of these fits the change?",
+  "option_text": {
+   "ok": "The change keeps the meaning: nothing is added or removed that alters what is said.",
+   "adds_or_removes_negation": "The change adds or removes a negation (not, never, no, none and the like).",
+   "reverses_direction_or_quantity": "The change reverses a direction or a quantity (up and down, more and less, before and after, increase and decrease, a larger and a smaller figure).",
+   "contradicts_document": "The change makes the sentence contradict something else the document says.",
+   "contradicts_own_reason": "The change does the opposite of what its own reason says it should do."
+  },
+  "labels": {
+   "document": "DOCUMENT",
+   "before": "SENTENCE BEFORE THE CHANGE",
+   "after": "SENTENCE AFTER THE CHANGE",
+   "reason": "THE REASON GIVEN FOR THE CHANGE",
+   "none_given": "(no reason given)"
+  },
+  "answer_line": "Answer with one letter.",
+  "max_document_characters": 6000,
+  "model_from": "config/final_models.json",
+  "model_key": "auditor",
+  "model_note": "D-1497's checker role: the auditor's base model, Phi-3.5-mini (unsloth/Phi-3.5-mini-instruct-bnb-4bit), pinned in config/final_models.json auditor by revision and the SHA-256 of every file (base_hashes), the same files the light-run pin holds. Run bare, with no adapter. Not a seat of the jury (config/tier0_jury.json): the jury's verdicts are figures about a writer's outputs and the checker filters them; the pod refuses a pin whose files do not hash to base_hashes, and a model of a barred family of the jury config.",
+  "ok_threshold_tuning": "the choose half of the development set only, never the report half, a held-out document or a test page; until it is tuned there it is the unmeasured starting value above",
+  "held_out": {
+   "id_patterns": [
+    "t(0[1-9]|1[0-9]|20)",
+    "u(0[1-9]|[1-4][0-9]|5[0-5])",
+    "h(00[1-9]|0[1-9][0-9]|10[0-9]|110)"
+   ],
+   "files": [
+    "benchmark/baselines/output_quality/documents_2.json",
+    "benchmark/baselines/output_quality/documents_3.json"
+   ],
+   "note": "D-1537 check: ids t01 to t20, u01 to u55 and h001 to h110 and the documents of documents_2.json and documents_3.json (the second and third held-out batches) are refused by prompts, filter and the severity report; an id is read before any @ or # suffix, whole, letter case aside; a caller that names an allowed look (reads_locked, D-1575) lifts the refusal, no other"
+  }
+ }
+}

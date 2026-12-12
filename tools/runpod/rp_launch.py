@@ -40,12 +40,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import math
 import re
 import sys
+import tarfile
+import zipfile
+import zlib
 from datetime import timedelta
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import rp_core as core  # noqa: E402
@@ -58,8 +62,13 @@ import rp_work as work  # noqa: E402
 NEEDED = {'launch_id', 'kind', 'gpu', 'gpu_count', 'image', 'disk_gb', 'minutes', 'max_usd_per_gpu_hour',
           'cost_cap_usd', 'workload_sha256', 'command'}
 OPTIONAL = {'env', 'network_volume', 'data_center', 'ports', 'min_cuda', 'smoke_launch_id', 'items_expected',
-            'restricted', 'door', 'fallback', 'same_card_as', 'retry_of'}
+            'restricted', 'door', 'fallback', 'same_card_as', 'retry_of', 'reads_locked'}
 SAME_AS_SMOKE = ('gpu', 'gpu_count', 'image', 'workload_sha256')
+TIER0_SCRIPT = 'tools/runpod_jobs/pod_tier0.py'
+REASON_SCRIPT = 'tools/runpod_jobs/pod_reason.py'
+MEANING_SCRIPT = 'tools/runpod_jobs/pod_meaning.py'
+FIRST_SCRIPTS = (TIER0_SCRIPT, REASON_SCRIPT, MEANING_SCRIPT)      # asked every prompt unless told `--first N`; both write tier0_run.json
+FIRST_HEADS = [['python3', '-u', x] for x in FIRST_SCRIPTS]
 SECRET_NAME = re.compile('KEY|TOKEN|SECRET|PASS|CREDENTIAL', re.I)
 STOCK_GONE = 'no longer any instances available'    # RunPod's 400 at create when the card went between read and create
 FALLBACK_MAX = 3            # fallback card types a spec may name, tried once each, in order
@@ -119,8 +128,403 @@ def check_spec(spec):
         ('same_card_as' not in spec or text(spec['same_card_as'], core.ID_RE.pattern), 'same_card_as names a launch'),
         ('fallback' not in spec or not pinned(spec),
          'a run held to one card type (same_card_as, or a paid run on its smoke\'s card) has no fallback'),
-        ('retry_of' not in spec or text(spec['retry_of'], core.ID_RE.pattern), 'retry_of names a launch')]
+        ('retry_of' not in spec or text(spec['retry_of'], core.ID_RE.pattern), 'retry_of names a launch'),
+        ('reads_locked' not in spec or text(spec['reads_locked'], r'D-[0-9]+'),
+         'reads_locked names the decision id of the pre-registered look')]
     return [line for ok, line in rules if not ok]
+
+
+LOCKED_CONFIG = core.ROOT / 'config' / 'locked_test_items.json'
+LOCKED_DECISIONS = core.ROOT / 'docs' / 'loop' / 'DECISIONS.md'
+LOCKED_WORDS = re.compile(r'[^0-9a-z]+')
+LOCKED_NEST = 3             # tar inside tar inside tar: deeper is refused as unreadable
+LOCKED_WINDOW = 6           # a listed id of up to this many words is found inside a string
+LOCKED_FLAG = re.compile(r'--(items?|ids?|docs?|doc[-_]ids?|item[-_]ids?)(=|$)', re.I)
+
+
+class Unreadable(Exception):
+    """A member of the package that the locked-item scan cannot read."""
+
+
+def words_of(text):
+    return [w for w in LOCKED_WORDS.split(text.lower()) if w]
+
+
+def pieces_of(text):
+    """The candidates of one string: the whole string, each word, each run of up to LOCKED_WINDOW words joined by -."""
+    words = words_of(text)
+    out = {text.lower().strip(), *words}
+    for n in range(2, LOCKED_WINDOW + 1):
+        out.update('-'.join(words[i:i + n]) for i in range(len(words) - n + 1))
+    return out
+
+
+class Rules:
+    """What is locked: id patterns (matched only in id positions), listed ids (matched anywhere), and the texts of
+    the locked documents (SHA-256 of the normalised text, and every run of `shingle` words, matched anywhere)."""
+
+    def __init__(self, path, roots=None):
+        self.roots = roots
+        try:
+            cfg = json.loads(Path(path).read_text(encoding='utf-8'))
+            lists = [cfg[k] for k in ('id_patterns', 'ids', 'id_files', 'id_keys', 'binary_extensions', 'text_files')]
+            if not isinstance(cfg, dict) or not all(isinstance(x, list) for x in lists) or \
+                    not all(isinstance(x, str) for x in cfg['id_patterns'] + cfg['id_keys'] + cfg['binary_extensions'] +
+                            cfg['text_files'] + cfg['id_files']):
+                raise ValueError('shape')
+            self.patterns = [re.compile(x, re.I) for x in cfg['id_patterns']]
+            self.id_keys = {x.lower() for x in cfg['id_keys']}
+            self.binary = tuple(x.lower() for x in cfg['binary_extensions'])
+            self.k = cfg['shingle_words']
+            if type(self.k) is not int or not 4 <= self.k <= 40 or not self.patterns or not cfg['text_files']:
+                raise ValueError('shape')
+            listed = [str(i) for i in cfg['ids']]
+            for f in cfg['id_files']:
+                got = json.loads((core.ROOT / f).read_text(encoding='utf-8-sig'))
+                if not isinstance(got, list):
+                    raise ValueError('id file')
+                listed.extend(str(i) for i in got)
+            self.ids = {'-'.join(words_of(i)) for i in listed if words_of(i)}
+            self.id_first = {i.split('-')[0] for i in self.ids}
+            self.hashes, self.shingles = set(), set()
+            for f in cfg['text_files']:
+                raw = (core.ROOT / f).read_bytes().replace(b'\r\n', b'\n')
+                if hashlib.sha256(raw).hexdigest() != cfg['text_sha256'][f]:
+                    raise ValueError('a locked documents file differs from its pinned SHA-256')
+                docs = [d for d in json.loads(raw.decode('utf-8'))['documents']
+                        if any(r.fullmatch(str(d['id'])) for r in self.patterns)]
+                if not docs:
+                    raise ValueError('no locked document in %s' % f)
+                for d in docs:
+                    ws = words_of(d['text'])
+                    self.hashes.add(hashlib.sha256(' '.join(ws).encode()).hexdigest())
+                    self.shingles.update(' '.join(ws[i:i + self.k]) for i in range(len(ws) - self.k + 1))
+            self.first = {x.split(' ')[0] for x in self.shingles}
+            pin = json.loads((core.ROOT / cfg['adapter_pin']).read_text(encoding='utf-8'))
+            self.allowed = allowed_looks(path)
+            self.pinned = set()
+            walk_pin(pin, self.pinned)
+            self.dev = dev_adapters(cfg)
+        except (OSError, KeyError, TypeError, AttributeError, re.error) as exc:
+            raise ValueError(type(exc).__name__) from exc
+
+
+HEX64 = re.compile(r'[0-9a-f]{64}')
+DEV_KEYS = {'weights_sha256', 'config_sha256', 'trained_on', 'trained_on_sha256', 'decision', 'note'}
+
+
+def dev_adapters(cfg):
+    """The declared development adapters of the config (dev_adapters; absent is none): {sha256: entry} for each
+    entry's weights and config file. A bad shape is a ValueError, like the rest of the config."""
+    got = cfg.get('dev_adapters', [])
+    if not isinstance(got, list):
+        raise ValueError('dev_adapters')
+    out = {}
+    for e in got:
+        if not isinstance(e, dict) or set(e) != DEV_KEYS:
+            raise ValueError('dev_adapters entry')
+        files = e['trained_on']
+        if not isinstance(files, list) or not files or not all(isinstance(f, str) and f for f in files) or \
+                len(set(files)) != len(files):
+            raise ValueError('dev_adapters trained_on')
+        for f in files:      # relative, no '..', and a JSON text file: never an opaque binary
+            parts = re.split(r'[\\/]', f)
+            if Path(f).is_absolute() or PureWindowsPath(f).is_absolute() or f.startswith(('/', '\\')) or '..' in parts \
+                    or not f.lower().endswith(('.json', '.jsonl')):
+                raise ValueError('dev_adapters trained_on path')
+        sums = e['trained_on_sha256']
+        if not isinstance(sums, dict) or set(sums) != set(files) or \
+                not all(isinstance(v, str) and HEX64.fullmatch(v) for v in sums.values()):
+            raise ValueError('dev_adapters trained_on_sha256')
+        if not all(isinstance(e[k], str) and HEX64.fullmatch(e[k]) for k in ('weights_sha256', 'config_sha256')) or \
+                e['weights_sha256'] == e['config_sha256']:
+            raise ValueError('dev_adapters sha256')
+        if not isinstance(e['decision'], str) or not re.fullmatch(r'D-[0-9]+', e['decision']) or \
+                not isinstance(e['note'], str) or not e['note']:
+            raise ValueError('dev_adapters decision or note')
+        for k in ('weights_sha256', 'config_sha256'):
+            if e[k] in out:
+                raise ValueError('dev_adapters duplicate sha256')
+            out[e[k]] = e
+    return out
+
+
+def dev_file(rel, roots=None):
+    """The bytes of one training input file (LF-normalised), found under the repository or, for a gitignored
+    output file, under the main checkout (roots: a proof's own); the resolved path must stay under its root.
+    None when it is not there."""
+    if roots is None:
+        roots = [core.ROOT]
+        try:
+            roots.append(core.Ctx._loop_module('shared_paths').main_checkout(start=core.HERE))
+        except Exception:       # noqa: BLE001  no main checkout found: the repository alone
+            pass
+    for root in roots:
+        path = (Path(root) / rel).resolve()
+        try:
+            path.relative_to(Path(root).resolve())
+        except ValueError:
+            return None
+        if path.is_file():
+            return path.read_bytes().replace(b'\r\n', b'\n')
+    return None
+
+
+def dev_problem(rules, sha):
+    """None when this store sha is a declared development adapter file whose every training input file exists,
+    matches its recorded SHA-256 and holds no locked test item; else the reason (a count at most, never a text)."""
+    entry = rules.dev.get(sha)
+    if entry is None:
+        return 'the door store holds a file that is not an adapter named by config/final_models.json'
+    for rel in entry['trained_on']:
+        data = dev_file(rel, rules.roots)
+        if data is None:
+            return 'the training input %s of a declared development adapter is not there' % rel
+        if hashlib.sha256(data).hexdigest() != entry['trained_on_sha256'][rel]:
+            return 'the training input %s of a declared development adapter differs from its recorded SHA-256' % rel
+        scan = Scan(rules)
+        if tarfile.is_tarfile(io.BytesIO(data)) or zipfile.is_zipfile(io.BytesIO(data)):
+            return 'the training input %s of a declared development adapter is an archive, not JSON text' % rel
+        try:
+            text = data.decode('utf-8-sig')
+            scan.ident(rel)
+            if rel.lower().endswith('.jsonl'):
+                for line in text.splitlines():
+                    if line.strip():
+                        scan.value(json.loads(line))
+            else:
+                scan.value(json.loads(text))
+            scan.flush()
+        except (UnicodeDecodeError, ValueError, RecursionError):
+            return 'the training input %s of a declared development adapter is not readable JSON text' % rel
+        if scan.hits:
+            return 'the training input %s of a declared development adapter holds %d locked test item(s)' % (
+                rel, len(scan.hits))
+    return None
+
+
+def allowed_looks(path):
+    """The decision ids a spec may name in reads_locked (config allowed_looks); ValueError when the config is bad."""
+    try:
+        got = json.loads(Path(path).read_text(encoding='utf-8'))['allowed_looks']
+        if not isinstance(got, list) or not all(isinstance(x, str) for x in got):
+            raise ValueError('shape')
+        return got
+    except (OSError, KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(type(exc).__name__) from exc
+
+
+def walk_pin(value, out, under=False):
+    """Every sha256 value under a `files` key of the pin file: the adapters a store entry may be."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            if under and k == 'sha256' and isinstance(v, str):
+                out.add(v)
+            walk_pin(v, out, under or k == 'files')
+    elif isinstance(value, list):
+        for v in value:
+            walk_pin(v, out, under)
+
+
+class Scan:
+    def __init__(self, rules):
+        self.rules, self.hits, self.buf, self.keys = rules, set(), [], []
+
+    def text(self, text, joined=True):
+        """A string anywhere (free text, code, a key): its whole text against the locked texts now, and kept for flush,
+        which reads the strings of one member joined. Never the t/u patterns."""
+        r = self.rules
+        ws = words_of(text)
+        if len(ws) >= r.k and hashlib.sha256(' '.join(ws).encode()).hexdigest() in r.hashes:
+            self.hits.add('text:whole')
+        (self.buf if joined else self.keys).append(text)
+
+    def flush(self):
+        """The strings of one member (or of the command and env) joined: a locked text split into short strings is
+        still one run of words. Listed ids and 12-word runs."""
+        for strings in (self.buf, self.keys):            # key names are read apart from the values
+            self.runs(words_of(' '.join(strings)))
+        self.buf, self.keys = [], []
+
+    def runs(self, ws):
+        r = self.rules
+        for i, w in enumerate(ws):
+            if w in r.first and ' '.join(ws[i:i + r.k]) in r.shingles:
+                self.hits.add('text:%s' % ' '.join(ws[i:i + r.k]))
+            if w in r.id_first:
+                for n in range(1, LOCKED_WINDOW + 1):
+                    if '-'.join(ws[i:i + n]) in r.ids:
+                        self.hits.add('id:%s' % '-'.join(ws[i:i + n]))
+
+    def ident(self, text):
+        """A string in an id position (an id-like key's value, a list element of one, a path, an --items value)."""
+        for piece in pieces_of(text):
+            if piece in self.rules.ids or any(r.fullmatch(piece) for r in self.rules.patterns):
+                self.hits.add('id:' + piece)
+
+    def key_is_id(self, key):
+        k = key.lower()
+        return k in self.rules.id_keys or k.endswith(('_id', '_ids'))
+
+    def value(self, v, idpos=False, listed=False):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                self.text(str(k), False)
+                if idpos and not listed:
+                    self.ident(str(k))
+                self.value(x, self.key_is_id(str(k)))
+        elif isinstance(v, list):
+            for x in v:
+                self.value(x, idpos, True)
+        else:
+            self.text(str(v))
+            if idpos:
+                self.ident(str(v))
+
+    def member(self, name, data, depth=0):
+        """One member: its name is a path (id positions); a tar is read member by member; the raw bytes meet the text
+        check first; .json and .jsonl are read as JSON (a BOM is allowed) with id positions; other text is free text;
+        a member that is none of these is skipped only when its extension is a declared binary one."""
+        if depth > LOCKED_NEST:
+            raise Unreadable(name)
+        self.ident(name)
+        try:
+            if tarfile.is_tarfile(io.BytesIO(data)):
+                with tarfile.open(fileobj=io.BytesIO(data), mode='r:*') as tar:
+                    for m in tar.getmembers():
+                        if m.isdir():
+                            continue
+                        if not m.isfile():
+                            raise Unreadable(m.name)
+                        self.member(m.name, tar.extractfile(m).read(), depth + 1)
+                return
+            if zipfile.is_zipfile(io.BytesIO(data)):
+                self.text(data.decode('utf-8', 'replace'))          # the raw bytes meet the text check first
+                self.flush()
+                with zipfile.ZipFile(io.BytesIO(data)) as z:
+                    if z.comment or not data.startswith((b'PK\x03\x04', b'PK\x05\x06')):
+                        raise Unreadable(name)                      # leading data or a comment can hide text
+                    for info in z.infolist():
+                        if not info.is_dir():
+                            self.member(info.filename, z.read(info), depth + 1)
+                return
+            try:
+                text = data.decode('utf-8-sig')
+            except UnicodeDecodeError:
+                self.text(data.decode('utf-8', 'replace'))
+                self.flush()
+                if name.lower().endswith(self.rules.binary):
+                    return
+                raise Unreadable(name)
+            lower = name.lower()
+            if lower.endswith('.json'):
+                self.value(json.loads(text))
+            elif lower.endswith('.jsonl'):
+                for line in text.splitlines():
+                    if line.strip():
+                        self.value(json.loads(line))
+            else:
+                self.text(text)
+            self.flush()
+        except Unreadable:
+            raise
+        except (OSError, EOFError, ValueError, tarfile.TarError, zipfile.BadZipFile, NotImplementedError, RuntimeError,
+                zlib.error, AttributeError) as exc:
+            raise Unreadable(name) from exc
+
+    def spec(self, spec):
+        """The command words and env values of the spec; the value of --items, --ids, --doc... is in an id position."""
+        idpos = False
+        for w in spec.get('command', []):
+            self.text(w)
+            flag = LOCKED_FLAG.match(w)
+            if w.startswith('--'):
+                idpos = flag is not None
+                if flag and '=' in w:
+                    self.ident(w.split('=', 1)[1])
+            elif idpos:
+                self.ident(w)
+        for k, v in (spec.get('env') or {}).items():
+            self.text(v)
+            if self.key_is_id(k) or k.lower().endswith('_items'):
+                self.ident(v)
+        self.flush()
+
+
+def decision_known(decision):
+    """The decision has its own entry line in the working copy's docs/loop/DECISIONS.md: a heading `## D-N` or a
+    list line `- DATE TIME +03:00 D-N`; a mention in another entry does not count."""
+    try:
+        return re.search(r'(?m)^(?:## |- \d{4}-\d{2}-\d{2} \d{2}:\d{2} \+03:?00 )%s(?![0-9A-Za-z-])' % re.escape(decision),
+                         LOCKED_DECISIONS.read_text(encoding='utf-8')) is not None
+    except OSError:
+        return False
+
+
+def package_members(ctx, spec):
+    """[(name, bytes)] of the door package's package.tar; Unreadable when it cannot be read or holds a member that
+    is neither a file nor a directory."""
+    try:
+        upload = door.packed(ctx, spec['workload_sha256'])['uploads']['package.tar']
+        with tarfile.open(upload, 'r:') as tar:
+            out = []
+            for m in tar.getmembers():
+                if m.isfile():
+                    out.append((m.name, tar.extractfile(m).read()))
+                elif not m.isdir():
+                    raise Unreadable(m.name)
+            return out
+    except Unreadable:
+        raise
+    except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError, tarfile.TarError) as exc:
+        raise Unreadable('package.tar') from exc
+
+
+def locked_problem(ctx, spec, path=None):
+    """D-1509 B1: why this launch may not carry its input, or None. A door package's members, a volume package's
+    listed names, and the spec's command and env are checked for locked test items; reads_locked (a decision with an
+    entry in docs/loop/DECISIONS.md) allows a pre-registered look. Names a count only."""
+    look, config = spec.get('reads_locked'), path or getattr(ctx, 'locked_config', None) or LOCKED_CONFIG
+    if look:
+        try:
+            allowed = allowed_looks(config)
+        except ValueError:
+            return 'the list of locked test items cannot be read (config/locked_test_items.json)'
+        if look not in allowed:
+            return 'reads_locked names %s, which is not in allowed_looks of config/locked_test_items.json' % look
+        return None if decision_known(look) else 'reads_locked names %s, which has no entry in docs/loop/DECISIONS.md' % look
+    try:
+        scan = Scan(Rules(config, getattr(ctx, 'dev_roots', None)))   # ctx.locked_config: a proof's own config
+    except ValueError:
+        return 'the list of locked test items cannot be read (config/locked_test_items.json)'
+    scan.spec(spec)
+    try:
+        if spec.get('network_volume') and not spec.get('door'):
+            try:
+                got = json.loads((ctx.dir / 'packages' / (spec['workload_sha256'] + '.json')).read_text(encoding='utf-8'))
+                names = list(json.loads(got['list'])['files'])
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                return 'the volume package record cannot be read for locked test items'
+            for n in names:
+                scan.ident(str(n))
+        elif spec.get('door'):
+            try:
+                stores = [k[len('store/'):] for k in door.packed(ctx, spec['workload_sha256'])['uploads']
+                          if k.startswith('store/')]
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                raise Unreadable('package record')
+            for sha in stores:
+                if sha not in scan.rules.pinned:
+                    why = dev_problem(scan.rules, sha)      # a declared development adapter, or a refusal
+                    if why:
+                        return why
+            for name, data in package_members(ctx, spec):
+                scan.member(name, data)
+    except Unreadable as exc:
+        return 'the packed input cannot be read for locked test items (%s)' % exc
+    return None if not scan.hits else (
+        'the input holds %d locked test item(s) (config/locked_test_items.json); a pre-registered look names its '
+        'decision in the spec field reads_locked' % len(scan.hits))
 
 
 def fallback_ok(spec):
@@ -215,6 +619,24 @@ def smoke_size_problem(spec, cfg):
     """What may call itself a smoke run."""
     if spec['minutes'] > cfg['smoke_max_minutes'] or spec['gpu_count'] > cfg['smoke_max_gpus']:
         return 'too long or too many GPUs for a smoke run (smoke_max_* in the limits file)'
+    cmd = spec['command']
+    if len(cmd) < 3 or cmd[:2] != ['python3', '-u'] or cmd[2] not in cfg['smoke_allowed_scripts']:
+        return ('a smoke run\'s command is exactly python3 -u <script> with a script path of '
+                'smoke_allowed_scripts in the limits file; everything else is not smoke')
+    names = {cmd[2].rsplit('/', 1)[-1]}
+    cap = cfg['smoke_max_items']
+    if cmd[2] in FIRST_SCRIPTS:
+        # pod_tier0.py and pod_reason.py ask every prompt unless told otherwise: a smoke of it names `--first N`, N within the cap,
+        # and the launch expects exactly N replies (G-20261212-1300)
+        first = cmd[4] if len(cmd) == 5 and cmd[3] == '--first' else ''
+        if not (first.isascii() and first.isdigit() and 1 <= int(first) <= cap):
+            return ('a pod_tier0 or pod_reason smoke run\'s command ends in exactly --first N with N from 1 to smoke_max_items in '
+                    'the limits file')
+        if spec.get('items_expected') != int(first):
+            return 'a pod_tier0 or pod_reason smoke run expects exactly the N of its --first items'
+    if not names & set(cfg.get('smoke_item_cap_exempt', ())) and \
+            isinstance(spec.get('items_expected'), int) and spec['items_expected'] > cap:
+        return 'too many items for a smoke run (smoke_max_items in the limits file)'
     return None
 
 
@@ -225,7 +647,23 @@ def ended_well(ctx, launch_id, entry):
     """The smoke launch ran and ended by itself or by a plain close (not refused, stopped, overdue or too dear), and
     its work was done: a good RESULT.json, fetched."""
     return 'created' in entry and entry.get('closed', {}).get('reason') in GOOD_ENDS and \
-        work.result_problem(ctx, launch_id, entry) is None
+        work.result_problem(ctx, launch_id, entry) is None and tier0_first_problem(ctx, launch_id, entry) is None
+
+
+def tier0_first_problem(ctx, launch_id, entry):
+    """A pod_tier0 smoke must have said, in its own fetched result, the `first` it was run with and that it equals the
+    items its spec expected: a package older than --first writes no such file, and so never counts as smoke."""
+    intent = entry['intent']
+    if intent.get('command_head') not in FIRST_HEADS:
+        return None
+    try:
+        got = json.loads((work.home(ctx, launch_id) / 'tier0_run.json').read_text(encoding='utf-8'))
+        result = json.loads((work.home(ctx, launch_id) / 'RESULT.json').read_text(encoding='utf-8'))
+        named = 'tier0_run.json' in result['files']
+        ok = named and type(got['first']) is int and got['first'] == intent.get('items_expected')
+    except (OSError, ValueError, KeyError, TypeError):
+        return 'a pod_tier0 or pod_reason smoke left no readable tier0_run.json (an older package ignores --first)'
+    return None if ok else 'the pod_tier0 smoke\'s tier0_run.json does not carry the first it expected'
 
 
 def replies_match(record, launch_id):
@@ -235,6 +673,24 @@ def replies_match(record, launch_id):
     except OSError:
         return False
     return record['launch_id'] == launch_id and record['replies_sha256'] == found
+
+
+def rows_match(record):
+    """The replies the record says it counted are the rows of its replies file, counted again here."""
+    if str(core.LOOP) not in sys.path:
+        sys.path.append(str(core.LOOP))
+    import smoke_gate
+    try:
+        return len(smoke_gate.load_replies(record['replies_file'])) == record['replies']
+    except smoke_gate.Fault:
+        return False
+
+
+def command_form_problem(entry, spec):
+    """A paid run's command starts with the same three words as its smoke's: the same interpreter, flag and script."""
+    if entry['intent'].get('command_head') != spec['command'][:3]:
+        return 'the paid run\'s command form (its first three words) is not the smoke launch\'s'
+    return None
 
 
 def smoke_problem(ctx, spec, launches, cfg):
@@ -247,13 +703,17 @@ def smoke_problem(ctx, spec, launches, cfg):
         return 'a paid run needs a smoke launch that ended well'
     if entry['intent'].get('kind') != 'smoke' or any(entry['intent'].get(k) != spec[k] for k in SAME_AS_SMOKE):
         return 'the smoke launch was not on the same GPU, image and workload'
-    allowed = cfg['smoke_limits']
+    form = command_form_problem(entry, spec)
+    if form:
+        return form
     try:
         got = json.loads((ctx.dir / 'smoke' / (lid + '.json')).read_text(encoding='utf-8'))
-        good = got['schema'] == 'smoke-gate-counts-v1' and got['status'] == 'PASS' and got['counts'] and all(
+        allowed = core.smoke_allowance(cfg, got.get('reply_form', 'json'), core.number(got['replies']),
+                                       entry['intent'].get('command_head'))
+        good =got['schema'] == 'smoke-gate-counts-v1' and got['status'] == 'PASS' and got['counts'] and all(
             n <= allowed.get(c, 0) for c, n in got['counts'].items()) and got['completeness_run'] is True
         enough = core.number(got['replies']) >= cfg['smoke_min_replies']
-        same = replies_match(got, lid)
+        same = replies_match(got, lid) and rows_match(got)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return 'a paid run needs a readable smoke record (rp_smoke.py)'
     if not good:
@@ -306,7 +766,7 @@ def local_problems(ctx, spec):
                         core.trial_problem(ctx, cfg, launches, spec['cost_cap_usd']),
                         smoke_problem(ctx, spec, launches, cfg), card_problem(spec, launches),
                         work.package_problem(ctx, spec),
-                        door.package_problem(ctx, spec)) if x]
+                        door.package_problem(ctx, spec), locked_problem(ctx, spec)) if x]
 
 
 def live_problem(client, cfg, spec, launches):
@@ -466,7 +926,7 @@ def launch_one(ctx, client, spec):
                      volume_id=(spec.get('network_volume') or {}).get('volumeId'),
                      data_center=spec.get('data_center'), items_expected=spec.get('items_expected'),
                      restricted=spec.get('restricted', False), door=spec.get('door', False),
-                     retry_of=spec.get('retry_of'),
+                     command_head=spec['command'][:3], retry_of=spec.get('retry_of'), reads_locked=spec.get('reads_locked'),
                      **{k: spec[k] for k in SAME_AS_SMOKE})
     try:
         return create(ctx, client, spec, lid, name, deadline, token_sha)

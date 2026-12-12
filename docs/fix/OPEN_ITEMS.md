@@ -1753,3 +1753,13 @@ unseen, then fails restored. A suffix in no list is still not recognised as an a
 - Found, not fixed: the document text loses its structure at extraction. benchmark/baselines/output_quality/documents.json and output_quality_ogl.Blocks keep a list item or a heading as a bare paragraph (l01's four bullets, t15's heading). The frozen sets stay as they are; tools/tier0_markdown.py rebuilds the marks from the source page for new runs only.
 - Not fixed: under the Markdown-aware reading (config/output_quality_form.json, off as shipped) a quote that leaves out a line mark between its words is placed over the mark, and new words that leave it out too remove it from the built text. It is the reply's own wording; counted by the checks that read the built text.
 - Not fixed: l20's second CHANGE line is a rewritten sentence that stands nowhere in the document, after a line quoting the original; pairing two one-sided lines into one change would guess at intent, so both stay unread.
+
+## 12 December 2026 evening: small items left open after separate checks (lead session 13cc0948)
+
+- tools/runpod/rp_smoke.py writes limits_by_form into a smoke record even when the allowance was not applied (a command other than the writer's); limits_used is correct, only the record misleads. Found by the D-1553 re-check. Settles: write it only for the writer command, or add the command head to the record.
+- No proof that a rule-writer smoke recorded as tier0 fails (D-1553 re-check); the reasoning holds (rule replies read as unreadable in the tier0 form) but no executed proof.
+- .claude/loop_status_history.jsonl grows without bound (about 200 KB a week); usage_pace.py re-reads it whole. Settles: a cap or yearly rotation.
+- Fallback demo (D-1563 row 1): the landing page says 'A model wrote this' over invented fixture text; the linked advice.md keeps internal codes (P-A1-1, POS-1, no_conflict, promoted); download paths sit under files/public/. Non-blocking per the GO check.
+- The rejected first fallback package output/demo_fallback_20261212 and the CRLF-hash principles prompts output/tier0_dev/principles/principles_prompts.json remain on disk; remove through safe_delete in a cleanup pass.
+- An empty untracked file .tmp_train.txt in the main checkout (0 bytes, a builder's stray path); remove through safe_delete.
+- Dev-adapter guard (D-1559): a locked text split one word per row with ids between words is not caught by the 12-word shingles (pre-existing limit of the member scan); the adapter-to-run match is a reviewer duty, not code.

@@ -1,0 +1,98 @@
+{
+ "version": 1,
+ "decision": "D-1517",
+ "note": "Windows tasks named Shimmer* that may be disabled, each with its reason and decision id. tools/loop/task_watch.py (run by the mechanism watchdog) writes an ALERT.md line for a Shimmer* task that is disabled and not listed here, or listed without a reason or decision. Adding a task here is a recorded choice, never a default; every entry needs both fields.",
+ "tasks": {
+  "ShimmerBScore": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerChainBoard": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerDevCdAfter": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerDevpStart": {
+   "reason": "Retired by the graceful stop of 10 December 2026 17:03 with the Lambda route: Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-1433"
+  },
+  "ShimmerDriveBackup": {
+   "reason": "Google Drive backup replaced by ShimmerOneDriveBackup on 11 December 2026; disabled, not deleted.",
+   "decision": "D-1445"
+  },
+  "ShimmerFreezeTag": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerLaunchChain": {
+   "reason": "Retired by the graceful stop of 10 December 2026 17:03 with the Lambda route: Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-1433"
+  },
+  "ShimmerLoopReaper": {
+   "reason": "The Lambda reaper; retired with the Lambda route on 10 December 2026, the RunPod watchman (ShimmerRunpodReaper) took over.",
+   "decision": "D-1437"
+  },
+  "ShimmerLoopSessionEnd": {
+   "reason": "Session-end salvage of Lambda instances; disabled, not deleted, on 10 December 2026 after the RunPod watchman was running.",
+   "decision": "D-1437"
+  },
+  "ShimmerNcloudRun": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerNcmpbAfter": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerNcmpbBuild": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerNscoreStart": {
+   "reason": "Retired by the graceful stop of 10 December 2026 17:03 with the Lambda route: Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-1433"
+  },
+  "ShimmerNuntAfter": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerUntContradocAfter": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerUntContradocPrepare": {
+   "reason": "Retired by the graceful stop of 10 December 2026 17:03 with the Lambda route: Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-1433"
+  },
+  "ShimmerUntScitabAfter": {
+   "reason": "Disabled when the loop closed on 22 November 2026: work and Claude-session tasks off, backup, reaper and watchdog tasks on. Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-933, D-1433"
+  },
+  "ShimmerUntScitabPrepare": {
+   "reason": "Retired by the graceful stop of 10 December 2026 17:03 with the Lambda route: Belonged to the Lambda route, retired 10 December 2026 (cut plan stage 1); stays disabled and is never re-enabled.",
+   "decision": "D-1433"
+  }
+ },
+ "schtasks_date_order": "dmy",
+ "margin_min": 30,
+ "daily_margin_min": 180,
+ "ok_results": [
+  0,
+  267009,
+  267011
+ ],
+ "late_exempt": {},
+ "must_run": [
+  "ShimmerPanelFreshness",
+  "ShimmerComplianceCheck",
+  "ShimmerFollowthroughCheck",
+  "ShimmerCheckerCheck",
+  "ShimmerDiskSweepDaily",
+  "ShimmerAlertPush",
+  "ShimmerOrphanWatch"
+ ],
+ "must_run_note": "tools/loop/register_watch_tasks.ps1 enables each of these that is disabled (never one listed in tasks) and registers ShimmerAlertPush and ShimmerOrphanWatch. They were disabled with no reason on record: PanelFreshness, ComplianceCheck, FollowthroughCheck and CheckerCheck on 22 November 2026 (D-933, a loop-closing sweep that also took a plain script), DiskSweepDaily on 11 December 2026 (D-1445, its dry run timed out). Back on 12 December 2026 (D-1517)."
+}

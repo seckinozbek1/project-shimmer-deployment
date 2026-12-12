@@ -1,0 +1,18 @@
+{
+ "decision": "D-1537",
+ "note": "Severity weights of the report tools/tier0_severity.py writes beside the frozen figures (never in place of them). A higher weight is a worse thing. Unnecessary changes are counted apart as well, never folded into one number only.",
+ "weights": {
+  "meaning_break": 10.0,
+  "missed_planted_fault": 4.0,
+  "needless_change": 2.0,
+  "spelling_slip": 1.0
+ },
+ "weights_source": "D-1537 order: a meaning break heaviest, a missed planted fault next, a needless change after that, a spelling slip lightest",
+ "meaning_break": "A change the planted key did not ask for that has the code flag negation_changed, or that the meaning check answered with anything but ok.",
+ "spelling_slip": "A slip in spelling: a planted fault of one of spelling_kinds that the reply missed, or a change the key did not ask for whose old and new words differ only in letters (the same number of words, each within spelling_distance edits of its partner) and that is no meaning break. Lightest.",
+ "spelling_distance": 2,
+ "spelling_kinds": [
+  "spelling",
+  "word_twice"
+ ]
+}

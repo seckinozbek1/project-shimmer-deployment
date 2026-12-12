@@ -19,9 +19,12 @@ Evidence (age is measured from the last SUCCESSFUL run where a run can fail):
   restore_drill      trace line restore_drill, result PASS                  every 24 h,   late after 26 h
   backup_coverage    trace line backup_coverage, the check completed        every 24 h,   late after 26 h
 
-Not watched: the daily disk sweep listing (it had timed out every day since 28 November; its task was disabled on
-11 December 2026), and the compliance, follow-through and checker-of-checkers sessions and the hourly panel check. Their
-tasks were disabled on purpose when the loop closed on 22 November 2026 (D-933) and left off when it started again.
+Every Shimmer* Windows task (D-1517, 12 December 2026): each run also calls tools/loop/task_watch.py (its own trace line,
+mechanism task_watch), which reads `schtasks /Query /FO CSV /V` and writes ALERT.md for a task disabled with no reason
+in config/allowed_disabled_tasks.json, a last result not 0, or a last run older than its schedule plus a margin. This
+replaces the old list of tasks that were "not watched": the daily disk sweep, the compliance, follow-through and
+checker-of-checkers sessions and the hourly panel check were switched off from 22 November (D-933) and from 11 December
+(disk sweep) with no one told; they run again since 12 December 2026 and are watched like the rest.
 
 The RunPod watchman (task ShimmerRunpodReaper) is watched by every run too, through tools/runpod/rp_watch.py: its
 heartbeat late or not "ok" while a launch is open or a stop is ordered writes ALERT.md. The Lambda reaper is no longer
@@ -40,6 +43,10 @@ each *_DONE.json or *_HANDBACK.json in the role exchange folders config/handback
 modification times only, never a file's content) that the lead has not acknowledged in
 docs/loop/private/handback_ack.json and that is over 10 minutes old writes ALERT.md "role hand-back not taken
 up: <name> since <time>", once per file.
+
+FOR_SECKIN usage lines (G-20261212-1300 item 7): every run also calls tools/loop/for_seckin_check.py check: an entry
+of docs/loop/private/FOR_SECKIN.md dated from the cut-off of config/for_seckin_check.json on that lacks the weekly
+usage percent or the hourly rate writes ALERT.md.
 
 Planned steps (Seckin 21:46, nothing silently waits): every run also calls tools/loop/promise_watch.py check (its
 own trace line): each step in docs/loop/private/PLANNED_STEPS.jsonl 5 minutes past its expected start with no
@@ -167,6 +174,11 @@ def main(argv=None):
     except Exception as exc:  # noqa: BLE001 - the watchdog's own line is still written
         sync = 'error %s: %s' % (type(exc).__name__, str(exc)[:200])
     try:
+        import task_watch
+        tasks = task_watch.check()['result']          # its own trace line (mechanism task_watch)
+    except Exception as exc:  # noqa: BLE001 - the watchdog's own line is still written
+        tasks = 'error %s: %s' % (type(exc).__name__, str(exc)[:200])
+    try:
         import handback_watch
         handback = handback_watch.check()['result']    # its own trace line (mechanism handback_watch)
     except Exception as exc:  # noqa: BLE001 - the watchdog's own line is still written
@@ -176,6 +188,28 @@ def main(argv=None):
         promise = promise_watch.check()['result']      # its own trace line (mechanism promise_watch)
     except Exception as exc:  # noqa: BLE001 - the watchdog's own line is still written
         promise = 'error %s: %s' % (type(exc).__name__, str(exc)[:200])
+    try:
+        import login_name_watch
+        keys = login_name_watch.check()['result']        # its own trace line (mechanism login_name_watch); names only
+    except Exception as exc:  # noqa: BLE001 - the watchdog's own line is still written
+        keys = 'error %s' % type(exc).__name__
+    try:
+        import key_names_guard
+        key_names = key_names_guard.check()['result']    # its own trace line (mechanism key_names_guard); names only
+    except Exception as exc:  # noqa: BLE001 - the watchdog's own line is still written
+        key_names = 'error %s' % type(exc).__name__
+    for name, value in (('sync_watch', sync), ('handback_watch', handback), ('promise_watch', promise)):
+        if str(value).startswith('error'):     # a check that raised is a blind check, never ok
+            mc.alert('watchdog:error:' + name, 'The %s check raised: %s.' % (name, value))
+    try:                      # G-20261212-1300 item 7: FOR_SECKIN entries from the cut-off carry usage percent and rate
+        import for_seckin_check
+        fs_code, fs_lines = for_seckin_check.check()
+        if fs_code:
+            mc.alert('for_seckin:' + ';'.join(fs_lines)[:200], ' '.join(fs_lines)[:600])
+        for_seckin = 'ok' if fs_code == 0 else 'alert'
+    except Exception as exc:  # noqa: BLE001 - the watchdog's own line is still written
+        for_seckin = 'error %s' % type(exc).__name__
+        mc.alert('for_seckin:error', 'for_seckin_check could not run (%s).' % type(exc).__name__)
     try:                      # the RunPod watchman's own heartbeat, read from the records only (no RunPod call)
         sys.path.append(str(Path(__file__).resolve().parents[1] / 'runpod'))
         import rp_watch
@@ -185,7 +219,8 @@ def main(argv=None):
         mc.alert('runpod:watch', 'The RunPod watchman could not be checked (%s).' % type(exc).__name__)
     mc.trace(NAME, 'alert' if overdue else 'ok', overdue=overdue,
              alert_written=written, mechanisms=rows, sync_watch=sync,
-             handback_watch=handback, promise_watch=promise, runpod=runpod)
+             handback_watch=handback, promise_watch=promise, for_seckin_check=for_seckin, runpod=runpod,
+             login_name_watch=keys, key_names_guard=key_names, task_watch=tasks)
     if args.print:
         for n, r in rows.items():
             print('%-17s %-8s last %-25s age_min %-8s %s' % (n, 'OVERDUE' if r['overdue'] else 'ok', r['last'],

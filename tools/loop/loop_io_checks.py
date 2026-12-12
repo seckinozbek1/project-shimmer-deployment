@@ -55,12 +55,15 @@ class Fixture:
         self.starts = self.private / 'role_starts'
         self.starts.mkdir(parents=True)
         self.patch = patch.object(shared_paths, 'private_dir', lambda *a, **k: self.private)
+        self.ram = patch.object(rs, 'free_ram_gib', lambda: 8.0)        # plenty, so the other proofs never depend on this laptop
 
     def __enter__(self):
         self.patch.start()
+        self.ram.start()
         return self
 
     def __exit__(self, *exc):
+        self.ram.stop()
         self.patch.stop()
         self.tmp.cleanup()
 
@@ -303,8 +306,31 @@ def neutralise_start_hidden():
     return patch.object(rs, 'no_window', lambda flags=0, keep_console=False: flags)
 
 
+# start_ram_floor ----------------------------------------------------------------------------------------------------
+def observe_start_ram_floor():
+    with Fixture() as f:
+        f.start_file('start_r.cmd')
+        f.allow(['start_r.cmd'])
+        launched = Launcher()
+        low, lines = rs.start('start_r.cmd', alive=lambda pid: False, processes=no_processes, launcher=launched,
+                              ram=lambda: 0.4)
+        broken, _ = rs.start('start_r.cmd', alive=lambda pid: False, processes=no_processes, launcher=launched,
+                             ram=lambda: 1 / 0)
+        ok, _ = rs.start('start_r.cmd', alive=lambda pid: False, processes=no_processes, launcher=launched,
+                         ram=lambda: 3.0)
+        return low, 'floor' in lines[0], broken, ok, launched.calls
+
+
+def expected_start_ram_floor():
+    return 1, True, 1, 0, ['start_r']
+
+
+def neutralise_start_ram_floor():
+    return patch.object(rs, 'ram_problem', lambda ram=None: None)
+
+
 PROOFS = ('requests_overdue', 'heartbeat_two_way', 'inbox_ids', 'start_allow_list', 'start_check_pass',
-          'start_two_at_most', 'start_marks_and_log', 'start_hidden')
+          'start_two_at_most', 'start_marks_and_log', 'start_hidden', 'start_ram_floor')
 
 
 def run_all(verbose=False):

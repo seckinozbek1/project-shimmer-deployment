@@ -1,0 +1,7 @@
+{
+  "description": "The bar of the issue 309 pilot, fixed before any read (docs/loop/stages/drafts/B_LEGALCHANGE_PREREG_20261213.md). Read only by tools/diff_check_pilot.py.",
+  "detection_min": 0.8,
+  "per_kind_detection_min": 0.7,
+  "false_flag_max": 0.12,
+  "note": "On 21 planted pairs (7 per type) the planted kind flagged on 17 or more, on at least 5 of each 7; on 9 clean pairs at most 1 flagged (full-coverage figure). Conventional pilot figures, no evidence behind them; diff_check's own in-sample record (D-855) is 20 of 22 flagged and 2 false flags of 68 clean at threshold 0.999."
+}

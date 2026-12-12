@@ -208,6 +208,7 @@ def report(dev, prompts, rows):
             "no_probe": sum(failed(r) for r in got[arm].values()),
             "probe_agrees_with_greedy": sum((r["probe"]["p_change"] >= 0.5) == (r["starts"] == probe_ask.CHANGE) for r in probed),
             "probed": len(probed),
+            "reply_rules": oqs.reply_rule_counts({i: s.at(arm, i, None) for i, r in got[arm].items() if not failed(r)}),
             "declared_mass_low": sum(r["probe"]["declared_mass"] < 0.5 for r in probed)}
     b = out["arms"][BEFORE]["report"]["greedy"]
     shown = [arm for arm, v in out["arms"].items() if arm != BEFORE and "chosen" in v["report"]
@@ -237,6 +238,7 @@ def lines(value, step=0.05):
             out.append("  report part, %s%s: %s" % (name, "" if name == "greedy" else " t=%.2f" % v["chosen_t"], "; ".join(
                 "%s %s (%.2f, 95%% %.2f to %.2f)" % (c, fmt(fig[c]), fig[c]["share"], fig[c]["low"], fig[c]["high"])
                 if fig[c]["share"] is not None else "%s none" % c for c in KEYED)))
+        out.append("  greedy replies, " + oqs.reply_rule_line(v["reply_rules"]))
         a = v["auroc_report"]
         out.append("  AUROC of P(change) for a fault, report part: %s" % (
             "%.3f (95%% %.3f to %.3f; %d faulty, %d clean)" % (a["value"], a["low"], a["high"], a["faulty"], a["clean"])

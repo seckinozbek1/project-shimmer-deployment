@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "description": "Red lines read out of the text of a negotiation record, and the operator's own red lines used beside them (issues #335 and #278; beta plan section 7B). Development items only. Both switches ship off; nothing is built, asked or scored while a switch is off. Fixed here, never written in code. No result of it has been measured.",
+  "red_line_reading": "off",
+  "red_line_reading_note": "#335. off or on; absent is off; any other value is refused at load. On: the reading step may build its prompts and score its replies. The model names, from the advised party's own recorded statements, the ones that state a red line; Python compares the names with the record's stored red lines.",
+  "operator_red_lines": "off",
+  "operator_red_lines_note": "#278. off or on; absent is off; any other value is refused at load; on needs red_line_reading on. On: a second arm gives the operator's red lines (a neg-operator-red-lines-v1 file, named on the command line and held to its SHA-256) beside the document reading; every red line in the output carries its source.",
+  "switch_values": ["off", "on"],
+  "split": "development",
+  "split_note": "Development items only. A call naming another split is refused before a prompt is built. The caller also names the SHA-256 of the sorted item ids it expects, so no held item can enter by accident.",
+  "arms": {
+    "document": "The reading from the document's recorded statements alone.",
+    "given": "The same reading with the operator's red lines shown apart and listed with their own source."
+  },
+  "document_source": "read_from_document",
+  "document_source_note": "The source name written beside a red line the model read from the text. The operator's source name is never typed here: it is read from the advisor (neg_advisor.operator_line_source), so a v2 item writes entered and an older item keeps its old label.",
+  "max_new_tokens": 256,
+  "max_new_tokens_note": "Output cap of one reading: a short list of statement ids. Conventional limit, no evidence for this exact figure.",
+  "template": "You read the recorded statements of one party in a negotiation record. Each statement has an id, the round it was made in and the article it concerns.\n\nTHE PARTY'S OWN STATEMENTS:\n{positions}\n\n{given}{instructions}",
+  "given_template": "RED LINES THE OPERATOR HAS ALREADY GIVEN FOR THIS PARTY (known, do not list them again):\n{lines}\n\n",
+  "given_none": "",
+  "instructions": "A red line is a point the party will not give up: it has held to it and refused to move on it in more than one round. Name the ids of the statements above that state a red line. Name only a statement that shows it. If you are not sure about a statement, put its id under unsure instead. Reply with one JSON object and nothing else: {\"red_lines\": [statement ids], \"unsure\": [statement ids]}. Use only ids listed above.",
+  "bar": {
+    "min_recall": 0.6,
+    "min_precision": 0.6,
+    "min_precision_over_base_rate": 0.15,
+    "given_max_precision_drop": 0.1,
+    "note": "Written 13 December 2026 before any reply of this measurement exists. Conventional figures, no evidence for these exact values (pilot, small n). The reading bar (#335) is met only when micro recall and micro precision over the document-sourced red lines are both at least their minimums AND the precision beats the share a reader gets by naming every statement (the base rate) by min_precision_over_base_rate. The given-lines bar (#278) is met only when no given line is lost or unmarked, every listed red line carries a declared source, and the model-read precision does not fall by more than given_max_precision_drop against the document arm on the items that hold given lines."
+  },
+  "model_marking": "model_written, not_promoted, never_scored_as_advice",
+  "choice_of_agent_note": "The model that answers is the base producer the replay route loads (config/agent_registry.json owns the choice); nothing here names a model."
+}

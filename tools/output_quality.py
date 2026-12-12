@@ -72,7 +72,7 @@ SCHEMA = "output-quality-output-v1"
 REPORT_SCHEMA = "output-quality-report-v1"
 WIDE_WORDS, WIDE_SHARE = 3, 0.5
 FIELDS = {"schema", "id", "before", "proposed", "inputs", "changes", "comments", "reasons", "links_stated", "rejected",
-          "accepted", "unread", "text_built", "loose"}
+          "accepted", "unread", "text_built", "loose", "reply_rules"}
 QUOTED = re.compile(r'“([^“”]*)”|"([^"]*)"|«([^«»]*)»')
 
 
@@ -396,6 +396,86 @@ def markdown_quotes(path=None):
     return value == "on"
 
 
+INPUT_FORMS = ("plain", "marks")
+
+
+def input_form(path=None):
+    """The input form of NEW development sets (config/output_quality_form.json `input_form`), read at call time: "plain"
+    as shipped (a document is its plain paragraphs), "marks" (each paragraph also carries the block kind of its source
+    page: heading level, list item with its list and number, or paragraph; tools/tier0_markdown.py). Never applied to a
+    frozen set. Any other value, or an unreadable file, is refused."""
+    try:
+        value = json.loads(Path(path or FORM_CONFIG).read_text(encoding="utf-8")).get("input_form", "plain")
+    except (OSError, ValueError) as exc:
+        raise Refused("the input form switch cannot be read: %s" % exc) from exc
+    if value not in INPUT_FORMS:
+        raise Refused("input_form is \"plain\" or \"marks\", not %r" % (value,))
+    return value
+
+
+def reply_rules(path=None):
+    """Whether the reply rules of D-1535 act (config/output_quality_form.json `reply_rules`), read at call time: "off"
+    for the frozen scoring of earlier runs, "on" for new runs; any other value, or an unreadable file, is refused. On: a
+    change whose before and after are the same is dropped (`no_change_pair`), and a reason quoting words that stand in
+    neither the document nor the proposed text is kept and flagged (`reason_quotes_absent`)."""
+    try:
+        value = json.loads(Path(path or FORM_CONFIG).read_text(encoding="utf-8")).get("reply_rules")
+    except (OSError, ValueError) as exc:
+        raise Refused("the reply rules switch cannot be read: %s" % exc) from exc
+    if value not in ("on", "off"):
+        raise Refused("reply_rules is \"off\" or \"on\", not %r" % (value,))
+    return value == "on"
+
+
+MEANING_CONFIG = ROOT / "config" / "tier0_meaning.json"
+
+
+def negation_words(path=None):
+    """(words, suffixes, number abbreviations) of config/tier0_meaning.json `negation`, lower case; no word is typed in code."""
+    try:
+        n = json.loads(Path(path or MEANING_CONFIG).read_text(encoding="utf-8"))["negation"]
+        return (frozenset(w.casefold() for w in n["words"]), tuple(x.casefold() for x in n["suffixes"]),
+                frozenset(w.casefold() for w in n.get("number_abbreviations", [])))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise Refused("the negation words cannot be read: %s" % exc) from exc
+
+
+def negation_count(text, lists=None):
+    """How many tokens of the text are a negation word of the config: one of its words, or ending in one of its suffixes.
+    A number abbreviation (No. 5: the word, a full stop, a figure) is no negation."""
+    words, suffixes, abbreviations = lists or negation_words()
+    plain = flat(text).casefold()
+    count = 0
+    for m in re.finditer(r"\w+(?:['\u2019]\w+)*", plain):
+        t = m.group(0)
+        if not (t in words or t.endswith(suffixes)):
+            continue
+        if t in abbreviations and re.match(r"\.\s*\d", plain[m.end():]):
+            continue
+        count += 1
+    return count
+
+
+def negation_changed(old, new, lists=None):
+    """D-1537: whether the words put in place of the old ones hold a different number of negation words. Two texts that
+    differ only by apostrophes (dont, don't) are no change: the repair of a missing apostrophe moves no meaning."""
+    lists = lists or negation_words()
+    bare = lambda t: re.sub(r"['\u2019]", "", flat(t).casefold())  # noqa: E731
+    if bare(old) == bare(new):
+        return False
+    return negation_count(old, lists) != negation_count(new, lists)
+
+
+def words_of(text):
+    return re.findall(r"\w+", flat(text).casefold())
+
+
+def quotes_absent(reason, known):
+    """Whether a reason quotes (text in quotation marks) a word that is in `known`, the words of the document and of the
+    proposed text, in neither."""
+    return any(w not in known for q in quoted(reason or "") for w in words_of(q))
+
+
 def place_of(before, words, markdown=False):
     """(start, end) where the words stand in the document, once and never inside another word; (-1, -1) otherwise.
     `markdown`: a line mark at the start of the words is not looked for, and one may stand between two of them."""
@@ -512,12 +592,17 @@ def salvage(before, raw, why, markdown=False):
             "raw": raw}
 
 
-def from_reply(oid, before, raw, inputs=None, markdown=None):
+def from_reply(oid, before, raw, inputs=None, markdown=None, rules=None):
     """(output, why not) of one reply, its ANSWER and <text> read by the scorer's own reader. With no <text> the CHANGE
     lines are the edit: `text_built` says that Python built the text. A CHANGE line that gives no new words is no edit:
     counted in `unread`, and a reply left with nothing to read is refused under that reason. `markdown`: the
-    Markdown-aware quote reading (markdown_quotes(), off as shipped, when not given)."""
+    Markdown-aware quote reading (markdown_quotes(), off as shipped, when not given). `rules`: the reply rules of
+    D-1535 (reply_rules(), when not given): the output's `reply_rules` says which switch it was read under and the three
+    counts; `flagged_no_new_words` (the lines of `unread`) is counted under either switch."""
     markdown = markdown_quotes() if markdown is None else markdown
+    rules = reply_rules() if rules is None else rules
+    met = {"switch": "on" if rules else "off", "no_change_pair": 0, "reason_quotes_absent": [], "flagged_no_new_words": 0,
+           "negation_changed": []}
     said = alike.read_reply(raw, before)
     if said["why"] == "no_answer_line" and BARE.search(raw):
         said = alike.read_reply(raw + "\nANSWER: no change", before)
@@ -529,11 +614,16 @@ def from_reply(oid, before, raw, inputs=None, markdown=None):
     read, empty = change_lines(prose, markdown)
     if empty:
         out["unread"] = {af.NO_NEW_WORDS: len(empty)}
+        met["flagged_no_new_words"] = len(empty)
     lines = sorted(read + [(m.start(), None, m) for m in REASON_LINE.finditer(prose)], key=lambda x: x[0])
     last, remarks = None, {}
     for _at, change, m in lines:
         if change:
             start, end, new = placed_marked(before, change[0], change[1], markdown)
+            if rules and flat(change[0]) == flat(new):      # D-1535: the same words on both sides is no change
+                met["no_change_pair"] += 1
+                last = None
+                continue
             last = "c%d" % (len(out["changes"]) + 1)
             # The place's own spelling (a line break in the document), so that only a wrong place fails `placed`.
             out["changes"].append({"id": last, "start": start, "end": end, "old": before[start:end] if start >= 0 else change[0],
@@ -573,6 +663,12 @@ def from_reply(oid, before, raw, inputs=None, markdown=None):
         out["links_stated"] = False
         out["reasons"] = [dict(r, changes=[]) for r in out["reasons"]] or (
             [{"id": "r1", "text": prose, "changes": []}] if prose else [])
+    if rules:
+        known = set(words_of(before)) | set(words_of(out["proposed"] or ""))
+        met["reason_quotes_absent"] = [r["id"] for r in out["reasons"] if quotes_absent(r["text"], known)]
+        lists = negation_words()
+        met["negation_changed"] = [c["id"] for c in out["changes"] if negation_changed(c["old"], c["new"], lists)]    # D-1537
+    out["reply_rules"] = met
     quotes = [v.strip().strip("\"'“”«»") for k, v in said["labels"] if k == "quote" and v.strip()]
     if quotes and out["reasons"]:
         out["reasons"][0]["quotes"] = quotes

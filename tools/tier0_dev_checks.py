@@ -408,6 +408,15 @@ def check_threshold_rule(m):
         and v["stop_rule"]["shown_by"] == ["trial"] and trial["auroc_report"]["value"] == 1.0
 
 
+def check_reply_rules_in_report(m):
+    """Each arm of the probe scorer's report names the switch and carries the reply rule counts of its greedy replies (D-1535)."""
+    dev, prompts, rows = score_case()
+    v = m.report(dev, prompts, rows)
+    got = v["arms"]["trial"]["reply_rules"]
+    return got["switch"] in ("on", "off") and {"no_change_pair", "reason_quotes_absent", "flagged_no_new_words"} <= set(got) \
+        and "reply rules" in "\n".join(m.lines(v))
+
+
 def check_failed_rows(m):
     """A failed row is unreadable at every t and counted by its reason; a refused answer pair stops the scoring."""
     dev, prompts, rows = score_case()
@@ -520,6 +529,7 @@ def check_forced_below(m):
 
 D, RP, PP, PA, S = "tier0_dev_set", "rp_probe", "pod_probe", "probe_ask", "tier0_probe_score"
 CHECKS = [
+    ("the probe report carries the reply rule counts", check_reply_rules_in_report, S, '"reply_rules": oqs.reply_rule_counts(', '"reply_rules_off": oqs.reply_rule_counts('),
     ("a known page is never fetched", check_fetch_skips_known, D, "if norm(GOV + path) in urls:", "if False:"),
     ("twelve words in a row of the shown text", check_overlap_words, D, "(ogl.shingles(d[\"text\"], run) | ogl.shingles(d[\"shown\"], run)) & words",
      "ogl.shingles(d[\"text\"], run) & words"),

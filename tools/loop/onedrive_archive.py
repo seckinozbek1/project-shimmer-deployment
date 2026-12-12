@@ -156,14 +156,24 @@ EXTRA_CRED_NAMES = ('rclone.conf', '.netrc', '_netrc', '.pypirc', '.npmrc', '.ht
                     'known_hosts', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519')
 EXTRA_CRED_SUFFIXES = ('.p12', '.pfx', '.ppk', '.kdbx', '.jks', '.keystore', '.asc', '.gpg')
 EXTRA_CRED_DIRS = ('.ssh', '.gnupg', '.aws', '.azure', '.kube', '.docker', 'api_keys', 'credentials', 'secrets')
+# D-1509: a value that is a template placeholder (YOUR_..._HERE, PASTE_..._HERE: words and underscores only, ending
+# in _HERE) is no key. An unquoted value that is a call, a lower-case identifier or a dotted name followed by
+# "(...)" closed on the same line (token = secrets.token_urlsafe(32)), is code; a quoted value, or one with
+# digits or capitals before the "(", is never skipped. The value may stand on the next line (JSON, YAML), after
+# blank lines or a bare CR, and any whitespace may stand before the separator, as before the narrowing.
+PLACEHOLDER_VALUE = r'(?!(?:your|paste|put|insert|replace|enter)[a-z_\-]*_here(?![A-Za-z0-9_\-./+]))'
+CALL_VALUE = r'(?:(?-i:[a-z_]+)|[A-Za-z_]\w*(?:\.\w+)+)\([^)\r\n]*\)'
 EXTRA_PATTERNS = [
     re.compile(r'"(?:refresh|access)_token"\s*:\s*"[^"]{20,}"'),
     re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----'),
     re.compile(r'ya29\.[A-Za-z0-9_-]{20,}'),
-    re.compile(r'1//[A-Za-z0-9_-]{30,}'),
+    # D-1509: a run of pure base64 letters right after a base64 character is base64 text; a run holding _ or -, or
+    # one after any other character, still matches.
+    re.compile(r'(?:(?<![A-Za-z0-9+/])1//[A-Za-z0-9_-]{30,}|1//(?=[A-Za-z0-9]*[_-])[A-Za-z0-9_-]{30,})'),
     re.compile(r'gh[pousr]_[A-Za-z0-9]{30,}'),
     re.compile(r'hf_[A-Za-z0-9]{30,}'),
-    re.compile(r'(?:api_key|secret|token|password)\s*=\s*["\'][A-Za-z0-9_-]{16,}', re.IGNORECASE),
+    re.compile(r'(?:api_key|secret|token|password)\s*=\s*["\']' + PLACEHOLDER_VALUE + r'[A-Za-z0-9_-]{16,}',
+               re.IGNORECASE),
 ]
 # F1: the five vendor key forms of backup_records.STRICT, held here too, so a failed import of backup_records
 # (archive_parts.strict_patterns returns [] then) can never empty the scan. Built from pieces so no key-shaped
@@ -181,8 +191,9 @@ VENDOR_PATTERNS = [
 # tokenizer: Qwen/..., token_count = 12 do not match (a digit run under 16, a value starting with <, a word
 # that runs on past the name). No placeholder exemption.
 FORM_PATTERNS = [
-    re.compile(r'(?:api_key|api-key|apikey|secret|token|password|passwd|credential)["\']?\s*[:=]\s*["\']?'
-               r'[A-Za-z0-9_\-./+]{16,}', re.IGNORECASE),
+    re.compile(r'(?:api_key|api-key|apikey|secret|token|password|passwd|credential)["\']?\s*[:=]'
+               r'[^\S\r\n]*(?:[\r\n][^\S\r\n]*)*(?:["\']|(?!' + CALL_VALUE + r'))'
+               + PLACEHOLDER_VALUE + r'[A-Za-z0-9_\-./+]{16,}', re.IGNORECASE),
     re.compile(r'(?:bearer)\s+[A-Za-z0-9_\-.=+/]{16,}', re.IGNORECASE),
 ]
 B64_RUN = re.compile(r'[A-Za-z0-9+/]{24,}={0,2}')     # base64 of 18 bytes or more (a key body is longer)

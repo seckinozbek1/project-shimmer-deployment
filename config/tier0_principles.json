@@ -1,0 +1,1134 @@
+{
+  "schema": "tier0-principles-v1",
+  "decision": "D-1557",
+  "sources": [
+    "G2040: the 19 principles of item A in G-20261212-2040 (labels G2040-1 to G2040-19)",
+    "A: output/tier0_operator/principles_20261212/principles_A_opus.md (labels A-N1..N25, A-R1..R13, A-C risks)",
+    "B: output/tier0_operator/principles_20261212/principles_B_sonnet.md (labels B-P, B-C, B-H, B-G, B-S, B-T, B-R, B-W, B-X)",
+    "Seckin decisions of 21:03 in G-20261212-2105: (a) repetition, (b) contractions, (c) bullets and lost marks",
+    "G-20261212-2045 (Seckin 20:44): spelling variety both ways, majority rule for a mixed document, never convert"
+  ],
+  "principles": [
+    {
+      "id": "P01",
+      "text": "Scan the whole document for meaning, number, date, count and reference errors before any wording edit, and fix those first. A polished sentence that keeps such an error is a failed edit.",
+      "type": "process",
+      "roles": [
+        "writer",
+        "checker"
+      ],
+      "evidence": [
+        "t13",
+        "t04",
+        "t03",
+        "l14",
+        "t18",
+        "l10",
+        "t17",
+        "t01"
+      ],
+      "from": [
+        "G2040-16",
+        "A-N1",
+        "B-W7"
+      ]
+    },
+    {
+      "id": "P02",
+      "text": "Change nothing unless an ordinary reader would see a clear error. If the new sentence is only as good as the old one, report no change instead of swapping one correct form for another.",
+      "type": "process",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "l15",
+        "t04",
+        "t07",
+        "l09",
+        "l18",
+        "l14",
+        "l12",
+        "l04",
+        "t18",
+        "t03",
+        "t06",
+        "t01"
+      ],
+      "from": [
+        "G2040-16",
+        "B-W1",
+        "B-R3"
+      ]
+    },
+    {
+      "id": "P03",
+      "text": "When editing a sentence, check all of it again. Do not fix one part and leave a real error in another part of the same sentence.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "l13",
+        "l03",
+        "l16",
+        "l08",
+        "t04"
+      ],
+      "from": [
+        "A-N2",
+        "B-W4"
+      ]
+    },
+    {
+      "id": "P04",
+      "text": "Make the smallest edit that removes the error. Do not rewrite the sentence or add wording to make it read better.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "l20",
+        "l18",
+        "t18",
+        "l03",
+        "t01"
+      ],
+      "from": [
+        "A-N3"
+      ]
+    },
+    {
+      "id": "P05",
+      "text": "Never add content that is not in the source. Repair a number or fact only from other numbers and statements present in the text.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t16",
+        "l18"
+      ],
+      "from": [
+        "G2040-15",
+        "B-W3"
+      ]
+    },
+    {
+      "id": "P06",
+      "text": "The same quantity must agree everywhere: title and body, words and figures, totals and parts, stated counts and listed items, dates and weekdays, units and signs. Different cases may differ; never make them match.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t16",
+        "t13",
+        "t04",
+        "t03",
+        "l11",
+        "l13",
+        "l17",
+        "l19"
+      ],
+      "from": [
+        "G2040-4",
+        "A-R4",
+        "A-N6"
+      ]
+    },
+    {
+      "id": "P07",
+      "text": "When two forms of one fact disagree, decide which is wrong from other evidence in the text (later mention, parts of a total, a fixed rule), fix that one, and give the evidence in the reason.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "t16",
+        "l11",
+        "t13",
+        "t04",
+        "l13"
+      ],
+      "from": [
+        "A-N8",
+        "B-S5"
+      ]
+    },
+    {
+      "id": "P08",
+      "text": "Keep the document's number style, but where one passage mixes words and figures for the same kind of number, bring them into line in one direction.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker"
+      ],
+      "evidence": [
+        "l13"
+      ],
+      "from": [
+        "G2040-5",
+        "A-R5",
+        "B-H3"
+      ]
+    },
+    {
+      "id": "P09",
+      "text": "A cross-reference must exist and point to the item whose content it describes. If broken, give the right target found by that content; never change a reference that already fits.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "t05",
+        "t17"
+      ],
+      "from": [
+        "G2040-6",
+        "A-R6"
+      ]
+    },
+    {
+      "id": "P10",
+      "text": "Names of laws, documents, bodies and terms of art stay exact. Never change one to a form you cannot verify from the text; a confident reason is not verification. Compare with the surrounding text before merging or splitting.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t12",
+        "t02",
+        "l11",
+        "l08"
+      ],
+      "from": [
+        "G2040-7",
+        "A-R7",
+        "B-C3"
+      ]
+    },
+    {
+      "id": "P11",
+      "text": "The reason must describe exactly the edit made, cover every part of it, quote only words present, and name the true fault category. An edit must never itself break the sentence.",
+      "type": "process",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t04",
+        "t09",
+        "l15",
+        "l07",
+        "l03",
+        "l13",
+        "l08",
+        "l02",
+        "l12",
+        "l18",
+        "l04"
+      ],
+      "from": [
+        "G2040-8",
+        "A-N16",
+        "B-W2",
+        "B-S4",
+        "B-G8"
+      ]
+    },
+    {
+      "id": "P12",
+      "text": "Keep the document's own variety of English, British or American, judged from its spellings, dates and idiom. If mixed, follow the variety it uses most and fix only the outliers. Never convert a whole document to the other variety.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t03",
+        "l18",
+        "t11",
+        "t12"
+      ],
+      "from": [
+        "A-R9",
+        "B-S3",
+        "G2040-9",
+        "G2045"
+      ]
+    },
+    {
+      "id": "P13",
+      "text": "Keep the document's own form for contractions, both ways: do not add contractions and do not expand them.",
+      "type": "optional_style",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "l19",
+        "l14",
+        "t18"
+      ],
+      "from": [
+        "G2040-10",
+        "B-T1",
+        "A-R10"
+      ]
+    },
+    {
+      "id": "P14",
+      "text": "Do not rewrite established fixed phrasing, defined-term clauses or deliberate double tenses into plainer forms, and do not call them redundancy.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "l01",
+        "l04",
+        "t08",
+        "l18"
+      ],
+      "from": [
+        "G2040-11",
+        "A-C12",
+        "B-T3"
+      ]
+    },
+    {
+      "id": "P15",
+      "text": "Remove true redundancy only when meaning and grammar are unchanged. Moving a word is not a redundancy fix, and a reason that claims redundancy must show what was removed.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "t08",
+        "l04",
+        "l01"
+      ],
+      "from": [
+        "G2040-12",
+        "A-C12",
+        "B-P10"
+      ]
+    },
+    {
+      "id": "P16",
+      "text": "Reducing repetition is optional. Do it only by restructuring the sentence, never by a weaker synonym, never at the cost of grammar or meaning, and never count repetition as an error.",
+      "type": "optional_style",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t18",
+        "l08",
+        "l04"
+      ],
+      "from": [
+        "G2040-12",
+        "A-N24",
+        "B-T4"
+      ]
+    },
+    {
+      "id": "P17",
+      "text": "Check negation, only, other quantity words and modals against the surrounding stance. Never insert or delete a negation unless the stance proves it, and check that an edit does not reverse a condition.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "t06",
+        "l19",
+        "l01"
+      ],
+      "from": [
+        "G2040-13",
+        "A-R13",
+        "B-R1"
+      ]
+    },
+    {
+      "id": "P18",
+      "text": "A stated direction, condition or connector must agree with its rationale and with other sections. Check that each connector states the real relation between its clauses; fix the word that makes the claim wrong.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "l13",
+        "l10",
+        "t10",
+        "t06",
+        "t07",
+        "l20"
+      ],
+      "from": [
+        "G2040-14",
+        "A-N7"
+      ]
+    },
+    {
+      "id": "P19",
+      "text": "Before calling something an agreement error, find the true head of the subject (a heading stem, an uncountable noun, a possessive). If the original agrees with that head, leave it. A fix must not create a new mismatch.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "l15",
+        "t04",
+        "l14",
+        "l18",
+        "l02",
+        "t14",
+        "l16",
+        "l08"
+      ],
+      "from": [
+        "A-N4",
+        "B-G1",
+        "B-G2",
+        "B-G4"
+      ]
+    },
+    {
+      "id": "P20",
+      "text": "If any reasonable reading makes the original correct, leave it, even when another form would also be correct.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t14",
+        "l02",
+        "l18",
+        "t19",
+        "t04",
+        "t15",
+        "l12"
+      ],
+      "from": [
+        "A-N5",
+        "B-G3"
+      ]
+    },
+    {
+      "id": "P21",
+      "text": "Where both forms are correct, keep the document's choice: tense of standing rules, heading form, articles, optional commas, elliptical coordination, gender-neutral wording, minor informal words. Never present such a change as a correction.",
+      "type": "optional_style",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "t13",
+        "t19",
+        "t04",
+        "l12",
+        "l15",
+        "l18",
+        "l03",
+        "l19",
+        "l06"
+      ],
+      "from": [
+        "A-N15",
+        "B-P4",
+        "B-H2",
+        "B-G7"
+      ]
+    },
+    {
+      "id": "P22",
+      "text": "Keep paired punctuation paired (dash pairs, brackets, quotation marks, commas around an inserted phrase). Never delete one half or split a pair, and add no extra mark when fixing a word inside a pair.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "t08",
+        "t16"
+      ],
+      "from": [
+        "A-N9",
+        "B-P5"
+      ]
+    },
+    {
+      "id": "P23",
+      "text": "Use the same form for the same term throughout a document: capitalisation, hyphenation and wording. Do not capitalise a word only to look formal; a heading's form counts as evidence.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker"
+      ],
+      "evidence": [
+        "l09",
+        "t08",
+        "l06",
+        "l19"
+      ],
+      "from": [
+        "A-N10",
+        "B-C1"
+      ]
+    },
+    {
+      "id": "P24",
+      "text": "A compound modifier before a noun takes a hyphen and after the noun does not. Apply it consistently within one passage.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker"
+      ],
+      "evidence": [
+        "l06",
+        "l13",
+        "l19"
+      ],
+      "from": [
+        "B-H1"
+      ]
+    },
+    {
+      "id": "P25",
+      "text": "Check that an abbreviation means what the sentence needs (explaining versus giving examples), and set it off with a comma or brackets in running text.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "l10",
+        "l11"
+      ],
+      "from": [
+        "A-N12",
+        "B-P6"
+      ]
+    },
+    {
+      "id": "P26",
+      "text": "Two full clauses joined only by a comma plus a linking adverb are a comma splice; use a semicolon or full stop.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "t09"
+      ],
+      "from": [
+        "A-N13",
+        "B-P3"
+      ]
+    },
+    {
+      "id": "P27",
+      "text": "Treat a word accidentally doubled directly next to itself (a typing slip, not stylistic repetition) and a missing possessive apostrophe as errors, and name the fault as what it is. Leave correct possessives untouched.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker"
+      ],
+      "evidence": [
+        "l19",
+        "l09",
+        "t09",
+        "t02",
+        "t16"
+      ],
+      "from": [
+        "A-N14",
+        "B-S2",
+        "B-P7"
+      ]
+    },
+    {
+      "id": "P28",
+      "text": "Check every token for spelling, including real words used in the wrong place and plain misspellings. A plain misspelling is as much an error as a meaning slip.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker"
+      ],
+      "evidence": [
+        "t12",
+        "l14"
+      ],
+      "from": [
+        "B-S1"
+      ]
+    },
+    {
+      "id": "P29",
+      "text": "Check fixed verb and connector patterns for missing or extra parts, and invalid joined forms. A fix must repair the pattern, and its reason must describe the change actually made.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker"
+      ],
+      "evidence": [
+        "l03",
+        "l13",
+        "l16"
+      ],
+      "from": [
+        "B-G5",
+        "B-G6",
+        "B-P9"
+      ]
+    },
+    {
+      "id": "P30",
+      "text": "List items must continue their introducing stem and end consistently, with the joining word before the last item. Keep a colon that introduces a list, and fix a stranded mark.",
+      "type": "correction",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "l04",
+        "l11"
+      ],
+      "from": [
+        "G2040-2",
+        "A-R1",
+        "B-P1",
+        "B-P2"
+      ]
+    },
+    {
+      "id": "P31",
+      "text": "In formal prose a short inline list may use numbered inline markers instead of a run of semicolons. This is style only: never force it and never count it as a correction.",
+      "type": "optional_style",
+      "roles": [
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "l06"
+      ],
+      "from": [
+        "G2040-3"
+      ]
+    },
+    {
+      "id": "P32",
+      "text": "Recognise lists, headings and subheadings during extraction and keep their marks, including list marks and signs that a source carries. A lost mark is an extraction defect to be fixed in the extraction step.",
+      "type": "process",
+      "roles": [
+        "extraction"
+      ],
+      "evidence": [
+        "t11",
+        "l05",
+        "t20",
+        "l08",
+        "l19",
+        "l11",
+        "l06",
+        "l10",
+        "l01"
+      ],
+      "from": [
+        "G2040-1",
+        "A-N19"
+      ]
+    },
+    {
+      "id": "P33",
+      "text": "A list mark or sign lost in extraction is not a writer fault and not a missed error; do not count it, and report it separately. Models never add such marks on their own.",
+      "type": "process",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t11",
+        "l05",
+        "t20",
+        "l08",
+        "l19",
+        "l11",
+        "l06",
+        "l10",
+        "l01"
+      ],
+      "from": [
+        "A-N19",
+        "B-X1"
+      ]
+    },
+    {
+      "id": "P34",
+      "text": "Before judging an item, identify the document's structure (title, headings, sections, list items, sign-off) and which part the item sits in.",
+      "type": "process",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "l10",
+        "l17",
+        "t17"
+      ],
+      "from": [
+        "A-N25"
+      ]
+    },
+    {
+      "id": "P35",
+      "text": "When the text given is not enough to decide, flag it as uncertain with the reason instead of changing it. An apparently incomplete count or list ending, where the missing part may lie outside an excerpt, is one such case.",
+      "type": "process",
+      "roles": [
+        "writer",
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t01",
+        "l04",
+        "l18",
+        "l19",
+        "l01",
+        "l16"
+      ],
+      "from": [
+        "G2040-18",
+        "A-N20",
+        "B-X2"
+      ]
+    },
+    {
+      "id": "P36",
+      "text": "When a count or list ending looks wrong but the text may be an excerpt, check the public source where one is available before accepting or rejecting the change.",
+      "type": "process",
+      "roles": [
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t01",
+        "l04",
+        "l18",
+        "l19",
+        "l01",
+        "l16"
+      ],
+      "from": [
+        "A-N20"
+      ]
+    },
+    {
+      "id": "P37",
+      "text": "When an error is seen, give the full corrected sentence and quote the original words exactly as they stand so the change can be placed. A flag with no new words counts as no fix.",
+      "type": "process",
+      "roles": [
+        "writer",
+        "checker"
+      ],
+      "evidence": [
+        "l20",
+        "t15",
+        "t17",
+        "l01",
+        "l17",
+        "t08",
+        "t16",
+        "l04"
+      ],
+      "from": [
+        "G2040-17",
+        "A-N18",
+        "B-W5",
+        "B-W6"
+      ]
+    },
+    {
+      "id": "P38",
+      "text": "Give one change per error, each with its own reason. Never list the same edit twice, never output a change equal to the original, and split a change that bundles several edits.",
+      "type": "process",
+      "roles": [
+        "writer",
+        "checker"
+      ],
+      "evidence": [
+        "t04",
+        "l12",
+        "l08",
+        "l18"
+      ],
+      "from": [
+        "A-N17"
+      ]
+    },
+    {
+      "id": "P39",
+      "text": "Judge the writer's claim, not its confidence: check every fact in the reason (quoted word, name, claimed fault) against the text before accepting the edit.",
+      "type": "process",
+      "roles": [
+        "checker",
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t12",
+        "l15",
+        "l19",
+        "t04",
+        "t15"
+      ],
+      "from": [
+        "A-N21",
+        "B-R4"
+      ]
+    },
+    {
+      "id": "P40",
+      "text": "Rate the text of a change and its reason separately. A right fix with a wrong reason stays good on the text and the reason is rated partly or wrong.",
+      "type": "process",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "t09",
+        "l03",
+        "l19",
+        "l02",
+        "l08",
+        "l07",
+        "t04",
+        "l13",
+        "l15"
+      ],
+      "from": [
+        "A-N22",
+        "B-R4"
+      ]
+    },
+    {
+      "id": "P41",
+      "text": "Use the verdict scale strictly: bad only if the edit damages meaning, adds an error or alters a correct term; better if it touches faulty words but leaves them wrong; either if the original was correct and the edit harmless.",
+      "type": "process",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "evidence": [
+        "l13",
+        "t19",
+        "t08",
+        "t04"
+      ],
+      "from": [
+        "A-N23"
+      ]
+    },
+    {
+      "id": "P42",
+      "text": "A skipped or unsure item is not a clean item. Run punctuation and spelling passes independently of the meaning pass, and do not read silence as absence of errors.",
+      "type": "process",
+      "roles": [
+        "checker",
+        "jury"
+      ],
+      "evidence": [
+        "l10",
+        "l11",
+        "l06",
+        "l14",
+        "l03",
+        "t09",
+        "t17"
+      ],
+      "from": [
+        "B-R6",
+        "B-R7"
+      ]
+    },
+    {
+      "id": "P43",
+      "text": "Plain short sentences are not errors; do not rewrite for formality or conciseness. If text sounds off, look first for a concrete defect in meaning, a wrong connector or a list item that does not fit.",
+      "type": "optional_style",
+      "roles": [
+        "writer",
+        "checker",
+        "judge"
+      ],
+      "evidence": [
+        "l10",
+        "l18",
+        "t07"
+      ],
+      "from": [
+        "B-T2",
+        "B-T3"
+      ]
+    },
+    {
+      "id": "P44",
+      "text": "The rating page shows enough surrounding context to verify each change, including the full original passage and the exact words changed.",
+      "type": "process",
+      "roles": [
+        "rating_page"
+      ],
+      "evidence": [
+        "t16"
+      ],
+      "from": [
+        "G2040-19"
+      ]
+    }
+  ],
+  "rater_failure_checks": [
+    {
+      "id": "F1",
+      "text": "Meaning reversal: check whether a negation, only, never, at least or a direction word appears or vanishes in the proposed text. Fluent English can still reverse the meaning.",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "from": [
+        "B-R1"
+      ]
+    },
+    {
+      "id": "F2",
+      "text": "Wrong side of the diff: compare both sides token by token and confirm which text is the original and which is proposed before rating; never judge the original as if it were the proposal.",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "from": [
+        "B-R2"
+      ]
+    },
+    {
+      "id": "F3",
+      "text": "Improving already-correct text: if the new sentence is only as good as the old one, the right verdict is no change or either, never a found error.",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "from": [
+        "B-R3"
+      ]
+    },
+    {
+      "id": "F4",
+      "text": "Reason does not match the diff: compare the words of the reason with the actual edit and rate text and reason separately.",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "from": [
+        "B-R4",
+        "A-N22"
+      ]
+    },
+    {
+      "id": "F5",
+      "text": "Guess presented as verdict: when unsure, say unsure and ask for the source; never give a confident good or bad on a guess.",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "from": [
+        "B-R5"
+      ]
+    },
+    {
+      "id": "F6",
+      "text": "Confidence accepted as proof: do not accept a claim because it is stated firmly; verify each fact it rests on against the text.",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "from": [
+        "A-N21"
+      ]
+    },
+    {
+      "id": "F7",
+      "text": "Unsure skip read as clean: an item left unsure may still hold errors; do not treat it as checked.",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "from": [
+        "B-R7"
+      ]
+    },
+    {
+      "id": "F8",
+      "text": "Run punctuation and spelling passes on purpose, independently of the meaning pass; do not rely on the meaning pass to find slips of that kind.",
+      "roles": [
+        "judge",
+        "jury"
+      ],
+      "from": [
+        "B-R6"
+      ]
+    }
+  ],
+  "dropped": [
+    {
+      "what": "Job titles take capitals (his first-pass belief), and the narrower rule that job titles stay lower case (A-N11, B-C2)",
+      "why": "Overruled belief; the remaining general rule is to keep the document's own capitalisation and not capitalise to look formal"
+    },
+    {
+      "what": "The specific name-simplification belief for one named item (B-C3 example, A-R7 example)",
+      "why": "Overruled first-pass belief; only the general rule that names are never changed unverified is kept"
+    },
+    {
+      "what": "In formal text always spell out / do not introduce contractions (G2040-10 as worded; B-T1 challenge)",
+      "why": "Overruled by decision (b): keep the document's own form both ways"
+    },
+    {
+      "what": "Every list needs bullets / models restore marks (G2040-1 as worded, bullet requests)",
+      "why": "Overruled by decision (c): models never add marks; the matter belongs to extraction"
+    },
+    {
+      "what": "Synonym swapping across sentences as a correction and a true-synonym repetition fix (G2040-12 second half, B-T4 true synonym)",
+      "why": "Replaced by decision (a): restructuring only, optional, never an error"
+    },
+    {
+      "what": "B-G7 informal word upgrades and B-H2 optional hyphen as separate items",
+      "why": "Folded into the optional_style principle on keeping the document's choice where both are correct"
+    },
+    {
+      "what": "B-P8 comma after a long introductory phrase ending in a name",
+      "why": "Marked minor and possibly a source fault by its own author; unreviewed, one document only"
+    },
+    {
+      "what": "B-H1 note on one extra compound (unreviewed)",
+      "why": "Not approved by reviewers; only the general hyphen rule is kept"
+    }
+  ],
+  "conflicts": [
+    {
+      "topic": "Informal words as errors",
+      "sources": "A-N2 (an informal word left beside a fix is a real error, one document) vs A-N5, B-G3, B-G7 and Seckin ratings that accept the original (informal words minor, either)",
+      "resolution": "Seckin ratings win: an informal word that is correct usage is optional_style (leave it), not a correction; P21 applies and P03 covers only real errors"
+    },
+    {
+      "topic": "Lost list marks and the writer",
+      "sources": "A-N19 and B-X1 (not a writer fault) vs any rule that has the writer restore marks",
+      "resolution": "Decision c (21:03): a lost list mark is an extraction matter (P32 owns the fix); P33 goes to the writer, checker, judge and jury: models never add list marks or lost signs, and a loss is not a writer fault or a missed error. P31 (inline numbered markers, optional style) goes to checker and judge only, as a do-not-count rule; the writer never adds markers."
+    },
+    {
+      "topic": "Source checking by role",
+      "sources": "G2040-18 (flag when text is not enough) vs A-N20 (check the public source)",
+      "resolution": "Split: the writer only flags (it cannot open sources); checker, judge and jury may check the public source"
+    },
+    {
+      "topic": "Checker and the change-nothing rule",
+      "sources": "G2040-16 for the writer vs G-20261212-2031 item 1",
+      "resolution": "Checker also receives the change-nothing principle so it judges by the writer standard"
+    },
+    {
+      "topic": "Contractions",
+      "sources": "G2040-10 (do not introduce in formal text) vs A-R10 and B-T1 (keep house style both ways)",
+      "resolution": "Seckin decision (b): keep the document's own form both ways; the G2040-10 wording is replaced"
+    },
+    {
+      "topic": "Repetition",
+      "sources": "G2040-12 (smooth a repeated word in one clause; no swaps across sentences) vs B-T4 (true synonym allowed) vs A-N24 (restructure only)",
+      "resolution": "Seckin decision (a): optional, restructuring only, never a weaker synonym, never an error"
+    },
+    {
+      "topic": "Bullets and list marks",
+      "sources": "G2040-1 (keep marks; extraction must stop dropping them) vs his repeated bullet requests vs A-N19 and B-X1 (extraction fault)",
+      "resolution": "Decision c (21:03): a lost list mark is an extraction matter (P32 owns the fix); P33 goes to the writer, checker, judge and jury: models never add list marks or lost signs, and a loss is not a writer fault or a missed error. P31 (inline numbered markers, optional style) goes to checker and judge only, as a do-not-count rule; the writer never adds markers."
+    },
+    {
+      "topic": "Job titles",
+      "sources": "His first-pass belief (capitals) vs A-N11 and B-C2 (lower case correct)",
+      "resolution": "Belief dropped; no job-title rule kept; general document-consistency rule applies"
+    },
+    {
+      "topic": "Change nothing vs under-editing",
+      "sources": "G2040-16 alone vs A risk note (under-edits in four documents)",
+      "resolution": "Kept both: P01 (scan meaning and numbers first) sits beside P02 (change nothing unless clearly wrong)"
+    },
+    {
+      "topic": "Redundancy",
+      "sources": "G2040-12 (remove true redundancy) vs A-C12 and B-T3 (defined terms and fixed phrasing are not redundancy)",
+      "resolution": "Both kept as separate principles; the narrower exclusion applies first"
+    },
+    {
+      "topic": "Inline numbered lists",
+      "sources": "G2040-3 (his preference) vs A-C (never approved by a review)",
+      "resolution": "Kept as optional_style only, never a correction"
+    },
+    {
+      "topic": "Hyphen on compound modifiers",
+      "sources": "B-H1 (hyphen required) vs B-H2 (original common and acceptable)",
+      "resolution": "B-H1 kept as correction; the acceptable-original cases fall under the leave-both-correct principle"
+    },
+    {
+      "topic": "Agreement head and the jury",
+      "sources": "lead re-check item 11",
+      "resolution": "Jury added to P19: the false agreement changes in its evidence are proposed changes the jury rates."
+    }
+  ]
+}

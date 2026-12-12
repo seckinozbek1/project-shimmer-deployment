@@ -1,0 +1,40 @@
+{
+ "version": 1,
+ "decision": "D-1518",
+ "note": "tools/loop/alert_push.py: copies ALERT.md lines to the panel status data every 10 minutes and wakes only for an emergency: the loop down over loop_down_min, money, data loss. Patterns are regular expressions, case-insensitive, matched on the text of one ALERT.md line. data_loss_patterns name real loss only: an ordinary line that says deleted or deletion does not match.",
+ "state_file": "alert_push_state.json",
+ "panel_feed": "panel/alerts_feed.json",
+ "panel_status": "panel/panel_status.json",
+ "wake_log": "EMERGENCY_WAKE_LOG.md",
+ "feed_lines": 40,
+ "first_run_hours": 24,
+ "recheck_min": 15,
+ "seen_keep": 600,
+ "emergency": {
+  "trigger_id": "trig_01Mp33SofFidG8jxNry86wsH",
+  "heartbeat_file": "LOOP_HEARTBEAT.txt",
+  "loop_down_min": 30,
+  "wake_max_age_min": 60,
+  "cooldown_min": 180,
+  "money_patterns": [
+   "runpod.{0,120}(spend|spent|usd|limit|ceiling|cap\\b|budget|cost)",
+   "(spend|spent|limit|ceiling|budget).{0,120}runpod",
+   "loop_spend_limits",
+   "runpod_limits"
+  ],
+  "data_loss_patterns": [
+   "\\blost\\b",
+   "data loss",
+   "deleted by mistake",
+   "backup.{0,40}failed",
+   "coverage failed",
+   "restore drill.{0,80}(did not pass|failed)",
+   "overdue:.{0,200}(records_backup|branch_backup|onedrive_backup|backup_coverage|restore_drill)",
+   "irreplaceable.{0,60}not covered"
+  ],
+  "exclude_patterns": [
+   "left \\d+ file\\(s\\) of part",
+   "after the key scan"
+  ]
+ }
+}

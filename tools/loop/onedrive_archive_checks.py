@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import subprocess
 import sys
 import tarfile
@@ -1065,6 +1066,71 @@ def proof_f2_unprefixed_key_forms(base):
     assert line['key_scan']['left_out'] == {'key pattern': len(keyed)}, line['key_scan']
 
 
+def proof_d1509_code_forms_and_placeholders(base):
+    """D-1509: code that only looks like a key form is kept (an unquoted call after a name, a name ending a line
+    with code on the next, a template placeholder ending in _HERE, pure base64 text holding 1//), while a planted
+    fake key of each same shape is left out: a value on the next line (JSON, YAML, trailing space), after NBSP,
+    VT or FF, a password with "(" (.env, JSON, YAML), a placeholder with a value run on after _HERE, a 1// run after
+    a quote or a space, and one holding _ or - after a letter or a slash."""
+    env = Env(base)
+    run = run_dir(env)
+    val = 'k9' + 'Qw3E' * 8
+    pw = 'Ab' + 'k9Qw3E' * 3 + 'x'
+    b64 = 'Zq7' * 14
+    clean = {'d_a.py': 'token = secrets.token_urlsafe(32)\n',
+             'd_b.py': 'if session.access_token:\n    window.clipboard_append_value()\n',
+             'd_c.py': 'ANTHROPIC_API_KEY = "YOUR_' 'ANTHROPIC_KEY_HERE"\nOPENAI_API_KEY = "paste' '_your_key_here"\n',
+             'd_d.json': '{"blob": "AAAA1//%s"}\n' % b64, 'd_e.txt': 'x/1//%s\n' % b64,
+             'd_f.txt': 'a /1//%s\n' % b64}
+    keyed = {'e_a.py': 'token = %s\n' % val, 'e_b.py': 'API_KEY = "YOUR_KEY_HERE_%s"\n' % val,
+             'e_c.py': 'API_KEY = "%s"\n' % val, 'e_d.json': '{"refresh": " 1//%s"}\n' % b64,
+             'e_e.json': '{"refresh": "1//%s"}\n' % b64, 'e_f.py': 'token: %s\n' % val,
+             'e_g.json': '{"api_key":\n  "%s"}\n' % val, 'e_h.yaml': 'password:\n  %s\n' % val,
+             'e_i.yaml': 'password: \r\n  %s\n' % val, 'e_j.txt': 'password:\u00a0%s\n' % val,
+             'e_k.txt': 'token=\x0b%s\n' % val, 'e_l.txt': 'token=\x0c%s\n' % val,
+             'e_m.txt': 'PASSWORD=%s(x\n' % pw, 'e_n.json': '{"password": "%s(x)"}\n' % pw,
+             'e_o.yaml': 'password: %s(x)\n' % pw, 'e_p.txt': 'x1//%s\n' % ('Zq7_' * 10),
+             'e_q.txt': 'a /1//%s\n' % ('Zq7-' * 10)}
+    for name, text in list(keyed.items()) + list(clean.items()):
+        put(run / name, text.encode())
+    line = env.archive()
+    names = set(members_of(env.stored(line['file'])))
+    for n in keyed:
+        assert PART + '/' + n in line['left_out'] and PART + '/' + n not in names, n
+    for n in clean:
+        assert PART + '/' + n in names, n
+    assert line['key_scan']['left_out'] == {'key pattern': len(keyed)}, line['key_scan']
+
+
+def proof_late_check_separator_forms(base):
+    """The late check of 64040b00: a fake value after a blank line, a bare CR, a line end before the separator, or
+    trailing spaces then a blank line is left out, as the scan before the narrowing did; with them the four
+    reported forms (next line, a password with "(" after 16 characters, a 1// run holding _ or - after a letter,
+    digit or slash, NBSP, VT or FF around the separator). Code on a line after a blank line is still kept."""
+    val = 'FAKE' + 'fake' * 4 + 'FAKE'
+    b64u = 'FAKE_fake-' * 4
+    keyed = ['password:\n\n  %s\n' % val, 'password:\r  %s\r' % val, 'password\n: %s\n' % val,
+             '{"token":\r\n\r\n "%s"}' % val, 'secret: \n \n  %s\n' % val, '{"api_key":\n  "%s"}\n' % val,
+             'password:\r\n  %s\r\n' % val, 'PASSWORD=%s(x\n' % val, '{"password": "%s(x)"}\n' % val,
+             'password: %s(x)\n' % val, 'x1//%s\n' % b64u, '91//%s\n' % b64u, 'a/1//%s\n' % b64u,
+             'password: %s\n' % val, 'password : %s\n' % val, 'token=\x0b%s\n' % val,
+             'token\x0c= %s\n' % val, 'password: \n %s\n' % val, 'secret =\x0c %s\n' % val]
+    clean = ['if session.access_token:\n\n    window.clipboard_append_value()\n',
+             'token = secrets.token_urlsafe(32)\n']
+    pats = od.default_patterns()
+    for i, text in enumerate(keyed + clean):
+        p = base / ('f%02d.txt' % i)
+        put(p, text.encode())
+        od.reset_scan_cache()
+        got = od.scan_file(p, pats)[0]
+        assert got == ('key pattern' if i < len(keyed) else ''), (i, got)
+
+
+NARROW_FORM = [re.compile(r'(?:api_key|api-key|apikey|secret|token|password|passwd|credential)["\']?'
+                          r'[^\S\r\n]*[:=][^\S\r\n]*(?:\r?\n[^\S\r\n]*)?(?:["\']|(?!' + od.CALL_VALUE + r'))'
+                          + od.PLACEHOLDER_VALUE + r'[A-Za-z0-9_\-./+]{16,}', re.IGNORECASE)] + od.FORM_PATTERNS[1:]
+
+
 def proof_f3a_zip_after_other_bytes(base):
     """F3a: a zip found by its end record after other bytes is opened: a zipapp (.pyz with a shebang line) and a
     self-extracting .exe holding a key are left out as 'key pattern', a clean .pyz is kept, and a damaged one is
@@ -1648,7 +1714,8 @@ PROOFS = [proof_stream_hashes_equal_archive_bytes, proof_credentials_never_inclu
           proof_links_never_followed, proof_unchanged_reads_newest_verified_only, proof_change_between_passes_fails,
           proof_manifest_sha_equals_tar_member_bytes, proof_guard_run_lock, proof_guard_trace_lines,
           proof_guard_alert_on_failure, proof_guard_ram_and_disk_wait, proof_f1_vendor_patterns_held_locally,
-          proof_f2_unprefixed_key_forms, proof_f3a_zip_after_other_bytes, proof_f4_declared_member_names,
+          proof_f2_unprefixed_key_forms, proof_d1509_code_forms_and_placeholders,
+          proof_late_check_separator_forms, proof_f3a_zip_after_other_bytes, proof_f4_declared_member_names,
           proof_f5_remote_failure_alerts, proof_f6_rclone_deadlines, proof_f6_lock_stale_and_takeover,
           proof_f8_left_out_alert, proof_known_key_values, proof_lambda_key_and_hyphen_member,
           proof_new_scan_equals_old_scan, proof_cached_verdict_never_hides_a_key, proof_unchanged_before_scan_is_sound]
@@ -1721,6 +1788,10 @@ NEUTRALISE = {
     'proof_f1_vendor_patterns_held_locally': patch_attr(od, 'VENDOR_PATTERNS', []),
     'proof_f2_unprefixed_key_forms': patch_many(patch_attr(od, 'FORM_PATTERNS', []),
                                                 patch_attr(od, 'base64_texts', lambda text: iter(()))),
+    'proof_d1509_code_forms_and_placeholders': patch_many(patch_attr(od, 'FORM_PATTERNS', []),
+                                                          patch_attr(od, 'EXTRA_PATTERNS', [])),
+    # the separator form as merged in 64040b00: one line end at most, none before the separator
+    'proof_late_check_separator_forms': patch_attr(od, 'FORM_PATTERNS', NARROW_FORM),
     'proof_f3a_zip_after_other_bytes': patch_attr(od, 'trailing_zip', lambda f: False),
     'proof_f4_declared_member_names': patch_attr(od, 'member_declared', lambda name, spec: None),
     'proof_manifest_of_a_drive_only_part_never_under_git': patch_attr(od.ap, 'refuse_inside_git_backup',

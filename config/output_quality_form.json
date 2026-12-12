@@ -1,5 +1,17 @@
 {
  "decision": "D-1491",
  "note": "Markdown-aware quote reading of the change-list form (tools/output_quality.py markdown_quotes): a line mark at the start of a quote is not looked for, one may stand between two quoted words, and a quote may run past its line. Off as shipped; on only for a run whose documents carry Markdown marks.",
- "markdown_quotes": "off"
+ "markdown_quotes": "off",
+ "input_form": "plain",
+ "input_form_note": "G-20261212-1548 item 7, D-1491, D-1511: the input form of NEW development sets (tools/tier0_markdown.py marks, tools/output_quality_page.py --marks-set). plain as shipped: a document is its plain paragraphs. marks: each paragraph also carries the block kind of its source page (heading level, list item with its list and number, paragraph), the document text carries the Markdown marks, the rating page draws headings and lists, and replies are read Markdown-aware over it. The WRITER prompt keeps plain text by default (D-1511); never applied to a frozen set (its documents are refused by id).",
+ "reply_rules": "off",
+ "reply_rules_note": "D-1535: two reading rules of tools/output_quality.py from_reply. A change whose before and after are the same words is dropped and counted as no_change_pair; a reason quoting words that stand in neither the document nor the proposed text is kept and flagged reason_quotes_absent. off as shipped, and off for the frozen scoring of earlier runs (their right, fault_fixed and left_alone are what the frozen reading gives); on for new runs. Every scorer report names the switch it used and counts no_change_pair, reason_quotes_absent and flagged_no_new_words (CHANGE lines that point at a place and give no new words; counted under either switch).",
+ "form5": "off",
+ "form5_note": "Form 5 (D-1533): form 3 plus the frozen rules of tools/tier0_guidelines.py ahead of the document. Off as shipped. On needs form5_rules (a path in the repository) and form5_rules_sha256, the SHA-256 of that file's bytes; a file that does not hash to it is refused, and the prompt carries the hash. The checker and the judges never get the rules (tools/tier0_guidelines.py refuse_rules).",
+ "form5_full_sentence_line": "off",
+ "form5_full_sentence_line_note": "D-1535 candidate: the line \"always give the full corrected sentence\" (config/tier0_guidelines.json form5.candidate_lines) after the hash line of form 5's rule block; off as shipped; on only with form5 on; outside every rules file and its hash.",
+ "form5_change_nothing_line": "off",
+ "form5_change_nothing_line_note": "D-1537 candidate: the line \"change nothing unless it is clearly wrong\" (config/tier0_guidelines.json form5.candidate_lines) as the FIRST line of form 5's rule block, ahead of its heading, outside every rules file and its hash. Off as shipped; on only for a development measurement; never shown to the judges or the checker (refuse_rules).",
+ "form5_rules": "",
+ "form5_rules_sha256": ""
 }

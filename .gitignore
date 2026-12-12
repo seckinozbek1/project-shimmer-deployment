@@ -128,6 +128,9 @@ prompts/*
 # Re-includes (must come after the rules they negate)
 !prompts/project_rules.md
 !scripts/guard_secrets.py
+!tools/loop/key_names_guard.py
+!tools/loop/key_names_guard_checks.py
+!tools/loop/hooks/key_config_hook.py
 !**/.gitkeep
 # The conventions framework is the tracked source of truth (operator-authored rules
 # that define what the system reviews and redacts); these files are un-ignored from

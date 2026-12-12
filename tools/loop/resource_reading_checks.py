@@ -288,6 +288,65 @@ def neutralise_hang_only_for_claude():
                                                  for log, p, n, c in rr.EVENT_RULES))
 
 
+SYSTEM_CRASH = [
+    {'time': '2026-12-12T09:10:00+03:00', 'log': 'Application', 'id': 1001, 'provider': 'Windows Error Reporting',
+     'message': 'Fault bucket , type 0\nEvent Name: LiveKernelEvent\nResponse: Not available'},
+    {'time': '2026-12-12T09:11:00+03:00', 'log': 'Application', 'id': 1001, 'provider': 'Windows Error Reporting',
+     'message': 'Fault bucket , type 0\nEvent Name: APPCRASH\nP1: notepad.exe'}]
+
+
+def observe_system_crash_report_kept():
+    return [(e['id'], e['time'][11:16]) for e in rr.select_events(SYSTEM_CRASH)]
+
+
+def expected_system_crash_report_kept():
+    return [(1001, '09:10')]
+
+
+def neutralise_system_crash_report_kept():
+    # G-20261212-1300 item 9b: the 12:43 pull dropped every crash report that did not name claude.exe
+    return patch.object(rr, 'SYSTEM_CRASH_BUCKETS', ())
+
+
+def observe_power_lines_survive_the_cap():
+    many = [{'time': '2026-12-12T10:%02d:00+03:00' % n, 'log': 'Application', 'id': 1001, 'provider': 'Windows Error Reporting',
+             'message': 'Fault bucket , type 0\nEvent Name: LiveKernelEvent'} for n in range(41)]
+    old = {'time': '2026-12-12T09:00:00+03:00', 'log': 'System', 'id': 1074, 'provider': 'User32', 'message': 'restart'}
+    got = rr.select_events(many + [old])
+    return len(got), [e['id'] for e in got].count(1074), len([e for e in got if e['id'] == 1001])
+
+
+def expected_power_lines_survive_the_cap():
+    return 41, 1, 40
+
+
+def neutralise_power_lines_survive_the_cap():
+    return patch.object(rr, 'ALWAYS_KEPT', ())
+
+
+def observe_one_filter_per_log_and_id():
+    import re
+    script = rr.event_script(dt.datetime(2026, 12, 12, 8, 50, tzinfo=dt.timezone.utc))
+    filters = re.findall(r"@\{LogName='(\w+)';Id=([\d,]+);", script)
+    pairs = {(log, rid) for _l, _p, number, _c in rr.EVENT_RULES for log, rid in [(_l, str(number))]}
+    return len(filters), len(pairs), set(filters) == pairs, all(',' not in rid for _log, rid in filters)
+
+
+def expected_one_filter_per_log_and_id():
+    n = len({(log, str(number)) for log, _p, number, _c in rr.EVENT_RULES})
+    return n, n, True, True
+
+
+def neutralise_one_filter_per_log_and_id():
+    def grouped(start):                # the old form: one filter per log with every id of it in one list
+        ids = {}
+        for log, _p, number, _c in rr.EVENT_RULES:
+            ids.setdefault(log, []).append(str(number))
+        filters = ','.join("@{LogName='%s';Id=%s;StartTime=$s}" % (log, ','.join(n)) for log, n in ids.items())
+        return "$s=1;foreach($f in @(%s)){}" % filters
+    return patch.object(rr, 'event_script', grouped)
+
+
 def observe_event_log_failure_recorded():
     def broken(start):
         raise RuntimeError('the event log service is not running')
@@ -342,7 +401,8 @@ def neutralise_hidden_filtered_query():
 
 PROOFS = ['ram_flag_once_per_crossing', 'threshold_read_at_call_time', 'crash_trace_on_claude_drop',
           'heartbeat_stale_once', 'reboot_with_shutdown_line', 'reboot_after_long_power_off', 'hang_only_for_claude',
-          'event_log_failure_recorded', 'hidden_filtered_query']
+          'event_log_failure_recorded', 'hidden_filtered_query', 'system_crash_report_kept',
+          'power_lines_survive_the_cap', 'one_filter_per_log_and_id']
 
 
 def caught(fn):

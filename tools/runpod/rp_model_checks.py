@@ -408,6 +408,7 @@ def register(proof):
         spec = model.capped(e.ctx, spec)
         assert spec['items_expected'] == 2 and docs == ['d1'] and spec['restricted'] is True
         assert spec['command'][-2:] == ['--items', 'd1'] and not model.launcher.smoke_size_problem(spec, e.cfg)
+        assert 'smoke_max_items' in model.launcher.smoke_size_problem(dict(spec, items_expected=e.cfg['smoke_max_items'] + 1), e.cfg)
 
     @proof(work, 'same_back', true)
     def an_adapter_upload_that_does_not_read_back_is_refused(e):

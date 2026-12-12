@@ -1,0 +1,39 @@
+{
+ "version": 1,
+ "decision": "D-1517",
+ "note": "tools/loop/orphan_watch.py: the daily mechanical orphan watch (RULES_20261201.md, standing orphan-watcher rule, D-1428). It lists, without Claude, what nothing calls, what still names something removed and which scheduled task still starts a retired route. The judgment (what to cut, root-down) stays with the light Opus agent that reads its list.",
+ "scan_dirs": [
+  "tools",
+  "scripts"
+ ],
+ "scan_depth": 2,
+ "text_files": [
+  "CLAUDE.md",
+  "README.md",
+  "genesis.md"
+ ],
+ "text_dirs": [
+  "config",
+  "docs"
+ ],
+ "skip_dir_names": [
+  "archived",
+  "__pycache__",
+  ".git",
+  "node_modules",
+  ".venv"
+ ],
+ "entry_dir": "tools/loop",
+ "retired_script_markers": [
+  "instance_reaper",
+  "launch_chain",
+  "loop_budget_guard",
+  "lambda_",
+  "session_end_salvage",
+  "drive_backup",
+  "working_store",
+  "fs_trim"
+ ],
+ "report_file": "orphan_watch_last.json",
+ "alert_every_s": 86400
+}

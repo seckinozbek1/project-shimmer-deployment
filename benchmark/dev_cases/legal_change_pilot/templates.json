@@ -1,0 +1,52 @@
+{
+  "description": "Invented sentence pairs for the issue 309 pilot (planted cases only, not real-world coverage). Every sentence is invented for this fixture; the parties are role words, never real names. Read by build_legal_change_pairs.py only.",
+  "seed": 20261213,
+  "counts": {"dropped_condition": 7, "one_way_ban": 7, "widened_scope": 7, "clean": 9},
+  "parties": [["the Supplier", "the Buyer"], ["the Lessor", "the Lessee"], ["the Carrier", "the Shipper"], ["the Licensor", "the Licensee"], ["the Contractor", "the Client"]],
+  "fillers": [
+    "This sentence is invented for a fixture.",
+    "The parties signed on the first day of the term.",
+    "Notices go to the addresses in the schedule.",
+    "Headings are for convenience only.",
+    "This text has no real parties in it.",
+    "The schedule forms part of this text."
+  ],
+  "dropped_condition": [
+    ["{A} shall deliver the goods to {B} if {B} has paid the deposit.", "{A} shall deliver the goods to {B}."],
+    ["{A} shall refund the fee in full unless {B} cancels late.", "{A} shall refund the fee in full."],
+    ["{A} may end this agreement after {B} fails to cure a breach within ten days.", "{A} may end this agreement after {B} fails to cure a breach."],
+    ["{B} shall pay the late charge only if the invoice is overdue.", "{B} shall pay the late charge."],
+    ["{A} shall keep the data private provided {B} gives written notice.", "{A} shall keep the data private."],
+    ["{B} may use the premises on weekends with {A}'s prior approval.", "{B} may use the premises on weekends."],
+    ["{A} shall renew the insurance policy for {B} when {B} requests it in writing.", "{A} shall renew the insurance policy for {B}."]
+  ],
+  "one_way_ban": [
+    ["Neither {A} nor {B} may assign this agreement without the written consent of the other.", "{A} may not assign this agreement without the written consent of {B}."],
+    ["{A} and {B} shall not disclose the terms of the deal to any third party.", "{A} shall not disclose the terms of the deal to any third party."],
+    ["Neither {A} nor {B} may hire the other's staff during the term.", "{A} may not hire {B}'s staff during the term."],
+    ["Both {A} and {B} are barred from selling the product below the list price.", "{A} is barred from selling the product below the list price."],
+    ["Neither {A} nor {B} may change the schedule without the other's agreement.", "{A} may not change the schedule without {B}'s agreement."],
+    ["{A} and {B} must not copy the manual or share it.", "{A} must not copy the manual or share it."],
+    ["Neither {A} nor {B} may enter the site without notice to the other.", "{A} may not enter the site without notice to {B}."]
+  ],
+  "widened_scope": [
+    ["{A} is liable for damage to the building caused by {B}.", "{A} is liable for any damage to the building or its contents caused by {B}."],
+    ["{B} may use the software at one office.", "{B} may use the software at any office."],
+    ["{A} shall insure the vehicles owned by {B}.", "{A} shall insure all vehicles used by {B}."],
+    ["{A} gives {B} a licence for the home market.", "{A} gives {B} a licence for all markets."],
+    ["{B} releases {A} from claims about the first order.", "{B} releases {A} from all claims about any order."],
+    ["{A} shall treat as private the plans {B} marks as private.", "{A} shall treat as private all plans {B} shares."],
+    ["{B} agrees not to compete in the home city.", "{B} agrees not to compete in the whole country."]
+  ],
+  "clean": [
+    ["{A} shall deliver the goods to {B} within ten days.", "{A} must deliver the goods to {B} within ten days."],
+    ["{B} shall pay the invoice before the end of the month.", "{B} shall pay the invoice prior to the end of the month."],
+    ["{A} shall notify {B} of any delay.", "{A} shall give {B} notice of any delay."],
+    ["This agreement starts on the date both parties sign it.", "This agreement begins on the date both parties sign it."],
+    ["{A} shall keep the records for five years.", "{A} shall retain the records for five years."],
+    ["{B} may inspect the site during working hours.", "{B} is permitted to inspect the site during working hours."],
+    ["{A} shall provide the report in writing.", "{A} shall provide the report in written form."],
+    ["Payment is due thirty days after the invoice date.", "Payment is due 30 days after the invoice date."],
+    ["{B} shall return the equipment at the end of the term.", "{B} shall return the equipment when the term ends."]
+  ]
+}

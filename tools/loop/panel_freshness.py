@@ -427,6 +427,16 @@ def run_alert(cfg, main, now, status=None, alert=None, trace=None, extra_copies=
             trace(NAME, 'no_copy', alert_written=written)
         return {'result': 'no_copy', 'findings': [], 'alert_written': written}
     t, panel, path = copies[-1]
+    age_h = (now - t).total_seconds() / 3600.0
+    if age_h > cfg['max_age_hours']:
+        # the newest saved copy is itself stale: one line, not a finding per row against an old copy
+        text = ('Panel freshness: the newest saved panel copy (%s) is %.0f hours old, over %s; the panel copy is stale, '
+                'save a fresh one at the next panel write (docs/loop/private/panel/copies/durum_*.json).'
+                % (fmt_time(t), age_h, cfg['max_age_hours']))
+        written = alert('panel_fresh:stale_copy', text, every=cfg['alert_every_s']) if alert else False
+        if trace:
+            trace(NAME, 'stale_copy', copy=str(path), stamp=t.isoformat(), alert_written=written)
+        return {'result': 'stale_copy', 'findings': [], 'alert_written': written}
     status = status if status is not None else load_status(main=main)
     decisions = read_decisions(Path(main) / cfg['decisions_file'])
     res = check(panel, cfg, now, status=status, copies=copies, decisions=decisions,

@@ -13,13 +13,14 @@ Proofs:
                         refused and gh not called
   unbacked_commits      commits on the lead tip on no backup-private ref alert after 2 hours, read from the
                         backup-private refs only
-  green_gate_on_origin  the newest green gate's commit not on origin/main alerts after 1 hour; a red gate is
-                        ignored; a commit on origin/main does not alert; only origin/main is read
-  gate_commit_checked   a gate commit that is not 7 to 40 hex digits never reaches git; a good one follows
-                        --end-of-options
-  exported_gate_counts_pushed  a green gate whose bound source commit PUSH_RECORD.md names as exported, or whose
-                        tree is an exported commit's tree, counts as pushed (no alert); another export, or none,
-                        still alerts
+  public_state_late     G-20261212-1300 item 1: lead commits since the newest "snapshot commit of lead <sha>" of
+                        PUSH_RECORD.md that wait over 24 hours alert; under 24 hours or none do not; the push
+                        clone's local ref is read, nothing is fetched or pushed
+  public_state_blind    a missing push record, no dated heading, no snapshot line, an unreadable push clone ref or
+                        an unreadable lead log each alert and the trace says alert, never ok; the newest heading
+                        by time (not by position, +03:00 and +0300 both read) names the snapshot
+  clone_older           item 9: the push clone's tip commit older than the last PUSH_RECORD push by over 3 hours alerts;
+                        inside the tolerance or newer does not; the clone path is resolved from the main checkout
   issue_sweep_due       D-839: no sweep record alerts "issue sweep due"; a record older than the decision alerts;
                         a fresh record does not; a record over 24 hours old alerts with no decision at all
   sweep_record          tools/loop/issue_sweep.py record writes the per-milestone counts from a faked gh api reply
@@ -47,6 +48,10 @@ import sync_watch as sw  # noqa: E402
 
 NOW = dt.datetime(2026, 11, 18, 14, 0, tzinfo=dt.timezone(dt.timedelta(hours=3)))
 PROJECT = 'https://github.com/seckinozbek1/project-shimmer-deployment.git'
+CLONE = 'fake_clone'
+CONFIG = {'push_clone': '../' + CLONE, 'clone_older_tolerance_hours': 3, 'push_clone_ref': 'refs/remotes/origin/main', 'push_record': 'docs/loop/private/PUSH_RECORD.md',
+          'lead_commits_late_hours': 24}
+SNAPSHOT = 'a1b2c3d4'
 
 
 def stamp(minutes_ago):
@@ -54,10 +59,11 @@ def stamp(minutes_ago):
 
 
 class Fake:
-    def __init__(self, origin=PROJECT, issues=(), unbacked=(), on_origin=(), trees=None):
-        self.origin, self.issues, self.unbacked, self.on_origin = origin, list(issues), list(unbacked), set(on_origin)
-        self.trees = dict(trees or {})     # local commit: its tree (git rev-parse <commit>^{tree})
+    def __init__(self, origin=PROJECT, issues=(), unbacked=(), waiting=(), clone_ok=True, log_ok=True, clone_age_h=0.5):
+        self.origin, self.issues, self.unbacked = origin, list(issues), list(unbacked)
+        self.waiting, self.clone_ok, self.log_ok = list(waiting), clone_ok, log_ok   # waiting: (sha, hours old)
         self.calls = []
+        self.clone_dirs, self.clone_age_h = [], clone_age_h
 
     def __call__(self, argv):
         self.calls.append(list(argv))
@@ -65,15 +71,18 @@ class Fake:
             return 0, json.dumps([{'number': n, 'updatedAt': u} for n, u in self.issues])
         if 'get-url' in argv:
             return 0, self.origin + '\n'
+        if 'log' in argv and argv[argv.index('-C') + 1].endswith(CLONE):      # the push clone's local origin/main
+            self.clone_dirs.append(argv[argv.index('-C') + 1])
+            return (0, '%s %d\n' % ('9' * 40, int((NOW - dt.timedelta(hours=self.clone_age_h)).timestamp()))) \
+                if self.clone_ok else (128, '')
+        if 'log' in argv and any(a.endswith('..HEAD') for a in argv):     # lead commits since the snapshot
+            if not self.log_ok:
+                return 128, ''
+            return 0, ''.join('%s %d\n' % (sha, int((NOW - dt.timedelta(hours=h)).timestamp())) for sha, h in self.waiting)
         if 'log' in argv:
             if '--remotes=backup-private' not in argv:
                 return 0, ''     # the fake's other remotes hold every commit
             return 0, ''.join('%s %d\n' % (sha, int((NOW - dt.timedelta(hours=h)).timestamp())) for sha, h in self.unbacked)
-        if 'merge-base' in argv:
-            return (0 if argv[-2] in self.on_origin and argv[-1] == 'refs/remotes/origin/main' else 1), ''
-        if 'rev-parse' in argv and argv[-1].endswith('^{tree}'):
-            tree = self.trees.get(argv[-1][:-len('^{tree}')])
-            return (0, tree + '\n') if tree else (1, '')
         return 1, ''
 
     def pushed_or_fetched(self):
@@ -81,7 +90,7 @@ class Fake:
 
 
 class Fixture:
-    def __init__(self, decisions='', results='', sweep_min=1):
+    def __init__(self, decisions='', results='', sweep_min=1, record='default'):
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.base = Path(self.tmp.name)
         (self.base / 'docs' / 'loop' / 'private').mkdir(parents=True)
@@ -92,8 +101,10 @@ class Fixture:
             (self.private / 'issue_sweep.json').write_text(json.dumps(
                 {'at': (NOW - dt.timedelta(minutes=sweep_min)).isoformat(), 'closed': 0, 'updated': 0,
                  'milestones': {}}), encoding='utf-8')
-        self.root = self.base / 'external' / 's05'
-        self.root.mkdir(parents=True)
+        if record == 'default':     # a healthy push record: the other proofs see only their own alert
+            record = push_record((('2026-11-18 13:00 +0300', SNAPSHOT),))
+        if record is not None:
+            (self.private / 'PUSH_RECORD.md').write_text(record, encoding='utf-8')
         self.patches = [patch.object(mc, 'PRIVATE', self.private), patch.object(mc, 'TRACE', self.private / 'trace.jsonl'),
                         patch.object(mc, 'ALERT', self.private / 'ALERT.md'),
                         patch.object(mc, 'ALERT_STATE', self.private / 'alert_state.json'),
@@ -109,20 +120,8 @@ class Fixture:
             p.stop()
         self.tmp.cleanup()
 
-    def gate(self, name, commit, hours_ago, tree=None, bound=None, **result):
-        ev = self.root / name / 'ex_part' / 'evidence'
-        (ev / 'gate').mkdir(parents=True)
-        body = dict({'arm': 'G', 'execution_integrity_passed': True, 'failing': [], 'unexpected': []}, **result)
-        (ev / 'result.json').write_text(json.dumps(body), encoding='utf-8')
-        (ev / 'gate' / 'git_checkout.json').write_text(json.dumps(dict({'commit': commit}, **({'tree': tree} if tree else {}))),
-                                                        encoding='utf-8')
-        if bound:
-            (self.root / name / 'launch.py').write_text("COMMIT = '%s'  # the bound source commit\n" % bound, encoding='utf-8')
-        t = (NOW - dt.timedelta(hours=hours_ago)).timestamp()
-        os.utime(ev / 'result.json', (t, t))
-
     def check(self, fake):
-        return sw.check(now=NOW, main=self.base, private=self.private, root=self.root, runner=fake)
+        return sw.check(now=NOW, main=self.base, private=self.private, runner=fake, config=CONFIG)
 
     def alert_text(self):
         try:
@@ -140,6 +139,14 @@ def decisions(*entries):
 
 def results(*minutes):
     return '# For Seckin\n\n' + ''.join('## %s: a verified result\n\ntext\n\n' % stamp(m) for m in minutes)
+
+
+def push_record(entries):
+    """entries: (heading time text, snapshot sha or None), in file order (not time order)."""
+    out = '# Push record\n\n'
+    for when, sha in entries:
+        out += '## %s: a push\n\nFrom the clean push clone.%s\n\n' % (when, ' One snapshot commit of lead %s.' % sha if sha else '')
+    return out
 
 
 def iso_ago(minutes):
@@ -198,7 +205,7 @@ def observe_unbacked_commits():
     with Fixture() as f:
         fake = Fake(unbacked=[('a' * 40, 1), ('b' * 40, 3)])
         r = f.check(fake)
-        logs = [c for c in fake.calls if 'log' in c]
+        logs = [c for c in fake.calls if 'log' in c and not any(a.endswith(CLONE) for a in c) and not any(a.endswith('..HEAD') for a in c)]
         return (r['backup_private'], 'not on any backup-private ref' in f.alert_text(),
                 all('--remotes=backup-private' in c and not any('origin' in a for a in c) for c in logs),
                 fake.pushed_or_fetched())
@@ -212,86 +219,81 @@ def neutralise_unbacked_commits():
     return patch.object(sw, 'BACKUP_REFS', '--remotes=origin')
 
 
-def observe_green_gate_on_origin():
+def observe_public_state_late():
     out = []
-    for gates, on_origin in (([('ROUTE_GATE_old', 'c' * 40, 5, {}), ('ROUTE_GATE_new', 'd' * 40, 2, {}),
-                               ('ROUTE_GATE_red', 'e' * 40, 1.5, {'unexpected': [12]})], ()),
-                             ([('ROUTE_GATE_new', 'd' * 40, 2, {})], ('d' * 40,)),
-                             ([('ROUTE_GATE_new', 'd' * 40, 0.5, {})], ())):
+    for waiting in ([('b' * 40, 30), ('c' * 40, 2)],     # the oldest waits 30 hours: alert
+                    [('c' * 40, 23)],                    # under 24 hours: ok
+                    []):                                 # nothing since the snapshot: ok
         with Fixture() as f:
-            for g in gates:
-                f.gate(g[0], g[1], g[2], **g[3])
-            fake = Fake(on_origin=on_origin)
-            r = f.check(fake)
-            bases = [c for c in fake.calls if 'merge-base' in c]
-            out.append((r['origin_main'].get('late'), r['origin_main'].get('commit'),
-                        'not on origin/main' in f.alert_text(),
-                        all(c[-1] == 'refs/remotes/origin/main' for c in bases), fake.pushed_or_fetched()))
-    return out
-
-
-def expected_green_gate_on_origin():
-    return [('d' * 40, 'd' * 40, True, True, False), (None, 'd' * 40, False, True, False),
-            (None, 'd' * 40, False, True, False)]
-
-
-def neutralise_green_gate_on_origin():
-    return patch.object(sw, 'green', lambda result: result.get('arm') == 'G')
-
-
-def observe_gate_commit_checked():
-    out = []
-    for commit in ('--output=/tmp/x', 'zz12345', 'f' * 41, 'abc1234'):
-        with Fixture() as f:
-            f.gate('ROUTE_GATE_new', commit, 2)
-            fake = Fake()
-            r = f.check(fake)
-            bases = [c for c in fake.calls if 'merge-base' in c]
-            out.append((len(bases), bool(r['origin_main'].get('error')),
-                        all(c[c.index('--end-of-options') + 1] == commit for c in bases if '--end-of-options' in c)
-                        and all('--end-of-options' in c for c in bases)))
-    return out
-
-
-def expected_gate_commit_checked():
-    return [(0, True, True), (0, True, True), (0, True, True), (1, False, True)]
-
-
-def neutralise_gate_commit_checked():
-    import re
-    return patch.object(sw, 'COMMIT', re.compile(r'.+'))
-
-
-PUSH_ENTRY = ('# Push record\n\n## 2026-11-18 14:47 +0300: the code snapshot of loop %s\n\nmain 3680687 to 843112c2: one '
-              'snapshot commit of loop %s made by tools/loop/export_public_tree.py. Tree bbc463f2.\n')
-GATE_COMMIT = 'a905015e47af6e0b5d81df6b0e44229ab17c0034'     # built on the instance: in no local repository
-TREE = 'e880f3e152f5986cbadaafe9445313aac29d33fb'
-
-
-def observe_exported_gate_counts_pushed():
-    out = []
-    for record, bound, tree, trees in (
-            (PUSH_ENTRY % ('3ca7fe8e', '3ca7fe8e'), '3ca7fe8e', None, {}),          # bound commit named as exported
-            (PUSH_ENTRY % ('3ca7fe8e', '3ca7fe8e'), None, TREE, {'3ca7fe8e': TREE}),  # exported tree equals the gate's
-            (PUSH_ENTRY % ('90c3ed36', '90c3ed36'), '3ca7fe8e', TREE, {'90c3ed36': 'f' * 40}),  # another export only
-            ('', None, None, {})):                                                     # no export at all
-        with Fixture() as f:
-            (f.private / 'PUSH_RECORD.md').write_text(record, encoding='utf-8')
-            f.gate('ROUTE_GATE_x', GATE_COMMIT, 2, tree=tree, bound=bound)
-            fake = Fake(trees=trees)
+            fake = Fake(waiting=waiting)
             r = f.check(fake)['origin_main']
-            out.append((r.get('late'), bool(r.get('exported')), 'not on origin/main' in f.alert_text(),
-                        fake.pushed_or_fetched()))
+            logs = [c for c in fake.calls if any(a.endswith('..HEAD') for a in c)]
+            out.append((r.get('late'), r.get('lead_commits_waiting'), 'lead commits since the last public' in f.alert_text(),
+                        f.traces(), [c[c.index('--end-of-options') + 1] for c in logs], fake.pushed_or_fetched()))
     return out
 
 
-def expected_exported_gate_counts_pushed():
-    return [(None, True, False, False), (None, True, False, False), (GATE_COMMIT, False, True, False),
-            (GATE_COMMIT, False, True, False)]
+def expected_public_state_late():
+    since = SNAPSHOT + '..HEAD'
+    return [(True, 2, True, ['alert'], [since], False), (False, 1, False, ['ok'], [since], False),
+            (False, 0, False, ['ok'], [since], False)]
 
 
-def neutralise_exported_gate_counts_pushed():
-    return patch.object(sw, 'exported_sources', lambda private: [])
+def neutralise_public_state_late():
+    return patch.object(sw, 'push_record_state', lambda text: (NOW, 'ffffffff'))
+
+
+def observe_clone_older():
+    out = []
+    for age_h in (30, 2, 0.5):     # the record's last push is at 13:00 on 18 November, an hour before NOW
+        with Fixture(record=push_record((('2026-11-18 13:00 +0300', SNAPSHOT),))) as f:
+            fake = Fake(clone_age_h=age_h)
+            r = f.check(fake)['origin_main']
+            out.append((r.get('clone_older'), 'older than the last push' in f.alert_text(), f.traces(),
+                        fake.clone_dirs == [str((f.base / '..' / CLONE).resolve())]))
+    return out
+
+
+def expected_clone_older():
+    # NOW is 14:00; the clone tip is age_h before NOW: 30 h (older than the 13:00 push by 29 h), 2 h (12:00, 1 h older:
+    # inside the 3 h tolerance), 0.5 h (13:30, newer)
+    return [(True, True, ['alert'], True), (False, False, ['ok'], True), (False, False, ['ok'], True)]
+
+
+def neutralise_clone_older():
+    return patch.dict(CONFIG, {'clone_older_tolerance_hours': 10 ** 6})
+
+
+def observe_public_state_blind():
+    out = []
+    ordered = push_record((('2026-11-10 13:00 +0300', SNAPSHOT), ('2026-11-17 10:00 +03:00', 'd4e5f6a7'),
+                           ('2026-11-12 09:00 +0300', None)))
+    cases = (dict(record=None),                                     # no push record: blind
+             dict(record='# Push record\n\nno headings\n'),         # no dated heading: blind
+             dict(record=push_record((('2026-11-18 13:00 +0300', None),))),   # no snapshot line: blind
+             dict(record=ordered, clone_ok=False),                  # the push clone's ref cannot be read: blind
+             dict(record=ordered, log_ok=False),                    # the lead log cannot be read: blind
+             dict(record=ordered))                                  # everything readable: the newest by time wins
+    for case in cases:
+        with Fixture(record=case['record']) as f:
+            fake = Fake(clone_ok=case.get('clone_ok', True), log_ok=case.get('log_ok', True))
+            r = f.check(fake)['origin_main']
+            logs = [c for c in fake.calls if any(a.endswith('..HEAD') for a in c)]
+            out.append((bool(r.get('errors')), 'public state unreadable' in f.alert_text(), f.traces(),
+                        r.get('snapshot_of_lead'), r.get('last_push', '')[:10] if r.get('last_push') else None,
+                        [c[c.index('--end-of-options') + 1] for c in logs]))
+    return out
+
+
+def expected_public_state_blind():
+    return [(True, True, ['alert'], None, None, []), (True, True, ['alert'], None, None, []),
+            (True, True, ['alert'], None, '2026-11-18', []), (True, True, ['alert'], 'd4e5f6a7', '2026-11-17', ['d4e5f6a7..HEAD']),
+            (True, True, ['alert'], 'd4e5f6a7', '2026-11-17', ['d4e5f6a7..HEAD']),
+            (False, False, ['ok'], 'd4e5f6a7', '2026-11-17', ['d4e5f6a7..HEAD'])]
+
+
+def neutralise_public_state_blind():
+    return patch.object(sw, 'push_record_state', lambda text: (NOW, SNAPSHOT))
 
 
 def observe_issue_sweep_due():
@@ -367,8 +369,8 @@ def neutralise_sweep_record():
     return patch.object(issue_sweep, 'milestone_counts', lambda main=None, runner=None: {})
 
 
-PROOFS = ('issue_update_due', 'origin_only', 'unbacked_commits', 'green_gate_on_origin', 'gate_commit_checked',
-          'exported_gate_counts_pushed', 'issue_sweep_due', 'sweep_record')
+PROOFS = ('issue_update_due', 'origin_only', 'unbacked_commits', 'public_state_late', 'public_state_blind', 'clone_older',
+          'issue_sweep_due', 'sweep_record')
 
 
 def run_all():

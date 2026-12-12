@@ -123,6 +123,14 @@ def neutralise_late_unacknowledged_alerts():
     return patch.object(hw, 'acknowledged', lambda acks, folder, name, mtime: True)
 
 
+@contextlib.contextmanager
+def _no_throttle(module):
+    """Neutralise the once-per-cause rule: the module's own ONCE window and the ALERT.md rule that a top line is never
+    written twice (D-1517), which would hide a repeated line by itself."""
+    with patch.object(module, 'ONCE', 0), patch.object(module.mc, 'top_text', lambda content: None):
+        yield
+
+
 def observe_once_per_file():
     with Fixture() as f:
         f.put('_xfer/N_to_lead', 'N35_DONE.json', 90)
@@ -136,7 +144,7 @@ def expected_once_per_file():
 
 
 def neutralise_once_per_file():
-    return patch.object(hw, 'ONCE', 0)
+    return _no_throttle(hw)
 
 
 def observe_names_only():

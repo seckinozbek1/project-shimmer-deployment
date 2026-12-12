@@ -14,13 +14,16 @@ import hashlib
 import io
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
 import tarfile
 import tempfile
 import traceback
+import types
 import urllib.error
+import zipfile
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -28,6 +31,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import pod_entry as entry  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'runpod_jobs'))
+import pod_tier0 as tier0_pod  # noqa: E402
+import tier0_ask  # noqa: E402
+import pod_reason  # noqa: E402
+import reason_ask  # noqa: E402
 import rp_api as api  # noqa: E402
 import rp_close as closer  # noqa: E402
 import rp_core as core  # noqa: E402
@@ -219,15 +227,20 @@ class Env:
         self.own_volume()
         return work.send(self.ctx, self.s3, 'v1', 'EU-RO-1', *work.pack('HEAD', ['.'], {}, fake_git(files)))
 
-    def pod(self, wl, lid='run-one', lines=None, code=0, environ=None, deadline='2030-01-02T00:00:00Z'):
+    def pod(self, wl, lid='run-one', lines=None, code=0, environ=None, deadline='2030-01-02T00:00:00Z', wrote=None, command=None,
+            works=None):
         """The pod's side: the real pod_entry.py over the volume's folder. Returns the work's Child."""
         lines = [b'SHIMMER_ITEM {"text": "{\\"answer\\": 1}", "ok": true}\n'] * 3 if lines is None else lines
         child = Child(lines, code)
 
         def popen(command, **kw):
             child.started = command, kw
+            for name, text in (wrote or {}).items():           # what the work itself writes into its results folder
+                (Path(kw['env']['SHIMMER_OUT']) / name).write_text(text, encoding='utf-8')
+            if works:                                           # the work itself, run here: (lines, exit code)
+                child.stdout, child.code = works(command, kw)
             return child
-        self.exit = entry.main([str(self.vol.folder), lid, wl, 'python3', 'run.py'],
+        self.exit = entry.main([str(self.vol.folder), lid, wl, *(command or ['python3', 'run.py'])],
                                dict(environ or {}, SHIMMER_DEADLINE_UTC=deadline), popen,
                                self.folder / ('pod-' + lid))
         return child
@@ -251,7 +264,8 @@ class Env:
 
     def spec(self, **changes):
         out = dict(launch_id='run-one', kind='smoke', gpu='GPU', gpu_count=1, image=IMAGE, disk_gb=50, minutes=30,
-                   max_usd_per_gpu_hour=1.0, cost_cap_usd=2.0, workload_sha256='b' * 64, command=['run'])
+                   max_usd_per_gpu_hour=1.0, cost_cap_usd=2.0, workload_sha256='b' * 64,
+                   command=['python3', '-u', 'tools/runpod_jobs/pod_gate.py'])
         out.update(changes)
         return out
 
@@ -1209,17 +1223,17 @@ def item(text):
     return b'SHIMMER_ITEM ' + json.dumps({'text': text, 'ok': True}).encode() + b'\n'
 
 
-def smoked(e, texts=('{"answer": "x"}',) * 3, red=0):
+def smoked(e, texts=('{"answer": "x"}',) * 3, red=0, wrote=None, form='json', **spec):
     """A smoke launch that sent its package, ran, closed and was fetched, with its record by the real rp_smoke.py
     over the real smoke gate."""
     e.wl = e.send()
-    assert e.launch(workload_sha256=e.wl, **dict(VOL, items_expected=len(texts))) == core.OK
+    assert e.launch(workload_sha256=e.wl, **dict(VOL, items_expected=len(texts), **spec)) == core.OK
     assert closer.close(e.ctx, e.client, 'run-one')[0] == core.OK
-    e.pod(e.wl, lines=[item(x) for x in texts])
+    e.pod(e.wl, lines=[item(x) for x in texts], wrote=wrote)
     assert e.fetch() == core.OK
     replies = e.folder / 'replies.jsonl'
     replies.write_bytes((work.home(e.ctx, 'run-one') / 'items.jsonl').read_bytes())
-    smoke_tool.record(e.ctx, 'run-one', replies, ['answer'], lambda: red)
+    smoke_tool.record(e.ctx, 'run-one', replies, ['answer'] if form == 'json' else [], lambda: red, form)
     return replies
 
 
@@ -1352,6 +1366,511 @@ def a_large_run_may_not_call_itself_smoke(e):
     for change in (dict(gpu_count=8, cost_cap_usd=5), dict(minutes=61, cost_cap_usd=5)):
         e.set(smoke_max_gpus=1, smoke_max_minutes=60)
         assert e.launch(**change) == core.REFUSED and not e.fake.made()
+
+
+@proof(launcher, 'smoke_size_problem', none)
+def only_the_listed_scripts_in_the_exact_form_may_be_smoke(e):
+    e.set(smoke_max_usd=5)
+    gate = ['python3', '-u', 'tools/runpod_jobs/pod_gate.py']
+    for n, bad in enumerate((['python3', '-u', 'tools/runpod_jobs/train_ask.py'],
+                             ['python3', '-m', 'tools.runpod_jobs.pod_train'],
+                             ['bash', '-c', 'python3 tools/runpod_jobs/pod_train.py --x'],
+                             ['python3', '-u', '--script=pod_train.py'],
+                             ['python3', '-u', 'tools/runpod_jobs/pod_gate_copy.py'],
+                             ['python3', '-u', 'other/pod_gate.py'],
+                             ['python3', '-u'])):
+        assert e.launch(launch_id='bad-%d' % n, command=bad) == core.REFUSED and not e.fake.made(), bad
+    assert e.launch(launch_id='ok-1', command=gate + ['--x']) == core.OK
+    model = dict(e.spec(command=['python3', '-u', 'tools/runpod/pod_model.py', 'run', '--items', 'd1']), items_expected=20)
+    assert launcher.smoke_size_problem(model, e.cfg) is None
+    assert 'smoke_max_items' in launcher.smoke_size_problem(dict(model, items_expected=21), e.cfg)
+    assert 'smoke_max_items' not in (launcher.smoke_size_problem(dict(e.spec(command=gate), items_expected=641), e.cfg) or '')
+
+
+TIER0 = ['python3', '-u', 'tools/runpod_jobs/pod_tier0.py']
+
+
+def _smoke_off(spec, cfg):
+    return 'switched off: nothing is smoke'
+
+
+@proof(launcher, 'smoke_size_problem', _smoke_off)
+def a_pod_tier0_smoke_with_first_10_passes(e):
+    e.set(smoke_max_usd=5)
+    assert launcher.smoke_size_problem(e.spec(command=TIER0 + ['--first', '10'], items_expected=10), e.cfg) is None
+    assert e.launch(launch_id='t0-ok', command=TIER0 + ['--first', '10'], items_expected=10) == core.OK
+
+
+@proof(launcher, 'smoke_size_problem', none)
+def a_pod_tier0_smoke_without_first_is_refused(e):
+    e.set(smoke_max_usd=5)
+    for n, bad in enumerate((TIER0, TIER0 + ['--first'], TIER0 + ['--first', 'x'], TIER0 + ['--first', '0'],
+                             TIER0 + ['--first', '10', '--x'], TIER0 + ['--x', '10'])):
+        assert e.launch(launch_id='t0-%d' % n, command=bad, items_expected=10) == core.REFUSED and not e.fake.made(), bad
+    assert e.launch(launch_id='t0-n', command=TIER0 + ['--first', '10'], items_expected=9) == core.REFUSED
+    assert not e.fake.made()
+
+
+@proof(launcher, 'smoke_size_problem', none)
+def a_pod_tier0_smoke_with_first_21_is_refused(e):
+    e.set(smoke_max_usd=5)
+    assert e.cfg['smoke_max_items'] == 20
+    assert e.launch(launch_id='t0-21', command=TIER0 + ['--first', '21'], items_expected=21) == core.REFUSED
+    assert e.launch(launch_id='t0-21b', command=TIER0 + ['--first', '21'], items_expected=10) == core.REFUSED
+    assert not e.fake.made()
+    assert e.launch(launch_id='t0-20', command=TIER0 + ['--first', '20'], items_expected=20) == core.OK
+
+
+def _tier0_smoke(e, wrote=True, n=10):
+    smoked(e, texts=('{"answer": "x"}',) * n, command=TIER0 + ['--first', str(n)],
+           wrote={'tier0_run.json': json.dumps({'first': n, 'prompts_asked': n})} if wrote else None)
+
+
+@proof(launcher, 'smoke_problem', lambda ctx, spec, launches, cfg: 'switched off: no run starts')
+def a_paid_pod_tier0_run_naming_that_smoke_passes_rule_32(e):
+    _tier0_smoke(e)
+    assert paid(e, command=TIER0, items_expected=40) == core.OK
+    assert e.launch(launch_id='run-paid2', kind='paid', smoke_launch_id='run-one', command=TIER0, items_expected=40,
+                    workload_sha256=e.send({'run.py': b'other'}), **{k: v for k, v in VOL.items() if k != 'items_expected'}) == core.REFUSED
+
+
+@proof(launcher, 'tier0_first_problem', none)
+def a_pod_tier0_smoke_that_did_not_say_its_first_proves_nothing(e):
+    """An older package ignores --first: it asks everything (the item count then differs) and writes no tier0_run.json."""
+    try:
+        _tier0_smoke(e, wrote=False)                # the smoke record (rp_smoke.py) refuses a smoke that did not end well
+    except core.Refused:
+        pass
+    else:
+        raise AssertionError('an older package passed as a pod_tier0 smoke')
+    assert paid(e, command=TIER0, items_expected=40) == core.REFUSED and len(e.fake.made()) == 1
+
+
+@proof(launcher, 'command_form_problem', none)
+def a_paid_run_keeps_the_command_form_of_its_smoke(e):
+    _tier0_smoke(e)
+    made = len(e.fake.made())
+    for bad in (['python3', '-u', 'tools/runpod_jobs/pod_gate.py'], ['python3', '-m', 'tools.runpod_jobs.pod_tier0'],
+                ['bash', '-c', 'python3 -u tools/runpod_jobs/pod_tier0.py'], ['python3', '-u', 'other/pod_tier0.py']):
+        assert paid(e, command=bad, items_expected=40) == core.REFUSED, bad
+    assert len(e.fake.made()) == made
+    assert paid(e, command=TIER0 + ['--x'], items_expected=40) == core.OK
+
+
+class _AskBackend:
+    def count_prompt(self, system, user):
+        return 10
+
+    def max_context(self):
+        return 100
+
+    def generate(self, system, user, n):
+        return {'text': 'ANSWER: no change', 'output_tokens': 5, 'payload': 'rendered'}
+
+
+def _reason_child(argv, prompts, first):
+    """reason_ask.py's own main, in this process, over a prompts file of the reason schema: only the model (torch,
+    transformers), the network recorder and the reply source are stubbed; its --first reading and its own ask_all run."""
+    import contextlib
+    import io
+    out = Path(argv[argv.index('--out') + 1])
+    file = out / 'reason_prompts.json'
+    file.write_text(json.dumps({'schema': 'output-quality-reason-prompts-v1', 'decoding': reason_ask.decoding(),
+                                'model': {'model_id': 'm/x', 'revision': 'r1'}, 'prompts': prompts, 'asked_by': 1}), encoding='utf-8')
+    given = argv[3:]
+    given[given.index('--prompts') + 1] = str(file)
+    names = ('cloud_run_observer', 'torch', 'transformers')
+    saved, path, env, real = {n: sys.modules.get(n) for n in names}, list(sys.path), os.environ.get('HF_HUB_CACHE'), reason_ask.ask_all
+    sys.modules['cloud_run_observer'] = types.SimpleNamespace(Recorder=lambda p: types.SimpleNamespace(close=lambda: None),
+                                                              deny_network=lambda rec: None)
+    sys.modules['torch'] = types.SimpleNamespace(bfloat16=1)
+    sys.modules['transformers'] = types.SimpleNamespace(
+        AutoTokenizer=types.SimpleNamespace(from_pretrained=lambda *a, **k: object()),
+        AutoModelForCausalLM=types.SimpleNamespace(from_pretrained=lambda *a, **k: types.SimpleNamespace(eval=lambda: None)))
+    os.environ['HF_HUB_CACHE'] = str(out)
+    reason_ask.ask_all = lambda say, ps, o, emit=print: real(lambda user, most: {'text': 'ok', 'output_tokens': 2, 'payload': 'r'}, ps, o, emit)
+    seen = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(seen):
+            assert reason_ask.main(given) == 0
+    finally:
+        reason_ask.ask_all = real
+        sys.path[:] = path
+        for n, v in saved.items():
+            if v is None:
+                sys.modules.pop(n, None)
+            else:
+                sys.modules[n] = v
+        if env is None:
+            os.environ.pop('HF_HUB_CACHE', None)
+        else:
+            os.environ['HF_HUB_CACHE'] = env
+    return [(x + '\n').encode() for x in seen.getvalue().splitlines()]
+
+
+def _tier0_pod(e, command, left=600, rows=5, job='tier0'):
+    """The real pod_entry.py over the real pod_tier0.main and the real ask(), with only the machine stages and the model
+    stubbed: tier0_ask's own ask_all runs over the prompts its command line names. Returns the pod's results folder."""
+    prompts = [dict(id='t%02d' % i, split='dev', user='u%d' % i, user_sha256=tier0_ask.sha('u%d' % i), max_new_tokens=20)
+               for i in range(rows)]
+    real_ask, names = tier0_pod.ask, ('lr', 'pm', 'lay_out', 'pod_common', 'ask')
+
+    class Stages:
+        def __init__(self, run):
+            pass
+
+        def stage(self, name, fn, *a):
+            pass
+
+    def child_popen(argv, **kw):
+        n = int(argv[argv.index('--first') + 1]) if '--first' in argv else None
+        got = []
+        if job == 'reason':
+            return Child(_reason_child(argv, prompts, n), 0)
+        tier0_ask.ask_all(_AskBackend(), tier0_ask.first_of({'prompts': prompts}, n)['prompts'],
+                          argv[argv.index('--out') + 1], lambda line, flush=False: got.append((line + '\n').encode()))
+        return Child(got, 0)
+
+    def works(cmd, kw):
+        lines, saved, tmp = [], {k: getattr(tier0_pod, k) for k in names}, Path(kw['env']['SHIMMER_VOLUME']) / 'pod_stub'
+        (tmp / 'run').mkdir(parents=True)
+        (tmp / 'run' / 'install.lock').write_text('lock', encoding='utf-8')
+        pin = {'assets': {'sha256': 'x'}, 'environment': {}}
+        try:
+            tier0_pod.lr = types.SimpleNamespace(
+                LIGHT=tmp, read=lambda p: {'prompts': prompts} if 'prompts' in str(p) else pin if 'pin' in str(p) else {},
+                write=lambda *a: None, machine_facts=lambda: {}, Stages=Stages, StageRefusal=Exception,
+                venv_dir=lambda run: Path('/v'), clean_environment=lambda d: d)
+            tier0_pod.pm = types.SimpleNamespace(config=lambda: {}, candidate=lambda *a: 'c', stage_hardware=None,
+                                                 cgroup=lambda: {'limit_bytes': 1}, frozen=None, stage_weights=None,
+                                                 stage_env=None)
+            tier0_pod.lay_out = lambda package, plan, machine, volume: (tmp / 'run', plan)
+            tier0_pod.pod_common = types.SimpleNamespace(seconds_left=lambda environ: left, MARGIN_S=300)
+            tier0_pod.ask = lambda *a, **k: real_ask(*a, popen=child_popen, **k)
+            emit = lambda line, flush=False: lines.append((line + '\n').encode())  # noqa: E731
+            if job == 'reason':
+                keep, pod_reason.view = pod_reason.view, lambda pin: pin
+                try:
+                    code = pod_reason.main(cmd[3:], environ=kw['env'], emit=emit)
+                finally:
+                    pod_reason.view = keep
+            else:
+                code = tier0_pod.main(kw['env'], emit, argv=cmd[3:])
+        finally:
+            for k, v in saved.items():
+                setattr(tier0_pod, k, v)
+        return lines, code
+
+    wl = e.send()
+    e.pod(wl, command=command, works=works)
+    return e.vol.folder / 'jobs' / 'run-one' / 'out'
+
+
+@proof(tier0_pod, 'read_first', lambda argv: None)
+def a_pod_tier0_run_with_first_n_gives_n_replies_and_exit_0(e):
+    out = _tier0_pod(e, TIER0 + ['--first', '3'])
+    result = e.result()
+    assert e.exit == 0 and result['exit_code'] == 0 and result['items'] == 3 and not (out / 'why.json').exists()
+    assert len((out / 'replies.jsonl').read_text(encoding='utf-8').splitlines()) == 3
+    assert len((out / 'items.jsonl').read_text(encoding='utf-8').splitlines()) == 3
+    assert json.loads((out / 'tier0_run.json').read_text(encoding='utf-8'))['first'] == 3
+    assert {'replies.jsonl', 'items.jsonl', 'tier0_run.json'} <= set(result['files'])
+    rows = [json.loads(x) for x in (out / 'replies.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert [r['id'] for r in rows] == ['t00', 't01', 't02']
+
+
+@proof(tier0_pod, 'write_why', lambda out, emit, text, code: code)
+def a_pod_tier0_exit_2_always_says_why(e):
+    """The first --first smoke of 12 December ended with exit 2 and no word: 10 seconds were left for the ask (a door
+    pod's work deadline is 600 seconds before the pod's, the pod keeps 300 more back, and the stages took 171)."""
+    out = _tier0_pod(e, TIER0 + ['--first', '3'], left=10)
+    assert (out / 'why.json').is_file(), 'exit 2 with no why'
+    why = json.loads((out / 'why.json').read_text(encoding='utf-8'))
+    assert e.exit == 2 and why['exit'] == 2 and 'seconds are left' in why['why']
+    assert 'why: ' in (out / 'run.log').read_text(encoding='utf-8')
+    assert not (out / 'replies.jsonl').exists()
+
+
+T0_REPLIES = ('CHANGE: "teh cat" -> "the cat"\nREASON: A spelling slip.\nANSWER: edit', 'ANSWER: no change',
+              'CHANGE: "trianees" -> "trainees"\nREASON: The correct spelling is "trainees."\nANSWER: edit')
+
+
+def _smoke_record(e):
+    return json.loads((e.ctx.dir / 'smoke' / 'run-one.json').read_text(encoding='utf-8'))
+
+
+@proof(smoke_tool.gate(), 'tier0_readable', lambda reply, oq: False)
+def a_tier0_smoke_is_recorded_in_its_form_and_a_paid_run_may_follow(e):
+    """D-1530: Tier 0 replies are CHANGE:/REASON:/ANSWER: lines; smoke_limits stays {} (every limit 0)."""
+    assert e.cfg['smoke_limits'] == {}
+    smoked(e, texts=T0_REPLIES, form='tier0')
+    got = _smoke_record(e)
+    assert got['reply_form'] == 'tier0' and got['status'] == 'PASS' and got['clean'] == 3 and not any(got['counts'].values())
+    assert paid(e) == core.OK
+
+
+@proof(smoke_tool.gate(), 'tier0_readable', lambda reply, oq: True)
+def an_unreadable_tier0_reply_in_a_smoke_is_counted_and_the_paid_run_stays_refused(e):
+    smoked(e, texts=T0_REPLIES[:2] + ('I think the text is fine.',), form='tier0')
+    got = _smoke_record(e)
+    assert got['reply_form'] == 'tier0' and got['counts']['unreadable'] == 1 and got['status'] == 'FAIL'
+    assert paid(e) == core.REFUSED and len(e.fake.made()) == 1
+
+
+# ---- G-20261212-2033 item 3, D-1553: one unreadable reply in ten allowed for the tier0 (writer) form only -------
+
+def _loose(cfg, form, replies, command_head=None):
+    """Switched off: every category allowed everywhere (the by-form allowance is then not what stops a smoke)."""
+    return {c: 10 ** 6 for c in smoke_tool.gate().CATEGORIES}
+
+
+def _plain(cfg, form, replies, command_head=None):
+    """Switched off: the one global smoke_limits alone, as before D-1553."""
+    return dict(cfg['smoke_limits'])
+
+
+BAD_T0 = 'I think the text is fine.'
+_REAL_ALLOWANCE = core.smoke_allowance
+
+
+def _unbound(cfg, form, replies, command_head=None):
+    """Switched off: the command the launch ran is not looked at, only the form the caller named."""
+    return _REAL_ALLOWANCE(cfg, form, replies, core.WRITER_HEAD)
+
+
+def _t0smoked(e, texts, command=TIER0, form='tier0'):
+    """A smoke launch of `command` (with --first N) whose replies are recorded in `form`."""
+    n = len(texts)
+    return smoked(e, texts=texts, form=form, command=command + ['--first', str(n)],
+                  wrote={'tier0_run.json': json.dumps({'first': n, 'prompts_asked': n})})
+
+
+@proof(core, 'smoke_allowance', _plain)
+def a_tier0_smoke_with_one_unreadable_reply_in_ten_passes_and_a_paid_run_follows(e):
+    assert e.cfg['smoke_limits'] == {} and e.cfg['smoke_limits_by_form'] == {'tier0': {'unreadable_per_10': 1}}
+    _t0smoked(e, T0_REPLIES * 3 + (BAD_T0,))
+    got = _smoke_record(e)
+    assert got['replies'] == 10 and got['counts']['unreadable'] == 1 and got['status'] == 'PASS'
+    assert got['limits_used']['unreadable'] == 1 and got['limits_used']['empty'] == 0 and got['limits_form'] == 'tier0'
+    assert paid(e, command=TIER0, items_expected=40) == core.OK
+
+
+@proof(core, 'smoke_allowance', _loose)
+def a_tier0_smoke_with_two_unreadable_replies_in_ten_fails(e):
+    _t0smoked(e, T0_REPLIES * 2 + T0_REPLIES[:2] + (BAD_T0, BAD_T0))
+    got = _smoke_record(e)
+    assert got['replies'] == 10 and got['counts']['unreadable'] == 2 and got['status'] == 'FAIL'
+    assert paid(e) == core.REFUSED and len(e.fake.made()) == 1
+
+
+@proof(core, 'smoke_allowance', _loose)
+def a_tier0_smoke_with_one_empty_reply_in_ten_fails(e):
+    _t0smoked(e, T0_REPLIES * 3 + ('',))
+    got = _smoke_record(e)
+    assert got['counts']['empty'] == 1 and got['counts']['unreadable'] == 0 and got['status'] == 'FAIL'
+    assert paid(e) == core.REFUSED and len(e.fake.made()) == 1
+
+
+@proof(core, 'smoke_allowance', _loose)
+def a_meaning_smoke_with_one_unreadable_reply_in_ten_fails(e):
+    gate = smoke_tool.gate()
+    real = gate.meaning_readable
+    gate.meaning_readable = lambda reply, meaning: reply.get('text') != 'BAD'
+    try:
+        _t0smoked(e, ('GOOD',) * 9 + ('BAD',), form='meaning')
+    finally:
+        gate.meaning_readable = real
+    got = _smoke_record(e)
+    assert got['reply_form'] == 'meaning' and got['counts']['unreadable'] == 1 and got['status'] == 'FAIL'
+    assert got['limits_used']['unreadable'] == 0
+    assert paid(e) == core.REFUSED and len(e.fake.made()) == 1
+
+
+@proof(core, 'check_by_form', none)
+def a_by_form_entry_naming_another_category_or_form_or_value_is_refused(e):
+    for bad in ({'meaning': {'unreadable_per_10': 1}}, {'tier0': {'unreadable_per_10': 2}}, {'tier0': {'empty_per_10': 1}}, {'tier0': {'unreadable': 1}}, {'tier0': {'unreadable_per_10': 1.5}},
+                {'tier0': {'unreadable_per_10': -1}}, {'tier0': {'unreadable_per_10': True}},
+                {'tier0': {'unreadable_per_10': 11}}, {'draft': {'unreadable_per_10': 1}}, ['tier0']):
+        e.set(smoke_limits_by_form=bad)
+        try:
+            core.limits(e.ctx)
+        except core.Refused:
+            pass
+        else:
+            raise AssertionError(bad)
+    e.set(smoke_limits_by_form={'tier0': {'unreadable_per_10': 1}})
+    assert core.limits(e.ctx)['smoke_limits_by_form'] == {'tier0': {'unreadable_per_10': 1}}
+
+
+def _other_job_smoke_as_tier0(name):
+    @proof(core, 'smoke_allowance', _unbound)
+    def check(e):
+        head = ['python3', '-u', 'tools/runpod_jobs/pod_%s.py' % name]
+        _t0smoked(e, T0_REPLIES * 3 + (BAD_T0,), command=head)
+        got = _smoke_record(e)
+        assert got['reply_form'] == 'tier0' and got['counts']['unreadable'] == 1 and got['status'] == 'FAIL'
+        assert paid(e, command=head, items_expected=40) == core.REFUSED and len(e.fake.made()) == 1
+    return check
+
+
+_other_job_smoke_as_tier0('reason').__name__ = 'a_pod_reason_smoke_recorded_as_tier0_with_one_unreadable_in_ten_is_refused_at_the_paid_run'
+_other_job_smoke_as_tier0('meaning').__name__ = 'a_pod_meaning_smoke_recorded_as_tier0_with_one_unreadable_in_ten_is_refused_at_the_paid_run'
+
+
+@proof(launcher, 'rows_match', yes)
+def a_smoke_record_whose_reply_count_was_raised_is_refused(e):
+    _t0smoked(e, T0_REPLIES * 3 + (BAD_T0,))
+    path = e.ctx.dir / 'smoke' / 'run-one.json'
+    got = json.loads(path.read_text(encoding='utf-8'))
+    assert got['replies'] == 10 and got['status'] == 'PASS'
+    got['replies'] = 20
+    got['counts']['unreadable'] = 2
+    path.write_text(json.dumps(got), encoding='utf-8')
+    assert paid(e, command=TIER0, items_expected=40) == core.REFUSED and len(e.fake.made()) == 1
+
+
+@proof(core, 'smoke_allowance', _plain)
+def twenty_tier0_replies_allow_two_unreadable_and_not_three(e):
+    cfg = e.cfg
+    assert core.smoke_allowance(cfg, 'tier0', 20, TIER0).get('unreadable') == 2 and core.smoke_allowance(cfg, 'tier0', 9, TIER0).get('unreadable', 0) == 0
+    assert core.smoke_allowance(cfg, 'json', 20).get('unreadable', 0) == 0 and core.smoke_allowance(cfg, 'tier0', 20, TIER0[:2] + ['x']).get('unreadable', 0) == 0
+    _t0smoked(e, T0_REPLIES * 6 + (BAD_T0, BAD_T0))
+    got = _smoke_record(e)
+    assert got['replies'] == 20 and got['counts']['unreadable'] == 2 and got['status'] == 'PASS' and paid(e, command=TIER0, items_expected=40) == core.OK
+
+
+@proof(core, 'smoke_allowance', _loose)
+def twenty_tier0_replies_with_three_unreadable_fail(e):
+    _t0smoked(e, T0_REPLIES * 5 + (BAD_T0,) * 3 + ('CHANGE: "a" -> "b"\nREASON: x\nANSWER: edit',) * 2)
+    got = _smoke_record(e)
+    assert got['replies'] == 20 and got['counts']['unreadable'] == 3 and got['status'] == 'FAIL'
+    assert paid(e) == core.REFUSED
+
+
+@proof(smoke_tool.gate(), 'classify', lambda *a, **k: {'unreadable'})
+def the_json_smoke_form_is_unchanged(e):
+    smoked(e)
+    got = _smoke_record(e)
+    assert got['reply_form'] == 'json' and got['status'] == 'PASS' and got['clean'] == 3
+
+
+REASON = ['python3', '-u', 'tools/runpod_jobs/pod_reason.py']
+
+
+@proof(reason_ask, 'first_of', lambda value, first: value)
+def a_pod_reason_run_with_first_n_gives_n_replies_and_exit_0(e):
+    out = _tier0_pod(e, REASON + ['--first', '3'], job='reason')
+    result = e.result()
+    assert e.exit == 0 and result['exit_code'] == 0 and result['items'] == 3 and not (out / 'why.json').exists()
+    assert len((out / 'replies.jsonl').read_text(encoding='utf-8').splitlines()) == 3
+    assert len((out / 'items.jsonl').read_text(encoding='utf-8').splitlines()) == 3
+    assert json.loads((out / 'tier0_run.json').read_text(encoding='utf-8'))['first'] == 3
+    rows = [json.loads(x) for x in (out / 'replies.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert [r['id'] for r in rows] == ['t00', 't01', 't02']
+
+
+@proof(tier0_pod, 'write_why', lambda out, emit, text, code: code)
+def a_pod_reason_exit_2_always_says_why(e):
+    out = _tier0_pod(e, REASON + ['--first', '3'], left=10, job='reason')
+    assert (out / 'why.json').is_file(), 'exit 2 with no why'
+    why = json.loads((out / 'why.json').read_text(encoding='utf-8'))
+    assert e.exit == 2 and why['exit'] == 2 and 'seconds are left' in why['why']
+    assert not (out / 'replies.jsonl').exists()
+
+
+@proof(launcher, 'smoke_size_problem', none)
+def a_pod_reason_smoke_is_only_the_exact_first_form(e):
+    e.set(smoke_max_usd=5)
+    assert launcher.smoke_size_problem(e.spec(command=REASON + ['--first', '10'], items_expected=10), e.cfg) is None
+    for n, bad in enumerate((REASON, REASON + ['--first'], REASON + ['--first', '0'], REASON + ['--first', '21'],
+                             REASON + ['--first', '10', '--x'], REASON + ['--x', '10'])):
+        assert e.launch(launch_id='r-%d' % n, command=bad, items_expected=10) == core.REFUSED and not e.fake.made(), bad
+    assert e.launch(launch_id='r-n', command=REASON + ['--first', '10'], items_expected=9) == core.REFUSED
+    assert e.launch(launch_id='r-21', command=REASON + ['--first', '21'], items_expected=21) == core.REFUSED
+    assert not e.fake.made()
+    assert e.launch(launch_id='r-ok', command=REASON + ['--first', '10'], items_expected=10) == core.OK
+
+
+R_BATCH = {'sha256': 'f' * 64, 'documents': [
+    {'id': 'd%d' % i, 'text': 'The fund pays 400 in May.', 'shown': 'The fund pays 600 in May.',
+     'fault': {'old': '600', 'new': '400'}} for i in range(3)]}
+R_GOOD = 'The "600" should be "400" because the fund pays 400.'
+
+
+def _reason_smoke(e, texts=(R_GOOD,) * 3):
+    e.wl = e.send()
+    assert e.launch(workload_sha256=e.wl, **dict(VOL, items_expected=len(texts), command=REASON + ['--first', str(len(texts))])) == core.OK
+    assert closer.close(e.ctx, e.client, 'run-one')[0] == core.OK
+    e.pod(e.wl, lines=[b'SHIMMER_ITEM ' + json.dumps({'id': 'd%d' % i, 'text': x, 'ok': True}).encode() + b'\n'
+                       for i, x in enumerate(texts)],
+          wrote={'tier0_run.json': json.dumps({'first': len(texts), 'prompts_asked': len(texts)})})
+    assert e.fetch() == core.OK
+    replies = e.folder / 'replies.jsonl'
+    replies.write_bytes((work.home(e.ctx, 'run-one') / 'items.jsonl').read_bytes())
+    smoke_tool.record(e.ctx, 'run-one', replies, [], lambda: 0, 'reason', R_BATCH)
+
+
+@proof(smoke_tool.gate(), 'reason_readable', lambda reply, ogl, batch: False)
+def a_pod_reason_smoke_is_read_by_the_jobs_reader_and_a_paid_run_follows(e):
+    assert e.cfg['smoke_limits'] == {}
+    _reason_smoke(e)
+    got = _smoke_record(e)
+    assert got['reply_form'] == 'reason' and got['batch_sha256'] == 'f' * 64 and got['status'] == 'PASS' and got['clean'] == 3
+    assert paid(e, command=REASON, items_expected=40) == core.OK
+
+
+@proof(smoke_tool.gate(), 'reason_readable', lambda reply, ogl, batch: True)
+def an_unreadable_reason_reply_in_a_smoke_is_counted_and_the_paid_run_stays_refused(e):
+    _reason_smoke(e, texts=(R_GOOD, R_GOOD, 'Just words about it.'))
+    got = _smoke_record(e)
+    assert got['counts']['unreadable'] == 1 and got['status'] == 'FAIL'
+    assert paid(e, command=REASON, items_expected=40) == core.REFUSED and len(e.fake.made()) == 1
+
+
+@proof(launcher, 'command_form_problem', none)
+def a_paid_run_after_a_reason_smoke_keeps_its_command_head(e):
+    _reason_smoke(e)
+    made = len(e.fake.made())
+    for bad in (TIER0, ['python3', '-m', 'tools.runpod_jobs.pod_reason'], ['bash', '-c', 'python3 -u tools/runpod_jobs/pod_reason.py'],
+                ['python3', '-u', 'tools/runpod_jobs/pod_gate.py']):
+        assert paid(e, command=bad, items_expected=40) == core.REFUSED, bad
+    assert len(e.fake.made()) == made
+    assert paid(e, command=REASON, items_expected=40) == core.OK
+
+
+RULE_REPLY = 'CATEGORY: spelling\nRULE: Check that every word is spelled in one way throughout the page.\nSUPPORT: W1, W2, W3'
+
+
+@proof(smoke_tool.gate(), 'rules_readable', lambda reply, tg: False)
+def a_rules_smoke_is_recorded_in_its_form_and_read_by_the_guideline_reader(e):
+    assert e.cfg['smoke_limits'] == {}
+    smoked(e, texts=(RULE_REPLY,) * 3, form='rules')
+    got = _smoke_record(e)
+    assert got['reply_form'] == 'rules' and got['status'] == 'PASS' and got['clean'] == 3 and not any(got['counts'].values())
+    assert paid(e) == core.OK
+
+
+@proof(smoke_tool.gate(), 'rules_readable', lambda reply, tg: True)
+def an_unreadable_rules_reply_in_a_smoke_is_counted_and_the_paid_run_stays_refused(e):
+    smoked(e, texts=(RULE_REPLY, RULE_REPLY, T0_REPLIES[0]), form='rules')
+    got = _smoke_record(e)
+    assert got['counts']['unreadable'] == 1 and got['status'] == 'FAIL'
+    assert paid(e) == core.REFUSED and len(e.fake.made()) == 1
+
+
+@proof(core, 'limits', lambda ctx: dict(json.loads(ctx.limits_path.read_text(encoding='utf-8')),
+                                        smoke_allowed_scripts=['x'], smoke_item_cap_exempt=[], smoke_max_items=1))
+def a_missing_smoke_key_refuses_the_limits_file(e):
+    for key in ('smoke_allowed_scripts', 'smoke_max_items', 'smoke_item_cap_exempt'):
+        e.cfg = {k: v for k, v in e.cfg.items() if k != key}
+        e.limits.write_text(json.dumps(e.cfg), encoding='utf-8')
+        try:
+            core.limits(e.ctx)
+        except core.Refused:
+            pass
+        else:
+            raise AssertionError(key)
+        e.set(**{key: ['pod_gate.py'] if key != 'smoke_max_items' else 20})
 
 
 # ---- finding 9: a ledger that cannot be written after the create --------------------------------------------
@@ -1524,7 +2043,7 @@ def the_pod_carries_its_own_time_limits(e):
     body = e.fake.made()[0][2]
     assert body.get('restarts') == {'policy': 'NEVER', 'terminateOnExit': True}
     assert body['stopAt'] == core.stamp(T0 + timedelta(minutes=30)) and 'queue' not in body
-    assert body['entrypoint'] == ['timeout', '--kill-after=60', '1800'] and body['cmd'] == ['run']
+    assert body['entrypoint'] == ['timeout', '--kill-after=60', '1800'] and body['cmd'] == ['python3', '-u', 'tools/runpod_jobs/pod_gate.py']
     assert 'persistent' not in body.get('mounts', {})
 
 
@@ -1636,11 +2155,11 @@ def the_pod_checks_its_entry_script_first(e):
     wl = e.send()
     assert e.launch(workload_sha256=wl, **VOL) == core.OK
     body = e.fake.made()[0][2]
-    assert len(body['cmd']) == 10 and 'sha256sum -c' in body['cmd'][2]
+    assert len(body['cmd']) == 12 and 'sha256sum -c' in body['cmd'][2]
     path, entry_sha = body['cmd'][4:6]
     on_volume = e.vol.folder / path[len('/workspace/'):]
     assert hashlib.sha256(on_volume.read_bytes()).hexdigest() == entry_sha
-    assert body['cmd'][6:] == ['/workspace', 'run-one', wl, 'run'] and body['entrypoint'][0] == 'timeout'
+    assert body['cmd'][6:] == ['/workspace', 'run-one', wl, 'python3', '-u', 'tools/runpod_jobs/pod_gate.py'] and body['entrypoint'][0] == 'timeout'
     assert body['mounts'] == {'network': [VOL['network_volume']]}
 
 
@@ -1982,6 +2501,447 @@ def close_ends_only_its_own_pod(e):
     e.fake.pod('his', 'my-own-work')
     assert closer.close(e.ctx, e.client, 'run-one')[0] == core.OK
     assert [p['id'] for p in e.fake.pods] == ['p2', 'his']
+
+
+# ---- locked test items (D-1509 B1) ------------------------------------------------------------------------
+
+def locked_package(e, members, sha='c' * 64):
+    """A door package record whose package.tar holds these {name: bytes or JSON value} members."""
+    tar = e.folder / ('package_%s.tar' % sha[:4])
+    with tarfile.open(tar, 'w') as t:
+        for name, v in members.items():
+            data = v if isinstance(v, bytes) else json.dumps(v).encode()
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    record = e.ctx.dir / 'packages' / (sha + '.json')
+    record.parent.mkdir(parents=True, exist_ok=True)
+    record.write_text(json.dumps(dict(door=True, list='{}', uploads={'package.tar': str(tar)})), encoding='utf-8')
+    return e.spec(workload_sha256=sha, door=True, items_expected=1)
+
+
+def prompts(*ids):
+    return {'input/prompts.json': {'prompts': [{'id': i, 'text': 'x'} for i in ids]}}
+
+
+def locked(e, members, sha='c' * 64, **spec):
+    return launcher.locked_problem(e.ctx, dict(locked_package(e, members, sha), **spec))
+
+
+def known_decision():
+    return re.search(r'(?m)^## (D-[0-9]+)', launcher.LOCKED_DECISIONS.read_text(encoding='utf-8')).group(1)
+
+
+def cfg_with(e, **changes):
+    """A copy of the shipped locked-items config with these keys changed; the path."""
+    path = e.folder / ('cfg_%d.json' % len(list(e.folder.glob('cfg_*.json'))))
+    path.write_text(json.dumps(dict(json.loads(launcher.LOCKED_CONFIG.read_text()), **changes)))
+    return path
+
+
+def two_decisions():
+    found = re.findall(r'(?m)^## (D-[0-9]+)', launcher.LOCKED_DECISIONS.read_text(encoding='utf-8'))
+    return found[0], found[1]
+
+
+def locked_text(name='documents_2.json', n=4):
+    docs = json.loads((core.ROOT / 'benchmark' / 'baselines' / 'output_quality' / name).read_text(encoding='utf-8'))
+    return [d for d in docs['documents'] if d['id'][0] in 'tu'][n]['text']
+
+
+def targz(files):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode='w:gz') as t:
+        for name, data in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            t.addfile(info, io.BytesIO(data))
+    return out.getvalue()
+
+
+@proof(launcher, 'locked_problem', none)
+def a_locked_test_item_in_the_input_refuses_the_launch(e):
+    spec = locked_package(e, prompts('t07', 'd01'))
+    why = launcher.locked_problem(e.ctx, spec)
+    assert why and '1 locked' in why and 't07' not in why
+    assert any('locked test item' in x for x in launcher.local_problems(e.ctx, spec))
+    assert locked(e, prompts('u55'), 'd' * 64) and locked(e, prompts('d01', 'd02'), 'e' * 64) is None
+
+
+@proof(launcher, 'locked_problem', none)
+def a_real_shaped_package_passes(e):
+    code = targz({'src/units.py': b'# UNITS-A: u01 u02-record-x are unit ids, t03 and u12 too\n',
+                  'static/font.woff2': bytes(range(256)) * 4, 'static/font.ttf': b'\xff\xfe\x00\x01'})
+    members = {'code.tar.gz': code, 'pin.json': {'a': 'u07'},
+               **prompts(*['l%02d' % i for i in range(1, 21)], 'dev-0001', 'dev-0002')}
+    assert locked(e, members, '0' * 64) is None
+    assert locked(e, {**members, **prompts('u07')}, '1' * 64)                    # but an id position still holds
+    assert locked(e, {'code.tar.gz': targz({'a.bin': bytes(range(128, 256))})}, '2' * 64)   # unknown binary refuses
+
+
+@proof(launcher, 'locked_problem', none)
+def only_the_declared_ids_are_locked(e):
+    for i, bad in enumerate(['t01', 't20', 'u01', 'u55', 'T07', 'u30', 'h001', 'h110', 'H057']):
+        assert locked(e, prompts(bad), '%064x' % i), bad
+    for i, free in enumerate(['u00', 't21', 'u100', 't1', 'u56', 'u5', 't00', 't200', 'h000', 'h111', 'h1']):
+        assert locked(e, prompts(free), '%064x' % (i + 100)) is None, free
+
+
+@proof(launcher, 'locked_problem', none)
+def the_t_and_u_ids_match_only_in_id_positions(e):
+    here = [{'input/planted.json': {'clean': ['d1', 'u12']}},                 # a list under an id-like key
+            {'input/a.json': {'rows': [{'doc_id': 'doc_t09_v2'}]}},           # *_id, split at _
+            {'input/a.json': {'items': ['file-u30.md']}},                     # split at - and .
+            {'input/a.json': {'ids': ['U32']}},                               # case
+            {'input/a.json': {'items': {'t05': 'x'}}},                        # a key of a dict held by an id key
+            {'input/rows.jsonl': b'{"id": "u40"}\n'},
+            {'input/t12.csv': b'a,b\n'},                                      # a path part
+            {'t13/readme.txt': b'x'}]
+    for i, members in enumerate(here):
+        assert locked(e, members, '%064x' % (i + 200)), members
+    away = [{'input/x.json': {'t05': 'x'}},                                   # a key
+            {'input/a.json': {'name': 't06', 'text': 'see u12 and t11 here'}},
+            {'input/a.json': ['u13']},                                        # a list of no id key
+            {'input/notes.md': b'u14 t15 are in free text'},
+            {'input/a.json': {'id': 'x', 'rows': [{'text': 'u02-record-x'}]}}]
+    for i, members in enumerate(away):
+        assert locked(e, members, '%064x' % (i + 300)) is None, members
+
+
+@proof(launcher, 'locked_problem', none)
+def the_text_of_a_locked_document_is_found_anywhere(e):
+    text = locked_text()
+    ws = text.split()
+    cases = [{'input/p.json': {'prompts': [{'id': 'x1', 'text': 'Read this:\n' + text + '\nThanks'}]}},
+             {'input/notes.md': ('words before ' + text + ' words after').encode()},
+             {'code/x.py': ('# ' + ' '.join(ws[10:40])).encode()}]                 # a run of 30 words
+    for i, members in enumerate(cases):
+        assert locked(e, members, '%064x' % (i + 400)), members
+    assert locked(e, {'input/a.json': {'text': ' '.join(ws[3:12])}}, 'f' * 64) is None      # under 12 words
+
+
+@proof(launcher, 'locked_problem', none)
+def listed_ids_match_anywhere(e):
+    listed = e.folder / 'ids.json'
+    listed.write_text(json.dumps(['ContraDoc-77', 4242]))
+    cfg = e.folder / 'cfg.json'
+    cfg.write_text(json.dumps(dict(json.loads(launcher.LOCKED_CONFIG.read_text()), ids=['sci tab-9'],
+                                   id_files=[str(listed)])))
+    for i, bad in enumerate([['contradoc_77'], [4242], ['SCI-TAB-9'], ['see ContraDoc 77 here']]):
+        assert launcher.locked_problem(e.ctx, locked_package(e, {'input/a.json': bad}, '%064x' % (i + 500)), cfg), bad
+    assert launcher.locked_problem(e.ctx, locked_package(e, {'input/a.json': ['contradoc-78']}, 'a' * 64), cfg) is None
+
+
+@proof(launcher, 'locked_problem', none)
+def an_unreadable_package_or_member_refuses(e):
+    assert locked(e, {'input/a.json': b'\xef\xbb\xbf' + json.dumps({'id': 'u41'}).encode()}, '1' * 64)   # BOM read
+    assert locked(e, {'input/a.json': b'\xef\xbb\xbf' + json.dumps({'id': 'd41'}).encode()}, '2' * 64) is None
+    assert locked(e, {'input/a.json': b'{broken'}, '3' * 64)
+    assert locked(e, {'input/a.jsonl': b'{"id": "d1"}\n{broken\n'}, '4' * 64)
+    assert locked(e, {'input/a.bin': bytes(range(128, 256))}, '5' * 64)
+    spec = locked_package(e, prompts('d1'), '6' * 64)
+    where = Path(json.loads((e.ctx.dir / 'packages' / ('6' * 64 + '.json')).read_text())['uploads']['package.tar'])
+    where.write_bytes(b'not a tar at all' * 40)
+    assert launcher.locked_problem(e.ctx, spec)
+    where.rename(e.folder / 'gone.tar')
+    assert launcher.locked_problem(e.ctx, spec)                                  # the file is gone
+
+
+@proof(launcher, 'locked_problem', none)
+def a_top_level_member_that_is_not_a_file_refuses(e):
+    spec = locked_package(e, prompts('d1'), '7' * 64)
+    where = Path(json.loads((e.ctx.dir / 'packages' / ('7' * 64 + '.json')).read_text())['uploads']['package.tar'])
+    with tarfile.open(where, 'a') as t:
+        link = tarfile.TarInfo('input/link')
+        link.type, link.linkname = tarfile.SYMTYPE, '/etc/passwd'
+        t.addfile(link)
+    assert launcher.locked_problem(e.ctx, spec)
+
+
+@proof(launcher, 'locked_problem', none)
+def a_malformed_locked_list_refuses_every_launch(e):
+    spec = locked_package(e, prompts('d1'), '8' * 64)
+    good = json.loads(launcher.LOCKED_CONFIG.read_text())
+    for i, text in enumerate(['{', '[]', '{"id_patterns": [], "ids": []}',
+                              json.dumps(dict(good, id_patterns=['('])), json.dumps(dict(good, id_files=['nowhere.json'])),
+                              json.dumps(dict(good, text_files=['nowhere.json'])),
+                              json.dumps(dict(good, adapter_pin='nowhere.json')),
+                              json.dumps(dict(good, shingle_words='12')), json.dumps({k: v for k, v in good.items() if k != 'text_sha256'}),
+                              json.dumps(dict(good, allowed_looks='D-1'))]):
+        bad = e.folder / ('bad%d.json' % i)
+        bad.write_text(text)
+        assert launcher.locked_problem(e.ctx, spec, bad), text
+    assert launcher.locked_problem(e.ctx, spec, e.folder / 'missing.json')
+    assert launcher.locked_problem(e.ctx, spec) is None
+
+
+def dev_entry(e, rows, stored=None, ext='.json', raw=None, **changes):
+    """A training input file (named relative to the proof's root, e.folder) with these rows, and the dev_adapters entry
+    declaring it (the file's real SHA-256 unless `stored` says otherwise); (entry, path)."""
+    name = 'train_%d%s' % (len(list(e.folder.glob('train_*'))), ext)
+    path = e.folder / name
+    path.write_bytes(raw if raw is not None else json.dumps({'rows': rows}).encode())
+    entry = dict(weights_sha256='a1' * 32, config_sha256='b2' * 32, trained_on=[name], note='a proof adapter',
+                 trained_on_sha256={name: stored or hashlib.sha256(path.read_bytes()).hexdigest()}, decision='D-1559')
+    return dict(entry, **changes), path
+
+
+def dev_launch(e, entry, store, sha):
+    """locked_problem of a door launch whose store holds `store` (a sha), under a config declaring `entry`."""
+    spec = locked_package(e, prompts('d1'), sha)
+    record = e.ctx.dir / 'packages' / (sha + '.json')
+    got = json.loads(record.read_text())
+    got['uploads']['store/' + store] = 'x'
+    record.write_text(json.dumps(got))
+    e.ctx.locked_config = cfg_with(e, dev_adapters=[entry] if entry else [])
+    e.ctx.dev_roots = [e.folder]
+    return launcher.locked_problem(e.ctx, spec)
+
+
+@proof(launcher, 'locked_problem', none)
+def a_declared_development_adapter_launches_only_on_a_clean_training_file(e):
+    clean = [{'id': 'd%d' % i, 'text': 'an ordinary sentence number %d about nothing held out' % i} for i in range(3)]
+    entry, path = dev_entry(e, clean)
+    for store in (entry['weights_sha256'], entry['config_sha256']):
+        assert dev_launch(e, entry, store, '5' * 63 + '0') is None
+    # a training file holding a locked item id is refused, and so is one holding a locked document's text
+    dirty, _ = dev_entry(e, clean + [{'id': 't07', 'text': 'x'}])
+    why = dev_launch(e, dirty, dirty['weights_sha256'], '5' * 63 + '1')
+    assert why and 'locked test item' in why and 't07' not in why
+    text, _ = dev_entry(e, clean + [{'id': 'd9', 'text': locked_text()}])
+    assert dev_launch(e, text, text['weights_sha256'], '5' * 63 + '2')
+    # a training file that is not the one recorded, or is not there, is refused
+    other, _ = dev_entry(e, clean, stored='0' * 64)
+    assert 'differs' in (dev_launch(e, other, other['weights_sha256'], '5' * 63 + '3') or '')
+    gone, gpath = dev_entry(e, clean)
+    gpath.rename(gpath.with_suffix('.moved'))
+    assert 'not there' in (dev_launch(e, gone, gone['weights_sha256'], '5' * 63 + '4') or '')
+    # an undeclared store sha is still refused, with or without a declared adapter beside it
+    assert dev_launch(e, entry, 'e' * 64, '5' * 63 + '5')
+    assert dev_launch(e, None, entry['weights_sha256'], '5' * 63 + '6')
+    # only a JSON text file: a binary or a .txt training file is refused even when declared with its real sha
+    for i, (ext, raw) in enumerate([('.safetensors', bytes(range(128, 256))), ('.txt', b'ordinary text'),
+                                    ('.json', bytes(range(128, 256)))]):
+        bad, _ = dev_entry(e, [], ext=ext, raw=raw)
+        assert dev_launch(e, bad, bad['weights_sha256'], '7' * 63 + str(i)), ext
+    # an archive named .json, a .jsonl with an unparsable line: refused, never read member by member
+    esc = json.dumps({'text': locked_text()}).encode()
+    arch = targz({'a.txt': esc})
+    tarp = io.BytesIO()
+    with tarfile.open(fileobj=tarp, mode='w') as t:
+        info = tarfile.TarInfo('a.txt')
+        info.size = len(esc)
+        t.addfile(info, io.BytesIO(esc))
+    for i, raw in enumerate([tarp.getvalue(), arch, b'{"id": "d1"}\n{broken\n']):
+        bad, _ = dev_entry(e, [], ext='.jsonl' if i == 2 else '.json', raw=raw)
+        assert dev_launch(e, bad, bad['weights_sha256'], '9' * 63 + str(i)), i
+    good, _ = dev_entry(e, [], ext='.jsonl', raw=b'{"id": "d1"}\n\n{"id": "d2"}\n')
+    assert dev_launch(e, good, good['weights_sha256'], '9' * 63 + '5') is None
+    hit, _ = dev_entry(e, [], ext='.jsonl', raw=b'{"id": "d1"}\n{"id": "u07"}\n')
+    assert dev_launch(e, hit, hit['weights_sha256'], '9' * 63 + '6')
+    # a file found through '..' is outside its root: the read refuses even where the entry was not checked at load
+    inner = e.folder / 'inner'
+    inner.mkdir(exist_ok=True)
+    assert launcher.dev_file(path.name, [e.folder]) is not None
+    assert launcher.dev_file('../' + path.name, [inner]) is None
+
+
+@proof(launcher, 'locked_problem', none)
+def a_malformed_development_adapter_entry_refuses_the_config(e):
+    clean = [{'id': 'd1', 'text': 'an ordinary sentence'}]
+    spec = locked_package(e, prompts('d1'), '6' * 64)
+    entry, _ = dev_entry(e, clean)
+    assert launcher.locked_problem(e.ctx, spec, cfg_with(e, dev_adapters=[entry])) is None
+    bads = [{k: v for k, v in entry.items() if k != key} for key in entry]
+    bads += [dict(entry, weights_sha256='xyz'), dict(entry, config_sha256=entry['weights_sha256']), dict(entry, trained_on=[]),
+             dict(entry, trained_on_sha256={}), dict(entry, decision='1559'), dict(entry, note=''), dict(entry, extra=1),
+             dict(entry, trained_on=entry['trained_on'] * 2)]
+    name = entry['trained_on'][0]
+    for odd in (str(e.folder / name), '/' + name, 'C:\\' + name, '../' + name, 'a/../' + name, name + '.txt', 'x.safetensors'):
+        bads.append(dict(entry, trained_on=[odd], trained_on_sha256={odd: entry['trained_on_sha256'][name]}))
+    for bad in bads:
+        assert launcher.locked_problem(e.ctx, spec, cfg_with(e, dev_adapters=[bad])), bad
+    assert launcher.locked_problem(e.ctx, spec, cfg_with(e, dev_adapters='no'))
+    assert launcher.locked_problem(e.ctx, spec, cfg_with(e, dev_adapters=[entry, entry]))
+
+
+@proof(launcher, 'locked_problem', none)
+def a_door_store_file_must_be_a_pinned_adapter(e):
+    spec = locked_package(e, prompts('d1'), '9' * 64)
+    record = e.ctx.dir / 'packages' / ('9' * 64 + '.json')
+    got = json.loads(record.read_text())
+    pinned = sorted(launcher.Rules(launcher.LOCKED_CONFIG).pinned)[0]
+    got['uploads']['store/' + pinned] = 'x'
+    record.write_text(json.dumps(got))
+    assert launcher.locked_problem(e.ctx, spec) is None
+    got['uploads']['store/' + 'e' * 64] = 'x'
+    record.write_text(json.dumps(got))
+    assert launcher.locked_problem(e.ctx, spec)
+
+
+@proof(launcher, 'locked_problem', none)
+def the_command_and_env_are_read_in_id_positions(e):
+    plain = e.spec(command=['python3', '-u', 'tools/x.py', '--items', 'dev-0001', 'dev-0002', '--out', 't03'])
+    assert launcher.locked_problem(e.ctx, plain) is None                          # --out is no id flag
+    for command in (['run', '--items', 't03'], ['run', '--items=u12,d1'], ['run', '--doc', 'u30'],
+                    ['run', '--ids', 'd1', 't04']):
+        assert launcher.locked_problem(e.ctx, e.spec(command=command)), command
+    assert launcher.locked_problem(e.ctx, e.spec(env={'SHIMMER_ITEMS': 't05,t06'}))
+    assert launcher.locked_problem(e.ctx, e.spec(env={'SHIMMER_NOTE': 't05'})) is None
+    assert launcher.locked_problem(e.ctx, e.spec(env={'SHIMMER_NOTE': locked_text()}))
+
+
+@proof(launcher, 'locked_problem', none)
+def a_volume_package_is_read_by_its_listed_names(e):
+    def volume(sha, names, raw=None):
+        record = e.ctx.dir / 'packages' / (sha + '.json')
+        record.parent.mkdir(parents=True, exist_ok=True)
+        record.write_text(raw or json.dumps(dict(volume='v', data_center='d', list=json.dumps(
+            {'files': {n: {} for n in names}}))))
+        return e.spec(workload_sha256=sha, network_volume={'volumeId': 'v', 'path': '/w'}, data_center='EU-RO-1',
+                      items_expected=1)
+    assert launcher.locked_problem(e.ctx, volume('1' * 63 + '0', ['input/prompts.json', 'code/a.py'])) is None
+    bad = volume('1' * 63 + '1', ['input/prompts.json', 'input/u12.json'])
+    assert launcher.locked_problem(e.ctx, bad)
+    assert launcher.locked_problem(e.ctx, volume('1' * 63 + '2', [], raw='{')), 'an unreadable record refuses'
+    e.ctx.locked_config = cfg_with(e, allowed_looks=[known_decision()])
+    assert launcher.locked_problem(e.ctx, dict(bad, reads_locked=known_decision())) is None
+
+
+@proof(launcher, 'locked_problem', none)
+def a_launch_without_door_or_volume_carries_nothing(e):
+    spec = locked_package(e, prompts('t03'), '2' * 63 + '0')
+    plain = dict(spec, door=False)                    # a record with a locked package exists, but nothing is sent
+    assert launcher.locked_problem(e.ctx, plain) is None
+    assert launcher.locked_problem(e.ctx, dict(plain, command=['run', '--items', 't03']))     # only its command counts
+
+
+@proof(launcher, 'locked_problem', lambda *a, **k: 'switched off: refuses everything')
+def reads_locked_lets_a_look_through_and_is_logged(e):
+    look, other = two_decisions()
+    e.ctx.locked_config = cfg_with(e, allowed_looks=[look])
+    assert e.launch(reads_locked=look) == core.OK
+    assert core.view(e.ctx)['run-one']['intent']['reads_locked'] == look
+    assert launcher.check_spec(e.spec(reads_locked='yes')) and launcher.check_spec(e.spec(reads_locked='D-12x'))
+    assert launcher.locked_problem(e.ctx, e.spec(reads_locked='D-99999999'))      # not a decision on record
+    assert launcher.locked_problem(e.ctx, dict(locked_package(e, prompts('t03'), '3' * 64), reads_locked=look)) is None
+
+
+@proof(launcher, 'locked_problem', none)
+def reads_locked_takes_only_the_allowed_decisions(e):
+    look, other = two_decisions()
+    e.ctx.locked_config = cfg_with(e, allowed_looks=[look])
+    spec = locked_package(e, prompts('t03'), '4' * 64)
+    assert 'allowed_looks' in (launcher.locked_problem(e.ctx, dict(spec, reads_locked=other)) or '')   # exists, not allowed
+    assert launcher.locked_problem(e.ctx, dict(spec, reads_locked=look)) is None
+    e.ctx.locked_config = cfg_with(e, allowed_looks=['D-99999999'])                  # allowed, but no entry line
+    assert launcher.locked_problem(e.ctx, dict(spec, reads_locked='D-99999999'))
+    e.ctx.locked_config = cfg_with(e, allowed_looks='D-1')                           # a bad list refuses too
+    assert launcher.locked_problem(e.ctx, dict(spec, reads_locked=look))
+
+
+@proof(launcher, 'locked_problem', none)
+def an_edited_documents_file_refuses_every_launch(e):
+    src = core.ROOT / 'benchmark' / 'baselines' / 'output_quality'
+    for name in ('documents.json', 'documents_2.json', 'documents_3.json'):
+        key = 'benchmark/baselines/output_quality/' + name
+        copy = e.folder / name
+        copy.write_bytes((src / name).read_bytes().replace(b'\r\n', b'\n'))
+        pins = dict(json.loads(launcher.LOCKED_CONFIG.read_text())['text_sha256'])
+        cfg = cfg_with(e, text_files=[str(copy)], text_sha256={str(copy): pins[key]})
+        assert launcher.locked_problem(e.ctx, e.spec(), cfg) is None
+        copy.write_bytes(copy.read_bytes().replace(b'the', b'tho', 1))             # one word edited
+        assert launcher.locked_problem(e.ctx, e.spec(), cfg)
+    assert launcher.locked_problem(e.ctx, e.spec()) is None                      # the shipped files match their pins
+
+
+@proof(launcher, 'locked_problem', none)
+def a_locked_text_split_into_short_strings_or_zipped_is_found(e):
+    ws = locked_text().split()
+    chunks = [' '.join(ws[i:i + 3]) for i in range(0, len(ws), 3)]
+    assert locked(e, {'input/p.json': {'parts': chunks}}, '5' * 64)
+    assert locked(e, {'input/p.json': {'rows': [{'t': c} for c in chunks]}}, '6' * 64)
+    assert locked(e, {'input/p.json': {'parts': chunks[:3]}}, '7' * 64) is None
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('a/notes.txt', ' '.join(ws))
+    assert locked(e, {'input/pack.zip': out.getvalue()}, '8' * 64)
+    clean = io.BytesIO()
+    with zipfile.ZipFile(clean, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('a/notes.txt', 'nothing locked in here at all')
+    assert locked(e, {'input/pack.zip': clean.getvalue()}, '9' * 64) is None
+    assert locked(e, {'input/doc.pdf': b'%PDF-1.4 \xff\xfe binary'}, 'a' * 64)       # a pdf is unreadable, not skipped
+
+
+@proof(launcher, 'locked_problem', none)
+def locked_text_before_an_empty_zip_end_record_is_refused(e):
+    end = b'PK\x05\x06' + bytes(18)                    # an empty zip: the 22 byte end record
+    text = locked_text().encode()
+    assert zipfile.is_zipfile(io.BytesIO(text + end))
+    assert locked(e, {'input/a.zip': text + end}, 'b' * 64)                      # leading data
+    assert locked(e, {'input/a.zip': end}, 'c' * 64) is None                     # a plain empty zip is fine
+    commented = io.BytesIO()
+    with zipfile.ZipFile(commented, 'w') as z:
+        z.writestr('a.txt', 'x')
+        z.comment = b'hidden words'
+    assert locked(e, {'input/a.zip': commented.getvalue()}, 'd' * 64)           # a comment
+
+
+@proof(launcher, 'decision_known', yes)
+def an_entry_line_with_an_offset_of_either_form_counts(e):
+    saved = launcher.LOCKED_DECISIONS
+    try:
+        launcher.LOCKED_DECISIONS = e.folder / 'DECISIONS.md'
+        launcher.LOCKED_DECISIONS.write_text(
+            '- 2026-12-11 10:00 +0300 D-1463 (a): the second sources\n- 2026-12-11 10:05 +0300 D-1467 (b): x\n'
+            '- 2026-12-13 10:00 +0300 D-1574 (c): the locked read\n- 2026-12-13 10:05 +0300 D-1575 (d): the look\n',
+            encoding='utf-8')
+        assert launcher.locked_problem(e.ctx, e.spec(reads_locked='D-1463')) is None     # the shipped config
+        assert launcher.locked_problem(e.ctx, e.spec(reads_locked='D-1467')) is None
+        assert launcher.locked_problem(e.ctx, e.spec(reads_locked='D-1574')) is None
+        assert launcher.locked_problem(e.ctx, e.spec(reads_locked='D-1575')) is None
+        e.ctx.locked_config = cfg_with(e, allowed_looks=['D-1463', 'D-1468'])
+        assert launcher.locked_problem(e.ctx, e.spec(reads_locked='D-1468'))      # allowed, but no entry line
+    finally:
+        launcher.LOCKED_DECISIONS = saved
+
+
+@proof(launcher, 'locked_problem', none)
+def the_h_ids_and_the_third_documents_need_the_look_d_1575(e):
+    saved = launcher.LOCKED_DECISIONS
+    try:
+        launcher.LOCKED_DECISIONS = e.folder / 'DECISIONS.md'
+        launcher.LOCKED_DECISIONS.write_text('- 2026-12-13 10:05 +0300 D-1575 (d): the look\n', encoding='utf-8')
+        docs = json.loads((core.ROOT / 'benchmark' / 'baselines' / 'output_quality' / 'documents_3.json').read_text(
+            encoding='utf-8'))['documents']
+        ws = docs[0]['text'].split()
+        for i, members in enumerate([prompts('h001'), {'input/a.txt': ' '.join(ws[:30])}]):
+            sha = '%064x' % (i + 900)
+            assert locked(e, members, sha), 'refused without reads_locked'
+            assert locked(e, members, sha, reads_locked='D-1575') is None
+    finally:
+        launcher.LOCKED_DECISIONS = saved
+
+
+@proof(launcher, 'decision_known', yes)
+def a_decision_counts_only_by_its_own_entry_line(e):
+    saved = launcher.LOCKED_DECISIONS
+    try:
+        launcher.LOCKED_DECISIONS = e.folder / 'DECISIONS.md'
+        launcher.LOCKED_DECISIONS.write_text('## D-12 (2026-12-01 10:00 +03:00): x\nSee D-77 and D-1234 here\n'
+                                             '- 2026-12-02 11:30 +03:00 D-13 (a): y, also D-78\n', encoding='utf-8')
+        assert launcher.decision_known('D-12') and launcher.decision_known('D-13')
+        assert not launcher.decision_known('D-77') and not launcher.decision_known('D-1') and not launcher.decision_known('D-78')
+    finally:
+        launcher.LOCKED_DECISIONS = saved
+
+
+@proof(launcher, 'locked_problem', none)
+def a_locked_launch_is_refused_before_any_call_to_runpod(e):
+    spec = locked_package(e, prompts('t03'), 'a' * 64)
+    code, line = launcher.launch_one(e.ctx, e.client, spec)
+    assert code == core.REFUSED and 'locked test item' in line and 't03' not in line
+    assert e.fake.calls == []
 
 
 # ---- the shipped limits -----------------------------------------------------------------------------------

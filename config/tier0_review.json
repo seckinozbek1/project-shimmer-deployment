@@ -1,0 +1,7 @@
+{
+ "decision": "D-1488",
+ "approved_provenance": "claude-suggested, seckin-approved",
+ "label": "human-approved after Claude review",
+ "source_cache": "output/tier0_md/cache",
+ "note": "The review layers on the operator's rating page answers (tools/output_quality_review.py). approved_provenance tags a training row, and each item in it, that a Claude suggestion he approved item by item changed; label marks every approved item in the scoring key copy and the reports. source_cache: the cached content items of the source pages (main checkout, read offline by tools/output_quality_ogl.py cached_source) that a restored planted fault's target is held to. tools/runpod_jobs/train_ask.py reads approved_provenance on the pod: rp_train.py packs this file. Text rule (G-20261212-1122, D-1554): a Claude-suggested wording he approved item by item may be a training target on a training-side document, tagged approved_provenance; unreviewed Claude text never, test-side documents never."
+}

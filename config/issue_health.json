@@ -1,0 +1,37 @@
+{
+ "version": 1,
+ "note_unpushed": "Public main is one snapshot commit per export, never a descendant of the lead branch, so unpushed is the count of lead commits since the source commit of the newest export: the last line of docs/loop/private/PUSH_RECORD.md matching push.record_pattern gives the sha, and the count is git rev-list <sha>..<lead_branch>; when no such line or sha can be read the figure is unknown and alerts. A partial push (any push that is not a snapshot export) does not reset the count. Push time is the newest dated heading of PUSH_RECORD.md (heading_pattern), not origin/main in the main checkout; an unreadable time or count alerts.",
+ "note_panel_copy": "The panel's live document is an Artifact database that a plain script cannot read: the lead saves a fresh panel copy at each panel write to docs/loop/private/panel/copies/durum_*.json (the glob under panel.saved_copies, the same one tools/loop/panel_freshness.py reads); the script reads the newest by its STAMP_ISO and flags a copy older than panel.max_age_hours. Real review is only a comment whose first line starts with review_comment_prefix (Triage:, naming state and next step) or the issue's creation inside the window; updatedAt and every other comment are ignored (D-1514). A waiting-on line excuses a stale issue only from the body or a Triage: comment, and only when it names what is waited on (a person, a decision, an issue number or an event), not only a cycle, milestone or version (waiting_generic_words, waiting_generic_version_pattern).",
+ "decision": "Daily GitHub issue health (the lead's request): stale open issues, open issues in finished milestones, alternative or conditional titles without their label, issues with no milestone, the panel against the issues, and the age of the last push. Read at call time by tools/loop/issue_health.py; checks in tools/loop/issue_health_checks.py.",
+ "gh_limit": 2000,
+ "stale_days": 7,
+ "review_comment_prefix": "Triage:",
+ "waiting_pattern": "\\bwaiting on\\b",
+ "waiting_named_chars": 80,
+ "waiting_named_ref_pattern": "(#\\d+|\\bD-\\d+\\b)",
+ "waiting_generic_words": ["the", "a", "an", "this", "that", "next", "cycle", "milestone", "release", "phase", "round", "window", "version", "beta", "alpha", "v1", "plan", "work", "step", "and", "or", "of", "for", "to", "in"],
+ "waiting_generic_version_pattern": "^v?\\d+(\\.\\d+)*$",
+ "finished_milestones": ["v1.0-alpha", "Transition"],
+ "title_words": ["Alternatif", "Koşullu"],
+ "title_word_labels": ["alternative", "conditional"],
+ "panel": {
+  "saved_copies": ["docs/loop/private/panel/copies/durum_*.json"],
+  "max_age_hours": 48,
+  "live_sections": {"OPEN": 1, "ISTEK": 1, "PLAN": 2, "V105": 1},
+  "rel_section": "REL",
+  "rel_state_index": 1,
+  "appear_sections": ["OPEN", "ISTEK", "PLAN", "V105", "RES", "REL", "KPIS"],
+  "terminal_states": ["done", "moved", "off"],
+  "required_milestones": ["beta", "1.0"],
+  "own_line_labels": ["alternative", "conditional"]
+ },
+ "push": {
+  "record_file": "PUSH_RECORD.md",
+  "record_pattern": "snapshot commit of lead ([0-9a-f]{7,40})",
+  "heading_pattern": "^## (\\d{4}-\\d\\d-\\d\\d) (\\d\\d:\\d\\d) ([+-]\\d\\d:?\\d\\d)",
+  "lead_branch": "lead/night-20261119",
+  "max_age_hours": 24
+ },
+ "record_file": "issue_health.json",
+ "alert_file": "ALERT.md"
+}

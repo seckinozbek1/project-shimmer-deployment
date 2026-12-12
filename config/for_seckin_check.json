@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "decision": "G-20261212-1300 item 7: every FOR_SECKIN entry from the cut-off on states the weekly usage percent and the hourly rate",
+ "file": "docs/loop/private/FOR_SECKIN.md",
+ "cutoff": "2026-12-12 13:10 +03:00",
+ "heading_pattern": "^## (\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}) ?([+-]\\d{2}:?\\d{2})",
+ "weekly_percent_patterns": [
+  "(?i)yüzde\\s*\\d+",
+  "(?<![A-Za-z0-9%/])%\\s?\\d{1,3}(?:[.,]\\d+)?(?![0-9A-Za-z%])"
+ ],
+ "hourly_rate_patterns": [
+  "(?i)saatte\\s+(?:yaklaşık\\s+)?\\d",
+  "(?i)\\d\\s*puan\\s*/\\s*saat"
+ ],
+ "why": "An entry older than the cut-off is never judged. Both fields need a digit beside the words: a bare puan/saat or a lone percent sign does not count, and a URL escape such as a%20b is not a percent. An entry whose heading date cannot be read is refused. The patterns are the only place the wording is kept."
+}

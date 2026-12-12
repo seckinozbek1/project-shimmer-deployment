@@ -163,6 +163,7 @@ def check_trains(m):
     drops = {"us": Counter(), "uk": Counter()}
     rows, _s = m.rows_of([candidate(m)], drops)
     value = {"schema": train_ask.SCHEMA, "form_sha256": oqs.prompts_value("all")["form_sha256"], "min_pairs": 1,
+             "recipe": {},  # a real training file always carries its recipe; absent loss_weighting reads per_row
              "second_source": {"tag": m.TAG, "decision": m.DECISION},
              "rows": [dict(r, held_aside=False) for r in rows] + [dict(id="op1", provenance="operator", written_by="human",
                                                                        user="u", target="t", held_aside=True)]}

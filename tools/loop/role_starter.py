@@ -53,6 +53,30 @@ class Refused(Exception):
     pass
 
 
+def free_ram_gib():
+    """Free physical RAM now in GiB (GlobalMemoryStatusEx, read at each call)."""
+    import mechanism_common
+    return mechanism_common.free_ram_gib()
+
+
+def ram_floor_gib():
+    """The floor in GiB, read now from config/launch_ram_floors.json (no_new_local_work_gib, D-1470)."""
+    import launch_floors
+    return launch_floors.no_new_local_work_gib()[0]
+
+
+def ram_problem(ram=None):
+    """Why no helper may start now (free RAM under the floor, or unreadable), or None. Read live, never cached."""
+    try:
+        free = (ram or free_ram_gib)()
+    except Exception as exc:  # noqa: BLE001 - an unreadable RAM figure refuses
+        return 'free RAM cannot be read (%s)' % type(exc).__name__
+    floor = ram_floor_gib()
+    if free < floor:
+        return 'free RAM %.2f GiB is under the %.2f GiB floor (D-1470)' % (free, floor)
+    return None
+
+
 def now():
     return dt.datetime.now().astimezone().replace(microsecond=0)
 
@@ -207,7 +231,7 @@ def launch(stem, where):
     return proc.pid
 
 
-def start(name, runner=None, alive=None, processes=None, launcher=None):
+def start(name, runner=None, alive=None, processes=None, launcher=None, ram=None):
     """(exit code, lines). Refusals are recorded and return 1."""
     where = folder()
     try:
@@ -218,6 +242,9 @@ def start(name, runner=None, alive=None, processes=None, launcher=None):
             raise Refused('%s is not a file in role_starts' % name)
         if name not in allowed(where):
             raise Refused('%s is not on %s' % (name, ALLOW))
+        low = ram_problem(ram)
+        if low:
+            raise Refused(low)
         take_lock(where)
         try:
             ok, first = check_pass(path, runner)

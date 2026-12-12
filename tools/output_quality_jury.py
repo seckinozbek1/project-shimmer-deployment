@@ -10,7 +10,8 @@ verdicts choose, weight or correct no training data. It is told no model, run or
 own probability of yes against no as the first word of its answer, no threshold tuned; one that puts under half its
 probability on either word has not answered. The jury says yes when every juror does. Up to 20 more prompts show a reply with
 another document's reason: each juror's share of yes to them is reported (none belongs). A missing verdict, or one given to
-another text, stops the figures. `--ratings` is tools/output_quality_page.py's record of the operator's answers.
+another text, stops the figures. `--ratings` is tools/output_quality_page.py's record of the operator's answers: his first
+pass alone (D-1488); a review layer's approved items never enter the agreement, --approved-layer is refused here.
 """
 from __future__ import annotations
 
@@ -21,13 +22,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import output_quality_page as page  # noqa: E402
+import output_quality_review as review  # noqa: E402
 import output_quality_set as oqs  # noqa: E402
+import tier0_guidelines as guidelines  # noqa: E402
 
 SCHEMA = "output-quality-jury-report-v1"
 CONTROLS = 20
 OF_REASONS = ("reason_belongs", "reason_logical")       # no, unasked, where a reply gives no reason
 ENOUGH = 0.4                                            # the kappa under which a question is not measured
 ASKED = ("place", "reasonable", "makes_sense", "reason_belongs", "reason_logical")
+NO_RATINGS = "no operator ratings in the jury's form: kappa not computable"
 
 
 def form():
@@ -68,6 +72,7 @@ def cards(replies):
 
 
 def row(i, user, answers, **kw):
+    guidelines.refuse_rules(user, "judge")       # D-1497: the judges never see the learned rules
     return dict(kw, id=i, user=user, user_sha256=oqs.sha(user), answers=answers)
 
 
@@ -162,7 +167,10 @@ def share(values):
 
 def score(replies, rows, ratings=None):
     """Per question the jury's and each juror's share of yes over the whole held-out set. A reply that cannot be read is no on
-    every question; one that changed nothing is yes on all five where nothing was wrong, else no (the pre-registration)."""
+    every question; one that changed nothing is yes on all five where nothing was wrong, else no (the pre-registration).
+    `ratings`: his first pass alone; anything a review layer marked is refused (D-1488)."""
+    if ratings is not None:
+        review.first_pass_only(ratings)
     asked = prompts(replies)
     votes, control = (read_verdicts(x, rows) for x in (asked, controls(replies)))
     keys = oqs.key(held(replies))
@@ -231,7 +239,14 @@ def jsonl(path):
 
 
 def replies_of(path):
-    return {r["id"]: r["text"] for r in jsonl(path)}
+    """{id: text} of a replies file. Refused when any row is marked meaning_filtered (D-1537): the meaning check's filtered
+    outputs are never judged, so no jury figure is ever computed on them."""
+    rows = jsonl(path)
+    marked = [r.get("id") for r in rows if r.get("meaning_filtered")]
+    if marked:
+        raise review.Refused("refused: %d replies are meaning_filtered outputs (%s); the jury never judges them" % (
+            len(marked), ", ".join(map(str, marked[:3]))))
+    return {r["id"]: r["text"] for r in rows}
 
 
 def main(argv=None):
@@ -243,13 +258,26 @@ def main(argv=None):
             s.add_argument("--" + x, type=Path, required=True)
         if name == "score":
             s.add_argument("--ratings", type=Path)
+            s.add_argument("--approved-layer", type=Path, action="append", default=[],
+                           help="refused: the agreement with the jury reads his first pass alone (D-1488)")
     a = p.parse_args(argv)
     if a.out.exists():
         print("refused: the output file exists")
         return 2
     if a.what == "score":
-        ratings = json.loads(a.ratings.read_text(encoding="utf-8"))["ratings"] if a.ratings else None
-        value = score(replies_of(a.replies), jsonl(a.verdicts), ratings)
+        if a.approved_layer:
+            print("refused: the agreement with the jury reads his first pass alone, never an approved layer (D-1488)")
+            return 2
+        ratings = json.loads(a.ratings.read_text(encoding="utf-8")).get("ratings") if a.ratings else None
+        if ratings is None:
+            # The v2 page writes ratings_test_only (one verdict per change), never the jury's five questions per document;
+            # no mapping between the two is made up here.
+            print(NO_RATINGS)
+        try:
+            value = score(replies_of(a.replies), jsonl(a.verdicts), ratings)
+        except review.Refused as exc:
+            print(exc)
+            return 2
         for q in ASKED:
             line = "%s: %s" % (q, ", ".join("%s %.2f" % (s, v[q]) for s, v in value["shares"].items()))
             if ratings is not None:

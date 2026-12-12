@@ -66,7 +66,9 @@ NLINK_PROBE_BYTES = 1 << 20     # only files this large are asked for their link
 # A match starts only where a run of name characters starts: a run that fails from its start fails from every later
 # place in it, and trying each one made every 64-hex digest cost its length squared (over an hour a sweep, 10 Dec 2026).
 PATH_RE = re.compile(rb'(?:[A-Za-z]:|(?<![A-Za-z0-9_.@+=\-]))[\\/]{0,4}(?:[A-Za-z0-9_.@+=\-]+[\\/]{1,4})+[A-Za-z0-9_.@+=\-]+')
-FILE_RE = re.compile(rb'[A-Za-z_][A-Za-z0-9_\-]*(\.[A-Za-z][A-Za-z0-9]{0,7})?')   # a file name only with group 1
+# A file name is a name run with an extension. The run without one was matched and thrown away for every word of every
+# manifest (10 Dec 2026: most of the tokenising time); asking for the extension finds exactly the same names.
+FILE_RE = re.compile(rb'[A-Za-z_][A-Za-z0-9_\-]*\.[A-Za-z][A-Za-z0-9]{0,7}')
 DIGEST_RE = re.compile(rb'(?<![0-9A-Fa-f])[0-9a-fA-F]{64}(?![0-9A-Fa-f])')
 CHUNK = 1 << 20
 DEVICE_NAMES = {'nul', 'con', 'prn', 'aux'} | {'com%d' % n for n in range(1, 10)} | {'lpt%d' % n for n in range(1, 10)}
@@ -82,7 +84,8 @@ class SweepError(RuntimeError):
 def norm(path):
     """One spelling for comparing paths: forward slashes, no repeated slash, lower case."""
     text = str(path).replace('\\', '/')
-    text = re.sub(r'/{2,}', '/', text)
+    if '//' in text:
+        text = re.sub(r'/{2,}', '/', text)
     if text.startswith('./'):
         text = text[2:]
     return text.rstrip('/').lower() if len(text) > 1 else text.lower()
@@ -133,18 +136,40 @@ def rel_of(root, path):
     return norm(os.path.relpath(str(path), str(root)))
 
 
-def match_kind(cfg, rel, name, is_dir):
-    """The declared kind that matches this entry, or None. `rel` is the root-relative normalised path."""
+_COMPILED = {}
+
+
+def compile_globs(globs):
+    """One matcher for a list of globs, case-insensitive on the lower-cased name (the same rule as fnmatch.fnmatch
+    on a name without a separator), compiled once: fnmatch per entry per glob cost most of a sweep (12 Dec 2026)."""
+    parts = [fnmatch.translate(g.lower()) for g in globs]
+    rx = re.compile('|'.join(parts)) if parts else None
+    return (lambda lname: bool(rx and rx.match(lname))) if rx else (lambda lname: False)
+
+
+def _kinds_compiled(cfg):
+    key = id(cfg)
+    hit = _COMPILED.get(key)
+    if hit is not None and hit[0] is cfg:
+        return hit[1]
+    rows = []
     for kind in cfg['kinds']:
         if kind.get('report_only') or kind['type'] not in ('dir', 'file'):
             continue
-        if (kind['type'] == 'dir') != bool(is_dir):
+        under = tuple(u.lower().rstrip('/') for u in (kind.get('under') or []))
+        rows.append((kind, kind['type'] == 'dir', compile_globs([kind['name_glob']] + list(kind.get('also_name_globs', []))),
+                     under))
+    _COMPILED[key] = (cfg, rows)
+    return rows
+
+
+def match_kind(cfg, rel, name, is_dir):
+    """The declared kind that matches this entry, or None. `rel` is the root-relative normalised path."""
+    lname = name.lower()
+    for kind, kind_is_dir, matcher, under in _kinds_compiled(cfg):
+        if kind_is_dir != bool(is_dir) or not matcher(lname):
             continue
-        globs = [kind['name_glob']] + list(kind.get('also_name_globs', []))
-        if not any(fnmatch.fnmatch(name.lower(), g.lower()) for g in globs):
-            continue
-        under = kind.get('under')
-        if under and not any(rel == u or rel.startswith(u.lower().rstrip('/') + '/') for u in under):
+        if under and not any(rel == u or rel.startswith(u + '/') for u in under):
             continue
         return kind
     return None
@@ -168,14 +193,53 @@ class Scan:
 
 
 def _no_descend(cfg, name):
-    return any(fnmatch.fnmatch(name.lower(), g.lower()) for g in cfg['no_descend_names'])
+    return _no_descend_matcher(cfg)(name.lower())
+
+
+def _no_descend_matcher(cfg):
+    key = ('no_descend', id(cfg))
+    hit = _COMPILED.get(key)
+    if hit is None or hit[0] is not cfg:
+        hit = (cfg, compile_globs(cfg['no_descend_names']))
+        _COMPILED[key] = hit
+    return hit[1]
+
+
+def entry_is_link(entry):
+    """is_link for a directory entry, answered from the listing itself (no call per entry; on this laptop each
+    islink and lstat took 0.3 ms and a sweep makes millions of them). Same rule: a symlink or a junction."""
+    try:
+        if entry.is_symlink():
+            return True
+        junction = getattr(entry, 'is_junction', None)
+        if junction is not None:
+            return bool(junction())
+        return is_link(entry.path)
+    except OSError:
+        return True
 
 
 def _walk_all(folder):
-    for base, dirs, files in os.walk(folder, followlinks=False):
-        dirs[:] = [d for d in dirs if not is_link(os.path.join(base, d))]
-        for name in files:
-            yield os.path.join(base, name)
+    stack = [folder]
+    while stack:
+        top = stack.pop()
+        try:
+            with os.scandir(top) as it:
+                entries = list(it)
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                if entry_is_link(entry):
+                    if not entry.is_dir():        # a linked file is listed, as os.walk listed it; a linked folder is not entered
+                        yield entry.path
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    stack.append(entry.path)
+                else:
+                    yield entry.path
+            except OSError:
+                continue
 
 
 def scan_tree(root, cfg):
@@ -183,11 +247,12 @@ def scan_tree(root, cfg):
     its direct entries are read, and a `batch` folder is entered); links are never followed or matched."""
     scan = Scan()
     markers = {m.lower() for m in cfg['sealed_markers']}
-    ref_files = cfg['reference_file_globs']
-    ref_dirs = cfg['reference_dir_globs']
-    stack = [str(root)]
+    ref_file_match = compile_globs(cfg['reference_file_globs'])
+    ref_dir_match = compile_globs(cfg['reference_dir_globs'])
+    no_descend = _no_descend_matcher(cfg)
+    stack = [(str(root), '')]
     while stack:
-        folder = stack.pop()
+        folder, folder_rel = stack.pop()
         try:
             with os.scandir(folder) as it:
                 entries = list(it)
@@ -198,13 +263,14 @@ def scan_tree(root, cfg):
         if sealed:
             scan.bundle_dirs.append(folder)
         for entry in entries:
-            if is_link(entry.path) or entry.name.split('.')[0].lower() in DEVICE_NAMES:
+            lname = entry.name.lower()
+            if entry_is_link(entry) or lname.split('.')[0] in DEVICE_NAMES:
                 continue
             is_dir = entry.is_dir(follow_symlinks=False)
-            rel = rel_of(root, entry.path)
-            if is_dir and any(fnmatch.fnmatch(entry.name.lower(), g.lower()) for g in ref_dirs):
+            rel = (folder_rel + '/' + lname) if folder_rel else lname
+            if is_dir and ref_dir_match(lname):
                 scan.reference_files.extend(_walk_all(entry.path))
-            if not is_dir and any(fnmatch.fnmatch(entry.name.lower(), g.lower()) for g in ref_files):
+            if not is_dir and ref_file_match(lname):
                 scan.reference_files.append(entry.path)
             kind = match_kind(cfg, rel, entry.name, is_dir)
             if kind is not None:
@@ -213,17 +279,31 @@ def scan_tree(root, cfg):
                     scan.bundle_dirs.append(entry.path)     # a candidate folder may itself be a launch's bundle
                 continue
             if is_dir:
-                if _no_descend(cfg, entry.name):
+                if no_descend(lname):
                     continue
-                if sealed and entry.name.lower() != 'batch':
+                if sealed and lname != 'batch':
                     continue
-                stack.append(entry.path)
+                stack.append((entry.path, rel))
     return scan
 
 
 # ----------------------------------------------------------------------------------------- reference index
 
 _NO_NAMES = frozenset()
+
+
+def _plain_part(part):
+    return bool(part) and part not in ('.', '..') and '~' not in part and ':' not in part and part[-1] not in '. '
+
+
+def surely_missing(names, text):
+    """True only when `text` (relative, normalised) cannot exist under the folder whose names are `names`: its first
+    part is not among them and it is spelled plainly. Everything else is left to Index.exists."""
+    if names is None or '/./' in text or '/../' in text:
+        return False
+    first = text.split('/', 1)[0]
+    return _plain_part(first) and first not in names
+GONE_CAP = 600000
 
 
 class Index:
@@ -238,7 +318,11 @@ class Index:
         self.skipped = []
         self.existing = set()
         self.files_read = 0
+        self.contents = {}           # (sha1, size) of a reference file -> its names, for byte-identical copies
+        self.content_budget = 3000000  # most names kept in `contents` (memory bound)
         self._dirs = {}              # parent folder -> its lower-case names (G-20261121-0640, open item 183)
+        self._gone = set()           # folders known missing, kept up to GONE_CAP of them (memory bound)
+        self._plain = {}             # folder -> whether it is spelled plainly (see listing)
 
     def exists(self, text):
         """os.path.lexists(text), answered from one cached listing of the parent folder. A spelling Windows
@@ -260,12 +344,16 @@ class Index:
         names = self._dirs.get(folder, False)
         if names is not False:
             return names
+        if folder in self._gone:           # a missing folder asked again: no walk up its parents
+            return _NO_NAMES
         parent, _, name = folder.rpartition('/')
         plain = (parent and name and not parent.endswith(':') and name not in ('.', '..') and name[-1] not in '. '
                  and '~' not in name and ':' not in name)
         above = self._names(parent) if plain else None
         if above is not None and name not in above:
-            return _NO_NAMES               # not kept: millions of missing folders would fill the memory
+            if len(self._gone) < GONE_CAP:     # beyond the cap a missing folder is walked up each time, as before
+                self._gone.add(folder)
+            return _NO_NAMES
         try:
             names = {n.lower() for n in os.listdir(folder)}
         except (FileNotFoundError, NotADirectoryError):
@@ -274,6 +362,16 @@ class Index:
             names = None
         self._dirs[folder] = names
         return names
+
+    def listing(self, folder):
+        """The folder's lower-case names when it is spelled plainly (every part an ordinary name), else None: a
+        spelling Windows rewrites is left to os.path.lexists, as in exists()."""
+        ok = self._plain.get(folder)
+        if ok is None:
+            parts = folder.split('/')
+            ok = all(_plain_part(p) for p in parts[1:]) and (_plain_part(parts[0]) or bool(re.match(r'^[a-z]:$', parts[0])))
+            self._plain[folder] = ok
+        return self._names(folder) if ok else None
 
     def finish(self, root):
         self.sorted = sorted(self.paths)
@@ -287,8 +385,7 @@ def _tokens(data):
     for m in PATH_RE.finditer(data):
         yield m.group(0), True
     for m in FILE_RE.finditer(data):
-        if m.group(1):
-            yield m.group(0), False
+        yield m.group(0), False
 
 
 def read_reference_file(index, root, path, cfg):
@@ -308,36 +405,55 @@ def read_reference_file(index, root, path, cfg):
         return
     base = norm(os.path.dirname(path))
     top = norm(root)
-    local, seen = set(), set()
     try:
         with open(path, 'rb') as stream:
-            tail = b''
-            while True:
-                block = stream.read(CHUNK)
-                if not block:
-                    break
-                data = tail + block
-                for m in DIGEST_RE.finditer(data):
-                    index.digests.add(m.group(0).decode('ascii').lower())
-                for found in _tokens(data):
-                    if found in seen:          # a manifest repeats its paths many times
-                        continue
-                    seen.add(found)
-                    token, has_sep = found
-                    text = norm(token.decode('ascii', 'ignore').replace('\\', '/'))
-                    if not text:
-                        continue
-                    if re.match(r'^[a-z]:/', text):
-                        local.add(text)
-                    else:
-                        local.add(base + '/' + text)
-                        if has_sep:
-                            local.add(top + '/' + text)
-                tail = data[-OVERLAP:]
+            whole = stream.read()          # at most reference_max_bytes
         index.files_read += 1
     except OSError as exc:
         index.errors.append('%s: %s' % (path, type(exc).__name__))
         return
+    # Run folders hold many byte-identical manifests (one 3 MB manifest 295 times, 10 Dec 2026): the tokens of one
+    # content are read once. The names that do not depend on the folder (drive paths, and the root-relative form)
+    # were already tested when the content was first read, so a copy tests only its own folder's names.
+    key = (hashlib.sha1(whole).digest(), len(whole))
+    cached = index.contents.get(key)
+    if cached is None:
+        absolute, relative = set(), set()
+        seen = set()
+        for start in range(0, max(len(whole), 1), CHUNK):
+            data = whole[max(start - OVERLAP, 0):start + CHUNK]     # the block and the tail of the one before
+            for m in DIGEST_RE.finditer(data):
+                index.digests.add(m.group(0).decode('ascii').lower())
+            for found in _tokens(data):
+                if found in seen:          # a manifest repeats its paths many times
+                    continue
+                seen.add(found)
+                token, has_sep = found
+                text = norm(token.decode('ascii', 'ignore').replace('\\', '/'))
+                if not text:
+                    continue
+                if re.match(r'^[a-z]:/', text):
+                    absolute.add(text)
+                else:
+                    relative.add((text, has_sep))
+        cached = (sorted(absolute), sorted(relative))
+        if index.content_budget >= len(absolute) + len(relative):
+            index.content_budget -= len(absolute) + len(relative)
+            index.contents[key] = cached
+        fresh = True
+    else:
+        fresh = False
+    absolute, relative = cached
+    local = set()
+    if fresh:
+        local.update(absolute)
+    base_names = index.listing(base)     # most names of a manifest are not in its folder: one lookup says so
+    top_names = index.listing(top) if fresh else None
+    for text, has_sep in relative:
+        if not surely_missing(base_names, text):
+            local.add(base + '/' + text)
+        if fresh and has_sep and not surely_missing(top_names, text):
+            local.add(top + '/' + text)
     for text in local:       # only a path that exists can be a candidate or be removed: keep those
         if text in index.paths:
             continue
@@ -386,34 +502,52 @@ def contents_of(path):
     out = Contents()
     p = str(path)
     if os.path.isfile(p):
-        walker = [(os.path.dirname(p), [], [os.path.basename(p)])]
+        folders, single = [], p
     else:
-        walker = os.walk(p, followlinks=False)
-    for base, dirs, files in walker:
-        dirs[:] = [d for d in dirs if not is_link(os.path.join(base, d))]
-        for d in dirs:
-            out.names.add(d.lower())
-        for name in files:
-            full = os.path.join(base, name)
-            out.names.add(name.lower())
-            if is_link(full):
-                continue
+        folders, single = [p], None
+    if single is not None:
+        _count_file(out, single, os.path.basename(single), None)
+    while folders:
+        top = folders.pop()
+        try:
+            with os.scandir(top) as it:
+                entries = list(it)
+        except OSError:
+            continue
+        for entry in entries:
             try:
-                st = os.lstat(full)
+                if entry_is_link(entry):
+                    if not entry.is_dir():
+                        out.names.add(entry.name.lower())   # a linked file: its name counts, it is not counted
+                    continue
+                if entry.is_dir(follow_symlinks=False):
+                    out.names.add(entry.name.lower())
+                    folders.append(entry.path)
+                else:
+                    _count_file(out, entry.path, entry.name, entry)
             except OSError:
                 continue
-            out.files += 1
-            out.logical += st.st_size
-            nlink = 1
-            if st.st_size >= NLINK_PROBE_BYTES:
-                nlink = getattr(st, 'st_nlink', 1) or 1
-            if nlink <= 1:
-                out.freed += st.st_size
-                if st.st_size > HASH_FILE_CAP:
-                    out.oversize.append(full)
-                else:
-                    out.hash_files.append((full, st.st_size))
     return out
+
+
+def _count_file(out, full, name, entry):
+    out.names.add(name.lower())
+    try:
+        st = entry.stat(follow_symlinks=False) if entry is not None else os.lstat(full)
+        size = st.st_size
+        nlink = 1
+        if size >= NLINK_PROBE_BYTES:       # only big files are asked for their real link count
+            nlink = getattr(os.lstat(full), 'st_nlink', 1) or 1
+    except OSError:
+        return
+    out.files += 1
+    out.logical += size
+    if nlink <= 1:
+        out.freed += size
+        if size > HASH_FILE_CAP:
+            out.oversize.append(full)
+        else:
+            out.hash_files.append((full, size))
 
 
 def sha256_of(path):
@@ -511,13 +645,16 @@ def reload_open(ctx):
 
 
 def make_context(root, cfg, ledger, scan=None):
+    t0 = time.time()
     scan = scan or scan_tree(root, cfg)
+    t1 = time.time()
     files, dirs = tracked_sets(root)
     rows, ok = read_ledger(ledger)
     index = build_index(root, scan.reference_files, cfg)
     ctx = Context(root, cfg, files, dirs, open_run_folders(rows, scan.bundle_dirs), index, ok)
     ctx.scan = scan
     ctx.ledger = ledger
+    ctx.timings = {'scan_s': round(t1 - t0, 1), 'index_s': round(time.time() - t1, 1)}
     return ctx
 
 
@@ -821,6 +958,7 @@ def sweep(root, cfg, ledger, log_path, apply, scan=None, ctx=None, clock=now_utc
     before = free(root)
     ctx = ctx or make_context(root, cfg, ledger, scan)
     scan = ctx.scan
+    plan_start = time.time()
     plan, kept = [], []
     for cand in scan.candidates:
         contents = contents_of(cand.path)
@@ -832,6 +970,7 @@ def sweep(root, cfg, ledger, log_path, apply, scan=None, ctx=None, clock=now_utc
               'post_check_missing': [], 'index_errors': list(ctx.index.errors) + list(scan.errors),
               'index_paths': len(ctx.index.paths), 'index_digests': len(ctx.index.digests),
               'worktrees': worktree_report(root, cfg)}
+    result['timings'] = dict(getattr(ctx, 'timings', {}), plan_s=round(time.time() - plan_start, 1))
     if not apply:
         result['free_after'] = before
         return result
@@ -903,6 +1042,7 @@ def main(argv=None):
     parser.add_argument('--top', type=int, default=12)
     parser.add_argument('--inventory', action='store_true', help='also list the largest kept folders under external/ and output/')
     args = parser.parse_args(argv)
+    started = time.time()
     try:
         main_checkout = main_root()
         root = Path(args.root).resolve() if args.root else main_checkout
@@ -954,6 +1094,16 @@ def main(argv=None):
         for size, name in inventory(root, top=args.top):
             print('  kept (matched by no kind) %9.2f GiB %s' % (size / GIB, name))
     print(summary_line(result, args.apply))
+    print('  seconds: %s, total %.1f' % (result['timings'], time.time() - started))
+    try:             # the trace of the run: what it took, phase by phase (a script can read it)
+        last = private / 'disk_sweep_last.json'
+        last.write_text(json.dumps({'time': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                                    'mode': 'apply' if args.apply else 'dry-run', 'seconds_total': round(time.time() - started, 1),
+                                    **result['timings'], 'candidates': len(result['plan']) + len(result['refused']),
+                                    'index_paths': result['index_paths'], 'exit': 3 if result['post_check_missing'] else 0},
+                                   indent=1) + '\n', encoding='utf-8', newline='\n')
+    except OSError:
+        pass
     if result['post_check_missing']:
         print('POST-CHECK FAILED: %d indexed paths no longer exist, first: %s' % (
             len(result['post_check_missing']), result['post_check_missing'][0]))

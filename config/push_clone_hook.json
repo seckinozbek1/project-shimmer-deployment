@@ -1,0 +1,7 @@
+{
+ "version": 1,
+ "decision": "G-20261212-1300 item 8: the push clone's pre-push hook is installed from tools/loop/install_push_clone_hook.py and pinned by its SHA-256",
+ "push_clone": "../shimmer-push-clone",
+ "hook_sha256": "7a79da798bec990b4c9961c11b3e055a240edb9235413e5826c855b82f579898",
+ "why": "push_clone is relative to the main checkout and resolved at run time. hook_sha256 is written by the installer (install) and read by verify; null means the hook has not been installed yet, which verify reports as a failure. The pin covers only the wrapper file."
+}

@@ -423,7 +423,7 @@ def check_form4(m):
     near = ogl.shingles(t4, 8) - ogl.shingles(t3, 8)
     return f3 == m._read("prompt.json") and f4["in_use"] is False and t4.startswith(head) and t4.endswith(t3[len(head):]) \
         and t4.count("{text}") == 1 and len(t4) > len(t3) and not any(near & ogl.shingles(d, 8) for d in docs) \
-        and stops(lambda: m.form(5), "no reply form")
+        and stops(lambda: m.form(5), "form 5 is off") and stops(lambda: m.form(6), "no reply form")
 
 
 # ---- the reasons ------------------------------------------------------------------------------------------------

@@ -14,17 +14,14 @@
     record) is newer than that decision or result; a missing record, an older one, or one over 24 hours old
     alerts "issue sweep due". The sweep record is a local file; nothing is fetched for it.
 (2) Commits: those on the lead tip (HEAD of the main checkout) on no backup-private ref
-    (`git log HEAD --not --remotes=backup-private`) alert once one is over 2 hours old; the commit of the newest
-    green gate (an external/s05/ROUTE_GATE_*/<folder>/evidence/result.json of arm G with execution integrity passed,
-    no failing and no unexpected check, its commit read from evidence/gate/git_checkout.json beside it) that is not
-    on origin/main (`git merge-base --is-ancestor --end-of-options <commit> refs/remotes/origin/main`, the commit
-    first checked as 7 to 40 hex digits) alerts once the gate result
-    is over 1 hour old. The gate commit is the one the instance built from the bound tree and is never in the
-    local repository, and the public main is an export (tools/loop/export_public_tree.py), so the gate also counts
-    as pushed when its bound source commit (the gate folder's launch.py COMMIT) is named as exported in
-    PUSH_RECORD.md ("snapshot commit of loop <id>") or an export report (export_*.json, source_commit), or when
-    an exported commit's tree equals the gate's tree (git_checkout.json tree). The private check reads only refs/remotes/backup-private/*, the public check only
-    refs/remotes/origin/main; nothing is fetched or pushed (the local remote-tracking refs are what is read).
+    (`git log HEAD --not --remotes=backup-private`) alert once one is over 2 hours old. The public state is read
+    from what is real (G-20261212-1300 item 1; the Lambda gate folders it used to read are gone and it logged ok
+    while blind): the last push time is the newest dated heading of docs/loop/private/PUSH_RECORD.md, the newest
+    "snapshot commit of lead <sha>" line names the lead commit last exported, and the push clone's local
+    refs/remotes/origin/main (clone path in config/sync_watch.json, relative to the main checkout) is read; a tip
+    commit older than the last push in the record by over 3 hours (clone_older_tolerance_hours) alerts. Lead commits since that snapshot
+    (`git log <sha>..HEAD`) that wait over 24 hours alert, and so does any source that cannot be read (the result is
+    then "alert", never "ok"). Local refs only; nothing is fetched or pushed.
 
 Each run writes one trace line (mechanism sync_watch) to docs/loop/private/mechanism_trace.jsonl.
 """
@@ -48,7 +45,6 @@ ISSUE_GRACE_MIN = 60
 SWEEP_RECORD = 'issue_sweep.json'     # written by tools/loop/issue_sweep.py record at the end of a full sweep
 SWEEP_STALE_H = 24
 BACKUP_LATE_H = 2
-ORIGIN_LATE_H = 1
 BACKUP_REFS = '--remotes=backup-private'
 ORIGIN_MAIN = 'refs/remotes/origin/main'
 DECISION = re.compile(r'^## (D-\d+)\b')
@@ -184,106 +180,105 @@ def backup_check(main, now, runner):
     return {'unbacked': len(commits), 'late': late}
 
 
-def green(result):
-    return (result.get('arm') == 'G' and result.get('execution_integrity_passed') is True
-            and not result.get('failing') and not result.get('unexpected'))
+PUSH_HEADING = re.compile(r'^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) ?([+-]\d{2}:?\d{2})')
+SNAPSHOT_OF_LEAD = re.compile(r'snapshot commit of lead ([0-9a-f]{7,40})\b')
+CONFIG = Path(__file__).resolve().parents[2] / 'config' / 'sync_watch.json'
 
 
-def bound_commit(folder):
-    """The gate folder's bound source commit: launch.py's COMMIT, read as a literal (never run); None if absent."""
-    import ast
+def load_config(path=None):
+    """config/sync_watch.json of this file's own tree as a dict, or None when it cannot be read."""
     try:
-        tree = ast.parse((Path(folder) / 'launch.py').read_text(encoding='utf-8'))
-    except (OSError, SyntaxError, ValueError):
+        body = json.loads(Path(path or CONFIG).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
         return None
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'COMMIT' for t in node.targets):
+    return body if isinstance(body, dict) else None
+
+
+def push_record_state(text):
+    """(time of the newest dated heading, the newest "snapshot commit of lead <sha>" sha) of PUSH_RECORD.md text.
+    "Newest" is by heading time, never by position. Either is None when absent."""
+    sections, current = [], None
+    for line in text.splitlines():
+        m = PUSH_HEADING.match(line)
+        if m:
             try:
-                value = ast.literal_eval(node.value)
+                current = [_time(m.group(1), m.group(2).replace(':', '')), None]
             except ValueError:
-                return None
-            return value if isinstance(value, str) and COMMIT.fullmatch(value) else None
-    return None
+                current = None
+                continue
+            sections.append(current)
+        elif current is not None:
+            found = SNAPSHOT_OF_LEAD.findall(line)
+            if found:
+                current[1] = found[-1]
+    if not sections:
+        return None, None
+    last_push = max(s[0] for s in sections)
+    withsha = [s for s in sections if s[1]]
+    return last_push, (max(withsha, key=lambda s: s[0])[1] if withsha else None)
 
 
-def newest_green_gate(root):
-    """(mtime, gate commit, where, gate tree, bound source commit) of the newest green gate, or None. The gate
-    commit is the one the instance built from the bound tree (evidence/gate/git_checkout.json); it is never in the
-    local repository, so the bound source commit and the tree are what an export can be matched by."""
-    found = []
-    for path in Path(root).glob('ROUTE_GATE_*/*/evidence/result.json'):
-        try:
-            result = json.loads(path.read_text(encoding='utf-8'))
-            checkout = json.loads((path.parent / 'gate' / 'git_checkout.json').read_text(encoding='utf-8'))
-            commit = checkout['commit']
-        except (OSError, ValueError, KeyError):
-            continue
-        if green(result):
-            tree = checkout.get('tree') if isinstance(checkout.get('tree'), str) and COMMIT.fullmatch(checkout['tree']) else None
-            found.append((path.stat().st_mtime, commit, str(path.relative_to(root)), tree, bound_commit(path.parents[2])))
-    return max(found) if found else None
+def origin_check(main, now, runner, private=None, config=None):
+    """The real public state, local files and refs only (G-20261212-1300 item 1): the last push time and the
+    newest exported lead snapshot from PUSH_RECORD.md, and the push clone's local origin/main. Alerts when lead
+    commits since that snapshot wait over lead_commits_late_hours, or when any source cannot be read."""
+    cfg = config if config is not None else load_config()
+    if not cfg or not cfg.get('push_clone') or not cfg.get('push_record'):
+        return {'late': None, 'errors': ['config/sync_watch.json unreadable or incomplete']}
+    errors = []
+    hours = cfg.get('lead_commits_late_hours', 24)
+    record = Path(main) / cfg['push_record']
+    if private is not None:
+        record = Path(private) / Path(cfg['push_record']).name
+    try:
+        text = record.read_text(encoding='utf-8')
+    except OSError:
+        text = None
+        errors.append('push record unreadable')
+    last_push, snapshot = push_record_state(text) if text is not None else (None, None)
+    if text is not None and last_push is None:
+        errors.append('push record has no dated heading')
+    if text is not None and snapshot is None:
+        errors.append('push record names no snapshot commit of lead')
+    ref = cfg.get('push_clone_ref') or ORIGIN_MAIN
+    clone = Path(cfg['push_clone'])
+    if not clone.is_absolute():      # relative to the main checkout, resolved at run time (no personal path in the config)
+        clone = (Path(main) / clone).resolve()
+    rc, out = runner(['git', '-C', str(clone), 'log', '-1', '--format=%H %ct', ref, '--'])
+    clone_tip, clone_time = None, None
+    parts = out.split() if rc == 0 else []
+    if len(parts) == 2 and COMMIT.fullmatch(parts[0]) and parts[1].isdigit():
+        clone_tip, clone_time = parts[0], dt.datetime.fromtimestamp(int(parts[1]), dt.timezone.utc)
+    else:
+        errors.append('push clone ref %s unreadable' % ref)
+    waiting, oldest_h = None, None
+    if snapshot and COMMIT.fullmatch(snapshot):
+        rc, out = runner(['git', '-C', str(main), 'log', '--format=%H %ct', '-n', '2000', '--end-of-options',
+                          '%s..HEAD' % snapshot])
+        if rc != 0:
+            errors.append('lead log since snapshot %s unreadable' % snapshot[:12])
+        else:
+            times = [int(p[1]) for p in (l.split() for l in out.splitlines()) if len(p) == 2 and p[1].isdigit()]
+            waiting = len(times)
+            oldest_h = round((now.timestamp() - min(times)) / 3600, 2) if times else 0.0
+    late = bool(oldest_h is not None and oldest_h > hours)
+    tolerance = cfg.get('clone_older_tolerance_hours', 3)
+    clone_older = bool(clone_time and last_push and (last_push - clone_time).total_seconds() > tolerance * 3600)
+    return {'last_push': last_push.isoformat() if last_push else None, 'snapshot_of_lead': snapshot,
+            'push_clone_tip': clone_tip, 'push_clone_tip_time': clone_time.isoformat() if clone_time else None,
+            'late_hours': hours, 'clone_older': clone_older, 'clone_tolerance_h': tolerance, 'lead_commits_waiting': waiting, 'oldest_waiting_h': oldest_h, 'late': late, 'errors': errors}
 
 
-# The export tool (tools/loop/export_public_tree.py) publishes a source commit's tree as one public commit, so the
-# public main never holds the loop's own commits. What was exported is read from the records it leaves: the
-# PUSH_RECORD.md entry's "snapshot commit of loop <id>" and any export report (export_*.json, its source_commit)
-# in the private folder.
-EXPORTED_OF = re.compile(r'snapshot commit of loop ([0-9a-f]{7,40})\b')
-
-
-def exported_sources(private):
-    found = set(EXPORTED_OF.findall(_read(Path(private) / 'PUSH_RECORD.md')))
-    for report in sorted(Path(private).glob('export_*.json')):
-        try:
-            value = json.loads(report.read_text(encoding='utf-8')).get('source_commit')
-        except (OSError, ValueError, AttributeError):
-            continue
-        if isinstance(value, str):
-            found.add(value)
-    return sorted(c for c in found if COMMIT.fullmatch(c))
-
-
-def exported_match(main, tree, bound, exported, runner):
-    """Why the gate counts as pushed through an export, or None: its bound source commit is an exported one, or
-    an exported commit's tree equals the gate's tree."""
-    for c in exported:
-        if bound and (c.startswith(bound) or bound.startswith(c)):
-            return 'bound source commit %s was exported (PUSH_RECORD.md or an export report)' % bound
-    if tree:
-        for c in exported:
-            rc, out = runner(['git', '-C', str(main), 'rev-parse', '--verify', '--quiet', c + '^{tree}'])
-            if rc == 0 and out.strip() == tree:
-                return 'the gate tree %s is the tree of exported commit %s' % (tree[:12], c)
-    return None
-
-
-def origin_check(main, root, now, runner, private=None):
-    gate = newest_green_gate(root)
-    if gate is None:
-        return {'late': None, 'note': 'no green gate result found'}
-    mtime, commit, where, tree, bound = gate
-    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
-        return {'late': None, 'gate': where, 'error': 'the gate commit is not 7 to 40 hex digits; git not called'}
-    rc, _ = runner(['git', '-C', str(main), 'merge-base', '--is-ancestor', '--end-of-options', commit, ORIGIN_MAIN])
-    age_h = (now.timestamp() - mtime) / 3600
-    on_origin = rc == 0
-    exported = None if on_origin else exported_match(main, tree, bound, exported_sources(private or mc.PRIVATE), runner)
-    pushed = on_origin or bool(exported)
-    return {'gate': where, 'commit': commit, 'bound_commit': bound, 'on_origin_main': on_origin, 'exported': exported,
-            'age_h': round(age_h, 2), 'late': commit if not pushed and age_h > ORIGIN_LATE_H else None}
-
-
-def check(now=None, main=None, private=None, root=None, runner=None):
+def check(now=None, main=None, private=None, runner=None, config=None):
     """Both checks, the alerts, and one trace line; returns the trace line's details."""
     now = now or mc.now()
     main = Path(main or mc.MAIN)
     private = Path(private or mc.PRIVATE)
-    root = Path(root or main / 'external' / 's05')
     runner = runner or run
     issues = issue_check(main, private, now, runner)
     sweep = sweep_check(main, private, now)
     backup = backup_check(main, now, runner)
-    origin = origin_check(main, root, now, runner, private)
+    origin = origin_check(main, now, runner, private, config)
     if issues.get('due'):
         mc.alert('sync:issue:%s' % issues['due'], 'issue update due: %s (written %s; newest issue update %s).'
                  % (issues['due'], issues['event_time'][:16].replace('T', ' '), issues['newest_issue_update']))
@@ -296,10 +291,19 @@ def check(now=None, main=None, private=None, root=None, runner=None):
                  'for over %d hours: %d (oldest late %s). Run tools/loop/backup_private.py.'
                  % (BACKUP_LATE_H, len(backup['late']), backup['late'][-1][:12]))
     if origin.get('late'):
-        mc.alert('sync:origin:%s' % origin['late'][:12], 'The green gate commit %s (%s) is not on origin/main %.1f '
-                 'hours after its gate; push it through the pre-push scan when the operator says to push.'
-                 % (origin['late'][:12], origin['gate'], origin['age_h']))
-    result = 'alert' if issues.get('due') or sweep.get('due') or backup.get('late') or origin.get('late') else 'ok'
+        mc.alert('sync:origin:late:%s' % origin['snapshot_of_lead'][:12], '%d lead commits since the last public '
+                 'snapshot (lead %s, last push %s) wait over %d hours, the oldest %.1f hours; push through the '
+                 'pre-push scan when the operator says to push.' % (origin['lead_commits_waiting'],
+                 origin['snapshot_of_lead'][:12], origin['last_push'], origin['late_hours'], origin['oldest_waiting_h']))
+    if origin.get('clone_older'):
+        mc.alert('sync:origin:clone_older:%s' % origin['last_push'], 'The push clone\'s origin/main tip (%s, committed %s) is '
+                 'older than the last push in PUSH_RECORD.md (%s) by more than %d hours: the record and the clone '
+                 'disagree.' % (origin['push_clone_tip'][:12], origin['push_clone_tip_time'], origin['last_push'],
+                                origin['clone_tolerance_h']))
+    if origin.get('errors'):
+        mc.alert('sync:origin:blind:%s' % ';'.join(origin['errors']), 'public state unreadable, so not checked: %s.'
+                 % '; '.join(origin['errors']))
+    result = 'alert' if issues.get('due') or sweep.get('due') or backup.get('late') or origin.get('late') or origin.get('clone_older') or origin.get('errors') else 'ok'
     details = {'issues': issues, 'issue_sweep': sweep, 'backup_private': backup, 'origin_main': origin}
     mc.trace(NAME, result, **details)
     return dict(details, result=result)

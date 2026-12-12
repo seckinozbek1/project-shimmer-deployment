@@ -66,7 +66,16 @@ EVENT_RULES = (('Application', 'Application Error', 1000, True),
                ('System', 'Microsoft-Windows-Kernel-Power', 41, False),
                ('System', 'EventLog', 6006, False),
                ('System', 'EventLog', 6008, False),
-               ('System', 'User32', 1074, False))
+               ('System', 'User32', 1074, False),
+               ('System', 'Microsoft-Windows-WER-SystemErrorReporting', 1001, False),   # the bugcheck line after a blue screen
+               ('System', 'Display', 4101, False))                                     # the graphics driver stopped and recovered
+# G-20261212-1300 item 9b: the 12:43 pull came back empty because the Application log's 300-line cap was filled by
+# Windows Error Reporting 1001 lines and the ones kept had to name claude.exe, so the machine's own crash reports were
+# dropped. A 1001 whose text names one of these buckets is a system crash record and is kept without naming claude.exe.
+SYSTEM_CRASH_BUCKETS = ('Event Name: BlueScreen', 'Event Name: LiveKernelEvent')
+PER_ID_MAX = 100
+ALWAYS_KEPT = (41, 1074, 6006, 6008)   # reboot and power lines are few and decisive: kept whatever the cap
+MAX_KEPT = 40                    # the newest this many event lines go to one trace line
 
 
 def processes():
@@ -201,19 +210,21 @@ def _when(text):
 
 def event_script(start):
     """The PowerShell text: Get-WinEvent filtered by log, id and start time; JSON {events, errors} on stdout."""
-    ids = {}
+    pairs = []
     for log, _provider, number, _claude in EVENT_RULES:
-        ids.setdefault(log, []).append(str(number))
-    filters = ','.join("@{LogName='%s';Id=%s;StartTime=$s}" % (log, ','.join(numbers)) for log, numbers in ids.items())
+        if (log, number) not in pairs:
+            pairs.append((log, number))
+    # one query per log and id: a flood of one id (1001) can no longer use up the cap of the others
+    filters = ','.join("@{LogName='%s';Id=%d;StartTime=$s}" % pair for pair in pairs)
     return ("[Console]::OutputEncoding=[Text.Encoding]::UTF8;$s=[datetime]::Parse('%s');$ev=@();$er=@();"
             "foreach($f in @(%s)){$e=$null;"
-            "$ev+=@(Get-WinEvent -FilterHashtable $f -MaxEvents 300 -ErrorAction SilentlyContinue -ErrorVariable e|"
+            "$ev+=@(Get-WinEvent -FilterHashtable $f -MaxEvents %d -ErrorAction SilentlyContinue -ErrorVariable e|"
             "ForEach-Object{$m=[string]$_.Message;if($m.Length -gt 4000){$m=$m.Substring(0,4000)};"
             "[pscustomobject]@{time=$_.TimeCreated.ToString('o');log=$_.LogName;id=$_.Id;provider=$_.ProviderName;"
             "message=$m}});"
             "foreach($x in @($e)){if($x -and $x.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*'){"
             "$er+=[string]$x.Exception.Message}}};"
-            "ConvertTo-Json -Compress -Depth 3 -InputObject @{events=@($ev);errors=@($er)}" % (mc.iso(start), filters))
+            "ConvertTo-Json -Compress -Depth 3 -InputObject @{events=@($ev);errors=@($er)}" % (mc.iso(start), filters, PER_ID_MAX))
 
 
 def run_event_query(start):
@@ -249,13 +260,15 @@ def select_events(raw):
         message = ' '.join(str(event.get('message') or '').split())
         for log, want_provider, want_id, claude_only in EVENT_RULES:
             if number == want_id and provider == want_provider and str(event.get('log') or '') == log:
-                if claude_only and 'claude.exe' not in message.lower():
+                if claude_only and 'claude.exe' not in message.lower() and not (
+                        number == 1001 and any(b in message for b in SYSTEM_CRASH_BUCKETS)):
                     break
                 out.append({'time': event.get('time'), 'log': log, 'id': number, 'provider': provider,
                             'message': message[:MESSAGE_CHARS]})
                 break
     out.sort(key=lambda e: str(e['time']))
-    return out
+    rest = [e for e in out if e['id'] not in ALWAYS_KEPT][-MAX_KEPT:]
+    return sorted([e for e in out if e['id'] in ALWAYS_KEPT] + rest, key=lambda e: str(e['time']))
 
 
 def events_since(start):

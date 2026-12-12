@@ -79,11 +79,16 @@ class Trial:
         extra_file = e.folder / 'adapter'
         extra_file.write_bytes(b'tuned' * 3)
         self.store = {work.sha(b'tuned' * 3): extra_file}
+        pin = e.folder / 'pin.json'          # the fixture's store file stands as a pinned adapter
+        pin.write_text(json.dumps({'files': {'adapter': {'sha256': work.sha(b'tuned' * 3)}}}))
+        cfg = e.folder / 'locked.json'
+        cfg.write_text(json.dumps(dict(json.loads(rc.launcher.LOCKED_CONFIG.read_text()), adapter_pin=str(pin))))
+        e.ctx.locked_config = cfg
         listing, package = work.pack('HEAD', ['.'], {}, rc.fake_git(rc.FILES))
         self.workload = door.make_package(e.ctx, e.folder / 'pack', listing, package, self.store)
         self.uploads = door.packed(e.ctx, self.workload)['uploads']
         self.code = e.launch(**dict(dict(door=True, items_expected=3, workload_sha256=self.workload,
-                                         command=['python3', 'run.py']), **launch))
+                                         command=['python3', '-u', 'tools/runpod_jobs/pod_gate.py']), **launch))
         self.naps = 0
 
     def sleep(self, seconds):
@@ -270,8 +275,11 @@ def register(rc):
     def a_door_launch_needs_its_own_package(e):
         t = Trial(e, rc)
         assert t.code == core.OK
-        assert e.launch(launch_id='run-two', door=True, items_expected=3, workload_sha256='c' * 64) == core.REFUSED
+        other = e.spec(launch_id='run-two', door=True, items_expected=3, workload_sha256='c' * 64)
+        assert any('never packed' in x for x in rc.launcher.local_problems(e.ctx, other))   # this guard's own words
         Path(t.uploads['package.tar']).rename(e.folder / 'elsewhere')
+        gone = e.spec(launch_id='run-two', door=True, items_expected=3, workload_sha256=t.workload)
+        assert any('no longer here' in x for x in rc.launcher.local_problems(e.ctx, gone))
         assert e.launch(launch_id='run-two', door=True, items_expected=3, workload_sha256=t.workload) == core.REFUSED
 
     @proof(launcher, 'body_of', lambda spec, name, deadline, sha=None: {'name': name, 'cmd': [], 'env': {}})

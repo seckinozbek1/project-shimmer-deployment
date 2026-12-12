@@ -18,7 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from tier0_ask import read_prompts, reply_row  # noqa: E402
+from tier0_ask import first_of, read_prompts, reply_row  # noqa: E402
 
 
 def decoding():
@@ -51,8 +51,9 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     for name in ('--run', '--prompts', '--out'):
         ap.add_argument(name, required=True, type=Path)
+    ap.add_argument('--first', type=int, default=None)       # only the first N prompts, in the file's own order
     a = ap.parse_args(argv)
-    value = checked(read_prompts(a.prompts))
+    value = first_of(checked(read_prompts(a.prompts)), a.first)
     rule = decoding()
     sys.path[:0] = [str(a.run / 'code' / x) for x in ('scripts', 'tools')]
     from cloud_run_observer import Recorder, deny_network

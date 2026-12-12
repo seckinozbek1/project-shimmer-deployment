@@ -275,8 +275,16 @@ def expected_once_per_cause():
     return 1, ['alert', 'alert']
 
 
+@contextlib.contextmanager
+def _no_throttle(module):
+    """Neutralise the once-per-cause rule: the module's own ONCE window and the ALERT.md rule that a top line is never
+    written twice (D-1517), which would hide a repeated line by itself."""
+    with patch.object(module, 'ONCE', 0), patch.object(module.mc, 'top_text', lambda content: None):
+        yield
+
+
 def neutralise_once_per_cause():
-    return patch.object(pw, 'ONCE', 0)
+    return _no_throttle(pw)
 
 
 def observe_unforeseen_stops():

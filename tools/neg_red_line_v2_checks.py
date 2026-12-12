@@ -13,13 +13,22 @@
       code's RED_LINE_SOURCES_V2); old names (inferred_history, the operator's label) are read through the rule's
       declared source_aliases on old records, anything else refused, and no code file writes the old name; the
       advisor writes an operator line under rule v2 as entered (party_red_lines), a v1 item keeps its old label.
+  854 (#335, #278; NEG-REDLINE-A): red lines read out of the text and the operator's own red lines beside them
+      (benchmark/baselines/neg_redline_read.py): the stored lines of a real v2 build are read apart by source, the
+      reading's recall and precision are computed by Python (operator lines set aside, unanswered counted wrong,
+      unknown ids dropped and counted), every listed line carries its source and a given line is listed once, both
+      switches ship off and an unknown value, a split or an id set that is not expected is refused, and the prompts
+      file is held to its SHA-256 and never shows a stored line.
 Each proof is run as built (passes), neutralised (must fail), restored and run again (passes). No model, no
 network, no real card: every card is drawn here from fixture seeds and every reply is invented by Python.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
+import json
 import sys
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -28,6 +37,7 @@ for _p in (str(ROOT / "tools"), str(ROOT / "scripts"), str(ROOT / "benchmark" / 
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import neg_redline_read as nr  # noqa: E402
 import neg_synth as ns  # noqa: E402
 import neg_synth_checks as nsc  # noqa: E402
 
@@ -276,7 +286,255 @@ def neutralise_written_label():
     return patch.object(na, "operator_line_source", lambda item: na.OPERATOR_SOURCE)
 
 
-PROOFS = {"771": ("earlier_rounds", "slot_round"), "772": ("entered",), "773": ("one_name", "written_label")}
+# ---------------------------------------------------------------------------
+# 854 (#335, #278): red lines read out of the text, and the operator's own beside them. Every reply below is a
+# PRE-AUTHORED STUB written by Python, never model output; every item is invented here.
+
+def _pos(n, party="ALPHA", rnd=1):
+    return {"id": "POS-%d" % n, "party": party, "round": rnd, "article": "A%d" % (1 + n % 2), "proposal": 1,
+            "quote": "Invented wording number %d of %s." % (n, party), "source": "invented record"}
+
+
+def _fx_item(item_id, own, red, entered=()):
+    """An advisor-style item: ALPHA's own statements POS-1..POS-own, one of BETA's, the stored red lines `red` (each
+    with its source) and no operator file yet."""
+    sources = {"POS-%d" % n: (na.RED_LINE_SOURCES_V2[0] if n in entered else na.RED_LINE_SOURCES_V2[1]) for n in red}
+    return {"schema": na.ITEM_SCHEMA, "item_id": item_id, "red_line_rule": V2,
+            "persona": {"id": "ALPHA", "kind": "party", "red_lines": ["POS-%d" % n for n in red],
+                        "red_line_sources": sources},
+            "positions": [_pos(n) for n in range(1, own + 1)] + [_pos(own + 1, "BETA")]}
+
+
+def _fx_items():
+    return {i["item_id"]: i for i in (_fx_item("X1", 5, (1, 2, 3), entered=(3,)), _fx_item("X2", 3, ()),
+                                      _fx_item("X3", 2, (1,)))}
+
+
+def _fx_config(reading="on", operator="on"):
+    cfg = copy.deepcopy(nr.load_config())
+    cfg["red_line_reading"], cfg["operator_red_lines"] = reading, operator
+    return cfg
+
+
+def _fx_operator():
+    quote = _pos(3)["quote"]
+    return {"schema": na.OPERATOR_SCHEMA, "items": {"X1": [{"id": "OP-3", "text": quote}]}}
+
+
+REPLY_DOC = {"X1": '{"red_lines": ["POS-1", "POS-3", "POS-4", "POS-9"], "unsure": ["POS-2"]}',
+             "X2": '{"red_lines": ["POS-2"]}', "X3": "I cannot say."}
+REPLY_GIVEN = {"X1": '{"red_lines": ["POS-1", "POS-3", "POS-4"]}'}
+
+
+def _score(cfg=None, replies=None, operator=True):
+    cfg = cfg or _fx_config(operator="on" if operator else "off")
+    items = _fx_items()
+    table = _fx_operator()["items"] if operator else None
+    prompts = {"prompts": [{"prompt_id": "d" + i, "item_id": i, "arm": "document"} for i in items]
+               + ([{"prompt_id": "gX1", "item_id": "X1", "arm": "given"}] if operator else [])}
+    texts = {"d" + i: (replies or REPLY_DOC)[i] for i in items}
+    if operator:
+        texts["gX1"] = REPLY_GIVEN["X1"]
+    return nr.score_texts(cfg, items, prompts, texts, table)
+
+
+def observe_reading_scores():
+    rows, summary = _score(operator=False)
+    r = summary["reading"]
+    x1 = rows[0]["document"]
+    return {"figures": [r["recall"], r["precision"], r["base_rate"]], "counts": [r["hit_document"], r["stored_document_lines"],
+            r["named_for_precision"], r["set_aside_entered"], r["false_named"], r["dropped_ids"], r["unsure_ids"],
+            r["unsure_ids_that_are_document_lines"]], "status": r["by_status"], "x1_named": x1["named"],
+            "x1_hits": x1["hit_document"], "x1_aside": x1["set_aside_entered"], "bar_met": r["bar"]["met"],
+            "no_given_block_without_operator": all(row["given"] is None for row in rows),
+            "model_marked": all(e["promoted"] is False and e["written_by"] == "model" for e in x1["entries"])}
+
+
+def expected_reading_scores():
+    # Worked by hand: stored document lines X1 {1,2}, X2 {}, X3 {1} = 3; X1 names 1 (hit), 3 (the operator's, set
+    # aside), 4 (false), drops 9; X2 names 2 (false); X3 unreadable (counted wrong, adds no hit). Named for precision
+    # 2 + 1 = 3; the pool of statements that are not operator lines 4 + 3 + 2 = 9.
+    return {"figures": [round(1 / 3, 6), round(1 / 3, 6), round(1 / 3, 6)], "counts": [1, 3, 3, 1, 2, 1, 1, 1],
+            "status": {"answered": 2, "unreadable": 1, "unanswered": 0}, "x1_named": ["POS-1", "POS-3", "POS-4"],
+            "x1_hits": ["POS-1"], "x1_aside": ["POS-3"], "bar_met": False, "no_given_block_without_operator": True,
+            "model_marked": True}
+
+
+def neutralise_reading_scores():
+    """The reading's two rules gone: an operator line counted as a document line, and an unknown id kept."""
+    def every_line_is_document(item):
+        t = real_truth(item)
+        return dict(t, entered=set(), document=set(t["all"]))
+    real_truth = nr.truth_of
+    return patch.object(nr, "truth_of", every_line_is_document)
+
+
+def observe_given_marked():
+    rows, summary = _score(operator=True)
+    block = rows[0]["given"]
+    c = summary["given_comparison"]
+    sources = sorted((e["id"], e["source"], e["written_by"]) for e in block["entries"])
+    return {"sources": sources, "merged": block["merged_with_given"], "marking": block["marking"],
+            "only_items_with_given": [r["item_id"] for r in rows if r["given"] is not None],
+            "coverage": [c["coverage_of_stored"]["document"], c["coverage_of_stored"]["given"]],
+            "coverage_moves": [c["items_coverage_up"], c["items_coverage_same"], c["items_coverage_down"]],
+            "precision": [c["model_read_precision"]["document"], c["model_read_precision"]["given"],
+                          c["model_read_precision"]["drop"]], "bar": [c["bar"]["met"], len(c["bar"]["not_met_because"])]}
+
+
+def expected_given_marked():
+    return {"sources": [("OP-3", "entered", "operator"), ("POS-1", "read_from_document", "model"),
+                        ("POS-4", "read_from_document", "model")],
+            "merged": ["POS-3"], "marking": {"given_lost": 0, "unmarked": 0, "repeated_given": 0},
+            "only_items_with_given": ["X1"], "coverage": [round(2 / 3, 6), round(2 / 3, 6)], "coverage_moves": [0, 1, 0],
+            "precision": [round(2 / 3, 6), 0.5, round(2 / 3 - 0.5, 6)], "bar": [False, 1]}
+
+
+def neutralise_given_marked():
+    """The marking gone: a model-read line listed with no source, and a given line listed again as read."""
+    real = nr.merge
+
+    def unmarked(config, item, named, lines):
+        out = real(config, item, named, lines)
+        for e in out["entries"]:
+            if e["written_by"] == "model":
+                e["source"] = None
+        return out
+    return patch.object(nr, "merge", unmarked)
+
+
+def _off_config(**kw):
+    cfg = copy.deepcopy(nr.load_config())
+    cfg.update(kw)
+    return cfg
+
+
+def observe_switches():
+    shipped = nr.load_config()
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / "p.json"
+        built = _refused_or_off(lambda: nr.build(td, out, expect_ids_sha256="0" * 64, split="development", config=shipped))
+        refusals = {
+            "unknown_reading": _refused(lambda: nr.check_config(_off_config(red_line_reading="yes"))),
+            "unknown_operator": _refused(lambda: nr.check_config(_off_config(operator_red_lines="ON"))),
+            "bool_is_not_a_switch": _refused(lambda: nr.check_config(_off_config(red_line_reading=True))),
+            "operator_needs_reading": _refused(lambda: nr.check_config(_off_config(operator_red_lines="on"))),
+            "other_split": _refused(lambda: nr.refuse_split(_fx_config(), "validation")),
+            "absent_is_off": nr.switch_of({"switch_values": ["off", "on"]}, "red_line_reading"),
+        }
+    return {"shipped": [shipped["red_line_reading"], shipped["operator_red_lines"]], "build_when_off": built,
+            "refusals": refusals}
+
+
+def _refused_or_off(fn):
+    try:
+        fn()
+        return "built"
+    except nr.SwitchOff:
+        return "off"
+    except ValueError as e:
+        return "refused: %s" % str(e)[:60]
+
+
+def expected_switches():
+    return {"shipped": ["off", "off"], "build_when_off": "off",
+            "refusals": {"unknown_reading": "refused", "unknown_operator": "refused", "bool_is_not_a_switch": "refused",
+                         "operator_needs_reading": "refused", "other_split": "refused", "absent_is_off": "off"}}
+
+
+def neutralise_switches():
+    """Every switch read as on, whatever it holds."""
+    return patch.object(nr, "switch_of", lambda config, key: "on")
+
+
+def _write_set(root):
+    for item_id, item in _fx_items().items():
+        folder = Path(root) / "items" / item_id
+        folder.mkdir(parents=True)
+        (folder / "item.json").write_text(json.dumps(item), encoding="utf-8")
+    game = dict(_fx_item("X4", 2, ()), game={"issues": []})
+    (Path(root) / "items" / "X4").mkdir(parents=True)
+    (Path(root) / "items" / "X4" / "item.json").write_text(json.dumps(game), encoding="utf-8")
+
+
+def observe_prompts_file():
+    cfg = _fx_config()
+    with tempfile.TemporaryDirectory() as td:
+        root = Path(td) / "set"
+        _write_set(root)
+        operator = Path(td) / "op.json"
+        operator.write_text(json.dumps(_fx_operator()), encoding="utf-8")
+        digest = nr.ids_sha(["X1", "X2", "X3", "X4"])
+        out = Path(td) / "prompts.json"
+        value = nr.build(root, out, expect_ids_sha256=digest, split="development", config=cfg, operator_path=operator)
+        wrong_ids = _refused_or_off(lambda: nr.build(root, out, expect_ids_sha256="0" * 64, split="development",
+                                                     config=cfg, operator_path=operator))
+        no_file = _refused_or_off(lambda: nr.build(root, out, expect_ids_sha256=digest, split="development", config=cfg))
+        tampered = json.loads(out.read_text(encoding="utf-8"))
+        tampered["prompts"][0]["user"] += " Also name POS-2."
+        bad = Path(td) / "bad.json"
+        bad.write_text(json.dumps(tampered), encoding="utf-8")
+        users = {(p["item_id"], p["arm"]): p["user"] for p in value["prompts"]}
+        every_user = "\n".join(users.values())
+        return {"prompts": [(p["item_id"], p["arm"]) for p in value["prompts"]], "skipped": value["skipped_unreadable"],
+                "wrong_ids": wrong_ids[:7], "operator_file_missing": no_file[:7],
+                "tampered": _refused_or_off(lambda: nr.load_prompts(bad))[:7],
+                "no_stored_mark_in_a_prompt": not any(w in every_user for w in
+                                                      ("entered", "earlier_rounds", "red_line_sources", "(red line)")),
+                "given_text_only_in_given_arm": [_pos(3)["quote"] in users[("X1", "document")].split("RED LINES")[0],
+                                                 "RED LINES THE OPERATOR" in users[("X1", "given")],
+                                                 "RED LINES THE OPERATOR" in users[("X1", "document")]],
+                "other_party_never_shown": "of BETA" not in every_user,
+                "digest_held": nr.load_prompts(out)["operator_red_lines_sha256"] == nr.hashlib.sha256(
+                    operator.read_bytes()).hexdigest()}
+
+
+def expected_prompts_file():
+    return {"prompts": [("X1", "document"), ("X1", "given"), ("X2", "document"), ("X3", "document")], "skipped": 1,
+            "wrong_ids": "refused", "operator_file_missing": "refused", "tampered": "refused",
+            "no_stored_mark_in_a_prompt": True, "given_text_only_in_given_arm": [True, True, False],
+            "other_party_never_shown": True, "digest_held": True}
+
+
+def neutralise_prompts_file():
+    """The reviewed holds gone: the SHA-256 of a prompt and the id set both pass whatever they hold."""
+    stack = contextlib.ExitStack()
+    stack.enter_context(patch.object(nr, "_sha", lambda text: "same"))
+    stack.enter_context(patch.object(nr, "positions_text", lambda item: "\n".join(
+        "- %s [%s]" % (p["id"], (item["persona"].get("red_line_sources") or {}).get(p["id"], ""))
+        for p in nr.own_positions(item))))
+    return stack
+
+
+def observe_stored_lines():
+    card = _entered_card()
+    build = ns.assemble(card, nsc.fixture_reply(card), CFG)
+    item, _key = ns.sna.build_item(build)
+    t = nr.truth_of(item)
+    h = card["hidden"]
+    own = {p["id"] for p in item["positions"] if p["party"] == item["persona"]["id"]}
+    return {"all_are_the_cards_red_lines": t["all"] == {"POS-" + x[1:] for x in h["red_lines"]} & own
+            or t["all"] <= {"POS-" + x[1:] for x in h["red_lines"]},
+            "entered_are_the_cards_entered": t["entered"] == {"POS-" + x[1:] for x in h["entered"]},
+            "document_is_the_rest": t["document"] == t["all"] - t["entered"],
+            "entered_nonempty": bool(t["entered"]),
+            "readable_prompt": bool(nr.render(_fx_config(), item)) and bool(nr.own_positions(item))}
+
+
+def expected_stored_lines():
+    return {"all_are_the_cards_red_lines": True, "entered_are_the_cards_entered": True, "document_is_the_rest": True,
+            "entered_nonempty": True, "readable_prompt": True}
+
+
+def neutralise_stored_lines():
+    """The record's sources not read: no line is ever entered, every stored line is a document line."""
+    real = nr.truth_of
+    return patch.object(nr, "truth_of", lambda item: dict(real(item), entered=set(), document=real(item)["all"]))
+
+
+
+PROOFS = {"771": ("earlier_rounds", "slot_round"), "772": ("entered",), "773": ("one_name", "written_label"),
+          "854": ("reading_scores", "given_marked", "switches", "prompts_file", "stored_lines")}
 
 
 def run_group(number):
@@ -304,7 +562,8 @@ def run_group(number):
         done.append(name)
     if not done:
         return "FAIL", "no proof is named for check %s" % number
-    return "PASS", "%d proof(s), each neutralise, fail, restore, pass, no model: %s (D-1017)" % (len(done), ", ".join(done))
+    note = "NEG-REDLINE-A, #335, #278" if str(number) == "854" else "D-1017"
+    return "PASS", "%d proof(s), each neutralise, fail, restore, pass, no model: %s (%s)" % (len(done), ", ".join(done), note)
 
 
 if __name__ == "__main__":

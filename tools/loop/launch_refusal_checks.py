@@ -130,9 +130,9 @@ def neutralise_lambda_launch_refused():
 def observe_watchdog_starts_nothing():
     """A whole watchdog run: no process started, no launch_chain or Lambda reaper row expected (both retired), the
     RunPod watchman's answer and the live rows still there, the run traced. The other watches (sync, hand-back,
-    promise) stand in; they have their own checks."""
+    promise, task) stand in; they have their own checks."""
     ok = SimpleNamespace(check=lambda: {'result': 'ok'})
-    watches = patch.dict(sys.modules, {n: ok for n in ('sync_watch', 'handback_watch', 'promise_watch')})
+    watches = patch.dict(sys.modules, {n: ok for n in ('sync_watch', 'handback_watch', 'promise_watch', 'task_watch')})
     started = []
 
     def popen(*args, **kw):

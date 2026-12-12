@@ -15,9 +15,11 @@ import ctypes
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -87,38 +89,123 @@ def _load_state():
 SAME_TEXT_ONCE = ('onedrive_archive:left_out:',)
 
 
-def alert(key, text, every=ALERT_EVERY_S):
-    """Put one dated line at the top of ALERT.md, at most once per `every` seconds for `key`.
-    A key of SAME_TEXT_ONCE is written again only when its text changes. Returns True when a line was written."""
-    state = _load_state()
-    if key.startswith(SAME_TEXT_ONCE) and state.get(key + '#text') == text:
-        return False
-    last = state.get(key)
-    t = now()
-    if last:
+def top_text(content):
+    """The text (without its date) of the first dated line of ALERT.md content, or None."""
+    for raw in content.split('\n')[1:]:
+        raw = raw.strip()
+        if raw:
+            m = re.match(r'^\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d{4}: (.*)$', raw)
+            return m.group(1) if m else None
+    return None
+
+
+def top_age_s(content, t):
+    """Seconds between the date of the first dated line of ALERT.md content and `t`; None without one."""
+    for raw in content.split('\n')[1:]:
+        raw = raw.strip()
+        if raw:
+            m = re.match(r'^(\d{4}-\d\d-\d\d \d\d:\d\d [+-]\d{4}): ', raw)
+            if not m:
+                return None
+            try:
+                return (t - dt.datetime.strptime(m.group(1), '%Y-%m-%d %H:%M %z')).total_seconds()
+            except ValueError:
+                return None
+    return None
+
+
+LOCK_TRIES = 50
+LOCK_WAIT_S = 0.1
+LOCK_STALE_S = 300
+
+
+class _Lock:
+    """<ALERT.md>.lock made with O_EXCL and a short retry; a lock older than LOCK_STALE_S is taken over (the model is
+    tools/loop/issue_health.py put_alert). Refuses with OSError when it stays held."""
+
+    def __enter__(self):
+        lock = ALERT.with_name(ALERT.name + '.lock')
+        self.lock = lock
+        ALERT.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(int(LOCK_TRIES)):
+            try:
+                os.close(os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return self
+            except FileExistsError:
+                try:
+                    if time.time() - lock.stat().st_mtime > LOCK_STALE_S:
+                        os.unlink(str(lock))
+                        continue
+                except OSError:
+                    pass
+                time.sleep(float(LOCK_WAIT_S))
+        raise OSError('ALERT.md is locked by another writer (%s)' % lock.name)
+
+    def __exit__(self, *exc):
         try:
-            if (t - dt.datetime.fromisoformat(last)).total_seconds() < every:
-                return False
-        except ValueError:
+            os.unlink(str(self.lock))
+        except OSError:
             pass
-    line = '%s: %s' % (t.strftime('%Y-%m-%d %H:%M %z'), text)
+
+
+def _read_alert_bytes():
     try:
-        old = ALERT.read_text(encoding='utf-8')
-    except OSError:
-        old = '# ALERT\n'
-    head, sep, rest = old.partition('\n')
-    if head.startswith('# '):
-        new = head + '\n\n' + line + '\n' + (('\n' + rest.lstrip('\n')) if rest.strip() else '')
-    else:
-        new = '# ALERT\n\n' + line + '\n\n' + old
-    tmp = ALERT.with_name(ALERT.name + '.writing')
-    tmp.write_text(new, encoding='utf-8', newline='\n')
-    os.replace(tmp, ALERT)
-    state[key] = iso(t)
-    if key.startswith(SAME_TEXT_ONCE):
-        state[key + '#text'] = text
-    ALERT_STATE.write_text(json.dumps(state, indent=1, sort_keys=True), encoding='utf-8', newline='\n')
-    return True
+        return ALERT.read_bytes()
+    except FileNotFoundError:
+        return b'# ALERT\n'
+
+
+def _unchanged(raw):
+    """True when ALERT.md still holds what was read, just before it is replaced."""
+    return _read_alert_bytes() == raw
+
+
+def alert(key, text, every=ALERT_EVERY_S):
+    """Put one dated line at the top of ALERT.md, at most once per `every` seconds for `key`; the same text is not
+    written again while it is the top line and younger than `every` seconds. ALERT.md keeps its line endings; writers
+    are serialised by a lock and the file is read again just before the replace.
+    A key of SAME_TEXT_ONCE is written again only when its text changes. Returns True when a line was written."""
+    with _Lock():
+        state = _load_state()
+        if key.startswith(SAME_TEXT_ONCE) and state.get(key + '#text') == text:
+            return False
+        last = state.get(key)
+        t = now()
+        if last:
+            try:
+                if (t - dt.datetime.fromisoformat(last)).total_seconds() < every:
+                    return False
+            except ValueError:
+                pass
+        line = '%s: %s' % (t.strftime('%Y-%m-%d %H:%M %z'), text)
+        for _ in range(5):
+            raw = _read_alert_bytes()
+            crlf = b'\r\n' in raw                  # ALERT.md is CRLF, UTF-8 without BOM: its endings are kept
+            old = raw.decode('utf-8').lstrip('\ufeff').replace('\r\n', '\n')
+            age = top_age_s(old, t)
+            if top_text(old) == text and age is not None and age < every:   # not the same top line twice in a row
+                return False
+            head, sep, rest = old.partition('\n')
+            if head.startswith('# '):
+                new = head + '\n\n' + line + '\n' + (('\n' + rest.lstrip('\n')) if rest.strip() else '')
+            else:
+                new = '# ALERT\n\n' + line + '\n\n' + old
+            if crlf:
+                new = new.replace('\n', '\r\n')
+            if _unchanged(raw):
+                tmp = ALERT.with_name('%s.%d.%s.tmp' % (ALERT.name, os.getpid(), uuid.uuid4().hex[:8]))
+                tmp.write_bytes(new.encode('utf-8'))
+                os.replace(tmp, ALERT)
+                break
+        else:
+            raise OSError('ALERT.md kept changing while it was written')
+        state[key] = iso(t)
+        if key.startswith(SAME_TEXT_ONCE):
+            state[key + '#text'] = text
+        stmp = ALERT_STATE.with_name('%s.%d.tmp' % (ALERT_STATE.name, os.getpid()))
+        stmp.write_text(json.dumps(state, indent=1, sort_keys=True), encoding='utf-8', newline='\n')
+        os.replace(stmp, ALERT_STATE)
+        return True
 
 
 class _MemStatus(ctypes.Structure):

@@ -1,0 +1,34 @@
+{
+  "draft": true,
+  "note": "Draft. Not packed, not launched. tools/diff_check.py's replay prompts (120) answered by the JUDGE agent's model on RunPod through rp_diff.py / pod_diff.py / diff_ask.py (pod_jury's run with one juror).",
+  "issue": 309,
+  "decision": "D-1577",
+  "label": "pilot, planted cases only, not real-world coverage; the pairs are easy",
+  "items": {
+    "pairs": "benchmark/dev_cases/legal_change_pilot/pairs.json",
+    "count": 30,
+    "questions": 120,
+    "labels_never_shipped": "planted_labels.json stays on the laptop"
+  },
+  "model": {
+    "agent": "JUDGE",
+    "from": "config/agent_registry.json",
+    "juror": "config/tier0_jury.json (pinned files, SHA-256 each)"
+  },
+  "commands": [
+    "py -3.12 -X utf8 tools/runpod_jobs/rp_diff.py prepare --from W --out T   (W: a work folder rp_model.py prepare wrote)",
+    "py -3.12 -X utf8 tools/runpod_jobs/rp_diff.py pack --work T --commit C",
+    "py -3.12 -X utf8 tools/runpod_jobs/rp_diff.py pick --work T --workload SHA --launch-id L",
+    "(lead launches via rp_launch.py after Seckin's yes, D-1442)",
+    "py -3.12 -X utf8 tools/diff_check_pilot.py --set benchmark/dev_cases/legal_change_pilot/pairs.json --prompts T/replay_prompts.json --decisions RESULT/decisions.jsonl --labels benchmark/dev_cases/legal_change_pilot/planted_labels.json"
+  ],
+  "cost": {
+    "planned_usd": 0.8,
+    "needs": "Seckin's yes (D-1442)"
+  },
+  "open_for_the_lead": [
+    "a work folder W from rp_model.py prepare (recorded light runs)",
+    "rp_diff.py has never run against a real W or a pod; the pod-side load of the one juror is by pod_jury's pattern and untested on a card",
+    "the freeze commit and tree id before the read"
+  ]
+}

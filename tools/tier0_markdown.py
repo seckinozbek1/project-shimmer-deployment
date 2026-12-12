@@ -7,6 +7,7 @@ development documents only; a held-out document of the set is refused by id.
     py -3.12 -X utf8 tools/tier0_markdown.py build   --dev DEV_BATCH.json --cache DIR --out SET.json [--dev-cache DIR]
     py -3.12 -X utf8 tools/tier0_markdown.py prepare --set SET.json --from W --out T
     py -3.12 -X utf8 tools/tier0_markdown.py score   --set SET.json --replies replies.jsonl --out REPORT.json
+    py -3.12 -X utf8 tools/tier0_markdown.py marks   --docs DOCS.json --cache DIR --out MARKS_SET.json [--split test]
 
 build    the training side of tools/output_quality_set.py and the development batch (tools/tier0_dev_set.py). The Markdown
          comes from the source page, never invented: each page's body is read by output_quality_ogl.Blocks' rule with
@@ -22,6 +23,16 @@ prepare  writes T/prompts.json (ids "<id>@plain" and "<id>@markdown") beside the
 score    per form, as counts labelled "quick look": the replies read (the frozen reading; the Markdown form also under
          output_quality's Markdown-aware quote reading), and on the keyed documents the faults put right and the clean
          documents left alone, with the paired documents where the two forms differ. No interval, no claim.
+
+marks    the input form "marks" (G-20261212-1548 item 7, D-1491, D-1511), for NEW development sets only: off as shipped
+         (config/output_quality_form.json input_form "plain"; any other value than "plain" or "marks" is refused) and never
+         applied to a frozen set (its ids are refused). Each paragraph of a document carries the block kind of its source
+         page, read by MarkedBlocks above (no second reader): {"kind": "heading", "level": 2 to 4}, {"kind": "item",
+         "list": "ul" or "ol", "number", "depth"} or {"kind": "paragraph"}. The set's `text` is the document with those
+         marks as Markdown, `plain` the document without, `marks` the kind of every paragraph; a paragraph with no block
+         of the page stays a paragraph and is counted. The writer prompt keeps plain text unless a run is declared
+         otherwise (D-1511). tools/output_quality_page.py --marks-set draws headings and lists from it and reads replies
+         over its text Markdown-aware.
 """
 from __future__ import annotations
 
@@ -39,6 +50,7 @@ import output_quality_ogl as ogl  # noqa: E402
 import output_quality_set as oqs  # noqa: E402
 
 SCHEMA = "tier0-markdown-set-v1"
+MARKS_SCHEMA = "tier0-marks-set-v1"
 REPORT_SCHEMA = "tier0-markdown-report-v1"
 FORMS = ("plain", "markdown")
 NEAR = 0.9              # a paragraph with a planted fault and its page's block
@@ -130,6 +142,66 @@ def kinds_of(text, blocks):
         else:
             kinds.append(None)
     return kinds, how
+
+
+def record_of(kind):
+    """The block kind as a record: a heading's level, a list item with its list, number and depth, or a paragraph."""
+    if kind[0] in HEADS:
+        return {"kind": "heading", "level": int(kind[0][1])}
+    if kind[0] in ("ul", "ol"):
+        return {"kind": "item", "list": kind[0], "number": kind[1], "depth": kind[2]}
+    if kind[0] == "li":
+        return {"kind": "item", "list": "ul", "number": None, "depth": 1}
+    return {"kind": "paragraph"}
+
+
+def kind_of_record(rec):
+    """record_of's inverse; a record that is none of the three is refused."""
+    ok = isinstance(rec, dict)
+    if ok and rec.get("kind") == "paragraph":
+        return ("p",)
+    if ok and rec.get("kind") == "heading" and rec.get("level") in (2, 3, 4):
+        return ("h%d" % rec["level"],)
+    if ok and rec.get("kind") == "item" and rec.get("list") in ("ul", "ol") and isinstance(rec.get("depth"), int) \
+            and rec["depth"] >= 1 and (rec.get("number") is None or isinstance(rec["number"], int) and rec["number"] >= 0):
+        return ("li",) if rec["number"] is None else (rec["list"], rec["number"], rec["depth"])
+    raise ogl.Refused("refused: not a block kind of the marks form: %r" % (rec,))
+
+
+def mark_lengths(text, marks):
+    """[length of each paragraph's mark] of a marked text: one kind for every paragraph, each paragraph opening with
+    exactly its kind's mark; refused otherwise."""
+    paras = text.split("\n\n")
+    ogl.need(len(paras) == len(marks), "a block kind for every paragraph (%d paragraphs, %d kinds)" % (len(paras), len(marks)))
+    out = []
+    for para, rec in zip(paras, marks):
+        lead = mark(kind_of_record(rec))
+        ogl.need(para.startswith(lead), "a paragraph does not open with its kind's mark")
+        out.append(len(lead))
+    return out
+
+
+def with_marks(docs, page_of, frozen=None):
+    """The marks form of new development documents [{id, split, text, url}]: per document its marked text, its plain
+    text and the block kind of every paragraph, from the source page `page_of(url)` (a body or None). Refused while the
+    input form is "plain", and for a document of a frozen set."""
+    ogl.need(oq.input_form() == "marks", 'the input form is "plain": marks are off (config/output_quality_form.json input_form)')
+    frozen = {d["id"] for d in oqs.documents() + oqs.documents("second")} if frozen is None else frozen
+    rows, how = [], Counter()
+    for d in docs:
+        ogl.need(d["id"] not in frozen, "a frozen set's document never takes marks: %s" % d["id"])
+        body_text = page_of(d["url"])
+        blocks = marked_blocks(body_text) if body_text else []
+        kinds, ways = kinds_of(d["text"], blocks)
+        how.update(ways)
+        how["no page" if not blocks else "page read"] += 1
+        kinds = [k or ("p",) for k in kinds]
+        text, recs = marked(d["text"], kinds), [record_of(k) for k in kinds]
+        mark_lengths(text, recs)
+        rows.append({"id": d["id"], "split": d["split"], "text": text, "plain": d["text"], "marks": recs})
+    return {"schema": MARKS_SCHEMA, "decision": "G-20261212-1548", "input_form": "marks", "near": NEAR, "documents": rows,
+            "paragraphs": dict(how), "note": "Marks for new development documents only; the writer prompt keeps plain text "
+            "unless a run is declared otherwise (D-1511)."}
 
 
 def marked(text, kinds):
@@ -226,17 +298,20 @@ def score(value, raws):
             faults = d["key_" + f]
             output, why = (None, "no reply") if raw is None else oq.from_reply(d["id"], d[f], raw, markdown=md)
             if output is None:
-                got[d["id"]] = {"read": 0, "why": why, "fixed": 0 if faults else None, "alone": 0 if faults == [] else None}
+                r, _ = oqs.score_reply(doc, raw or "", faults, markdown=md)
+                got[d["id"]] = {"read": 0, "why": why, "fixed": 0 if faults else None, "alone": 0 if faults == [] else None,
+                                "reply_rules": r["reply_rules"]}
                 continue
             r, _ = oqs.score_reply(doc, raw, faults, markdown=md)
-            got[d["id"]] = {"read": 1, "why": None, "fixed": r["fault_fixed"], "alone": r["left_alone"]}
+            got[d["id"]] = {"read": 1, "why": None, "fixed": r["fault_fixed"], "alone": r["left_alone"], "reply_rules": r["reply_rules"]}
         rows[name] = got
 
     def count(got, k):
         vals = [x[k] for x in got.values() if x[k] is not None]
         return {"count": sum(vals), "of": len(vals)}
     forms = {n: {"read": count(g, "read"), "faults_put_right": count(g, "fixed"), "clean_left_alone": count(g, "alone"),
-                 "not_read_by_reason": dict(Counter(x["why"] for x in g.values() if not x["read"]))} for n, g in rows.items()}
+                 "not_read_by_reason": dict(Counter(x["why"] for x in g.values() if not x["read"])),
+                 "reply_rules": oqs.reply_rule_counts(g)} for n, g in rows.items()}
     paired = {}
     for k in ("read", "fixed", "alone"):
         a, b = rows["plain"], rows["markdown, Markdown-aware reading"]
@@ -258,14 +333,18 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="what", required=True)
     b, p, s = sub.add_parser("build"), sub.add_parser("prepare"), sub.add_parser("score")
+    k = sub.add_parser("marks")
     b.add_argument("--dev", type=Path, required=True)
     b.add_argument("--cache", type=Path, required=True)
     b.add_argument("--dev-cache", type=Path)
+    k.add_argument("--docs", type=Path, required=True)
+    k.add_argument("--cache", type=Path, required=True)
+    k.add_argument("--split", default="test")
     p.add_argument("--from", dest="source", required=True)
     s.add_argument("--replies", type=Path, required=True)
     for x in (p, s):
         x.add_argument("--set", type=Path, required=True)
-    for x in (b, p, s):
+    for x in (b, p, s, k):
         x.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     try:
@@ -276,6 +355,14 @@ def main(argv=None):
             write(a.out, value)
             print("%d documents, %d with marks; paragraphs %s; refused %s" % (
                 len(value["documents"]), sum(d["marked"] for d in value["documents"]), value["paragraphs"], value["refused"]))
+        elif a.what == "marks":
+            rows = json.loads(a.docs.read_text(encoding="utf-8"))
+            rows = rows["documents"] if isinstance(rows, dict) else rows
+            client = ogl.Client(ogl.config(), a.cache)
+            value = with_marks([{"id": d["id"], "split": d.get("split", a.split), "text": d.get("shown", d["text"]), "url": d["url"]}
+                                for d in rows], lambda url: body(client, url))
+            write(a.out, value)
+            print("%d documents with marks; paragraphs %s" % (len(value["documents"]), value["paragraphs"]))
         elif a.what == "prepare":
             import rp_tier0
             value = json.loads(a.set.read_text(encoding="utf-8"))
@@ -291,6 +378,7 @@ def main(argv=None):
                 print("%s: read %d of %d; faults put right %d of %d; clean left alone %d of %d; not read %s" % (
                     n, f["read"]["count"], f["read"]["of"], f["faults_put_right"]["count"], f["faults_put_right"]["of"],
                     f["clean_left_alone"]["count"], f["clean_left_alone"]["of"], f["not_read_by_reason"]))
+                print("  " + oqs.reply_rule_line(f["reply_rules"]))
         return 0
     except (ogl.Refused, oq.Refused, ValueError, OSError) as exc:
         print("refused: %s" % exc)

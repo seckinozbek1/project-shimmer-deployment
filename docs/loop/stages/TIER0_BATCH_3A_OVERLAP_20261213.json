@@ -1,0 +1,114 @@
+{
+ "run": 12,
+ "documents": 55,
+ "groups": {
+  "t": {
+   "held": 20,
+   "urls_known": 10,
+   "files": [
+    "t"
+   ],
+   "by_url": 0,
+   "by_words": 0,
+   "url_ids": [],
+   "word_ids": []
+  },
+  "l": {
+   "held": 20,
+   "urls_known": 20,
+   "files": [
+    "l"
+   ],
+   "by_url": 0,
+   "by_words": 0,
+   "url_ids": [],
+   "word_ids": []
+  },
+  "u": {
+   "held": 55,
+   "urls_known": 30,
+   "files": [
+    "u"
+   ],
+   "by_url": 0,
+   "by_words": 0,
+   "url_ids": [],
+   "word_ids": []
+  },
+  "ogl_batch_1": {
+   "held": 366,
+   "urls_known": 183,
+   "files": [
+    "95450f45"
+   ],
+   "by_url": 0,
+   "by_words": 0,
+   "url_ids": [],
+   "word_ids": []
+  },
+  "training_rows": {
+   "held": 1965,
+   "urls_known": 128,
+   "files": [
+    "f5c7df61",
+    "8cf27154",
+    "976bff97",
+    "53ec46ad"
+   ],
+   "by_url": 0,
+   "by_words": 0,
+   "url_ids": [],
+   "word_ids": []
+  },
+  "dev_v1": {
+   "held": 188,
+   "urls_known": 94,
+   "files": [
+    "aadc62f9"
+   ],
+   "by_url": 0,
+   "by_words": 0,
+   "url_ids": [],
+   "word_ids": []
+  },
+  "dev_v2": {
+   "held": 286,
+   "urls_known": 143,
+   "files": [
+    "df8f19d7"
+   ],
+   "by_url": 0,
+   "by_words": 0,
+   "url_ids": [],
+   "word_ids": []
+  },
+  "operator_files": {
+   "held": 5030,
+   "urls_known": 6,
+   "files": [
+    "29 files"
+   ],
+   "by_url": 0,
+   "by_words": 0,
+   "url_ids": [],
+   "word_ids": []
+  },
+  "documents_3b": {
+   "held": 55,
+   "urls_known": 30,
+   "files": [
+    "eae39847"
+   ],
+   "by_url": 0,
+   "by_words": 0,
+   "url_ids": [],
+   "word_ids": []
+  }
+ },
+ "within_55": {
+  "pairs_sharing_12_words": 0,
+  "pairs": [],
+  "duplicate_urls": 0
+ },
+ "proven": true
+}

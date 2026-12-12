@@ -29747,6 +29747,38 @@ def check_853_the_resource_reading_flags_low_ram_and_traces_a_crash():
     return _run_proofs("tools/loop/resource_reading_checks.py", 300)
 
 
+def check_854_red_lines_read_from_the_text_and_the_operators_own_are_scored_and_marked_off_as_shipped():
+    """#335, #278 (NEG-REDLINE-A): benchmark/baselines/neg_redline_read.py reads the advised party's stored red lines
+    from a development item's record by source, builds a prompt that shows only the party's own statements (never a
+    stored line, a source or a mark), reads each reply by its ids alone and computes recall and precision in Python
+    (the operator's lines set aside, unanswered and unreadable counted wrong, unknown ids dropped and counted); with
+    the operator's red lines given, every listed line carries its source and a given line is listed once; both
+    switches ship off, an unknown value, a split or an id set that is not the expected one is refused, and the
+    prompts file is held to its SHA-256. Group 854 of tools/neg_red_line_v2_checks.py (five proofs), each
+    neutralised, failed, restored, passed. Invented items and pre-authored replies only; no model, no key."""
+    return _red_line_v2("854")
+def check_856_the_negotiation_advice_counterfactual_step_is_a_declared_switch_off_by_default():
+    """Issue #312 (D-833, D-1163; NEG-COUNTERFACTUAL-A): the counterfactual step of the advice prompt is declared in
+    config/neg_advisor_counterfactual.json, off as shipped. Off, the advice prompt and schema hold the pinned SHA-256
+    digests of the bytes before the step and no prompt is marked; on, a prompts file built by build, rebuilt by rebuild,
+    read by answers_from_texts and audit_prompts marks only the system advice prompts, asks and keeps if_rejected for
+    them alone (model-written, never scored), and a prompts file is refused when its marks do not match the switch;
+    an absent declaration is off unread, an off or unparseable one never crashes an off run, a malformed request, a
+    group under another method and a group with position_checks on are refused. Each wiring line (build, rebuild,
+    reader switch, audit_prompts, schema_of) neutralised, failed, restored, passed. Runs
+    tools/neg_counterfactual_advice_checks.py."""
+    return _run_proofs("tools/neg_counterfactual_advice_checks.py", 600)
+def check_855_the_diff_check_pilot_is_seeded_counted_and_asks_the_judge_model():
+    """Issue 309 (D-1577): the 30-pair pilot over tools/diff_check.py: the builder is seeded and its pairs are single changed
+    sentences, the scorer counts flags, clears, unsettled answers and questions with no decision apart (rule 20), reads the
+    model from the record row, the pod prompts are diff_check's own questions asked of the JUDGE agent's pinned model, and
+    the packed package's file list leaves out the pairs and the planted labels, and the prereg records the file hashes. Stub decisions only; each proof neutralised, failed, restored, passed. Runs
+    tools/diff_check_pilot_checks.py."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    from diff_check_pilot_checks import check
+    return check()
+
+
 CHECKS = [
     ("00 ast.parse on all modules", ast_parse_all_modules),
     ("01 Directory structure", check_01_directory),
@@ -30795,6 +30827,12 @@ CHECKS = [
      check_852_every_local_model_site_is_on_vllm_or_a_declared_exception),
     ("853 The resource reading flags RAM under the no-new-local-work line once per crossing and traces a crash (D-1470, D-1471)",
      check_853_the_resource_reading_flags_low_ram_and_traces_a_crash),
+    ("854 Red lines read from the text and the operator's own are scored by Python and marked with their source; off as shipped (#335, #278)",
+     check_854_red_lines_read_from_the_text_and_the_operators_own_are_scored_and_marked_off_as_shipped),
+    ("855 The diff check pilot is seeded, counted by Python and asks the JUDGE agent's model (#309, D-1577)",
+     check_855_the_diff_check_pilot_is_seeded_counted_and_asks_the_judge_model),
+    ("856 The negotiation advice counterfactual step is a declared switch, off by default, and its wiring is proved on built prompts (#312, D-1163)",
+     check_856_the_negotiation_advice_counterfactual_step_is_a_declared_switch_off_by_default),
 ]
 
 

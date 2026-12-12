@@ -203,6 +203,26 @@ def body_of(item):
     return d.get("body") or ""
 
 
+def cached_source(cache, url, cfg=None):
+    """(the text blocks of a page as its cached content item holds them, the cache file's SHA-256), read offline: the
+    page's own content item first, its HTML attachment where its body holds none. A page not in the cache is refused,
+    never fetched (output_quality_train.py: a restored planted fault held to its public source, D-1488)."""
+    def offline(_req):
+        raise OSError("not in the cache: nothing is fetched here")
+    client = Client(cfg or config(), cache, opener=offline)
+    path = urllib.parse.urlsplit(url).path
+    try:
+        raw = client.get("https://www.gov.uk/api/content" + path)
+        item = json.loads(raw)
+        blocks = blocks_of(body_of(item))
+        if not blocks and html_attachment(item):
+            raw = client.get("https://www.gov.uk/api/content" + html_attachment(item))
+            blocks = blocks_of(body_of(json.loads(raw)))
+    except OSError as exc:
+        raise ValueError("the source page %s: %s" % (url, exc)) from None
+    return blocks, hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 def html_attachment(item):
     for a in (item.get("details") or {}).get("attachments") or []:
         url = a.get("url") or ""

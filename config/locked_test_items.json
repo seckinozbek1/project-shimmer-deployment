@@ -1,0 +1,73 @@
+{
+ "decision": "D-1509",
+ "note": "Locked test items (D-1509 B1). tools/runpod/rp_launch.py refuses a launch that carries one of these items, before any RunPod contact. A door launch: every member of the package's package.tar is read (a tar inside it member by member; .json and .jsonl as JSON, a BOM allowed, a parse failure refuses; other text as free text; a zip is opened member by member like a tar; a member that is not UTF-8 text is skipped only if its extension is one of binary_extensions, after its raw bytes met the text check, else it refuses; a link or other non-file member refuses; an unreadable package refuses). A volume launch: the path rule is applied to every name its package lists (the bytes are not scanned), and an unreadable record refuses. Every launch: the spec's command words and env values are checked, and a store file of a door package that is not a file listed under files in the pin file adapter_pin refuses, unless it is a declared dev_adapters entry (see dev_adapters_note). Three kinds of match. (1) The t/u id patterns (exactly t01 to t20 and u01 to u55, case-insensitive, whole or as a word of a string split at any non-alphanumeric character) match only in id positions: the value of an id-like key (id_keys, or a key ending _id or _ids), the list elements of such a key and the keys of a dict held by one, member names and path parts, and the value of --items, --ids, --doc style flags and of id-like env names; never in free text, code or other keys, so a unit id such as u02-record-x in a code comment, or in a field that is not an id position, is not locked. (2) Listed ids (ids, id_files) match anywhere, as a run of up to 6 words. (3) The locked documents' texts (text_files: documents of those files whose id matches an id pattern, i.e. t01 to t20 and u01 to u55 of TIER0_PREREG_20261212.md) match anywhere: the SHA-256 of the whole normalised text (lower-case words joined by one space) of any string, and any run of shingle_words (12) words, the project's own overlap length; the strings of one member (or of the command and env) are joined before the run check, so a text split into short strings is still caught. The texts are read from the working copy after its files are held to text_sha256. A launch that reads the items on purpose (a pre-registered look) names its decision in the spec field reads_locked (D- and digits); it is allowed only if the decision is in allowed_looks and the working copy's docs/loop/DECISIONS.md holds that decision's own entry line (a heading ## D-N or a list line starting with a date, a time, +03:00 or +0300 and D-N; a mention is not enough), and the decision id is written to its intent line. The refusal names a count, never text or ids. A relaunch of tier0-form3-1 or of a Tier 0 jury run (they read the held-out documents under TIER0_PREREG_20261212.md) must carry reads_locked, the decision id of that pre-registration; past ledger lines are not edited. A malformed config, a missing id_files, text_files or adapter_pin file, or a text file without a locked document refuses EVERY launch that has no reads_locked. KNOWN LIMITS, not caught: a locked id in an id position written in another form (renamed, re-keyed or re-numbered, e.g. 'held-1'); a locked text with a word changed in every 12-word window; a paraphrase or translation; text inside an unlisted binary type or an encrypted or unsupported archive (the latter refuse as unreadable); the bytes of a volume package; the large store files other than the adapter pin check; for a declared development adapter, a locked text split one word per row with ids between the words (the 12-word runs do not see it, the same limit as for any member).",
+ "id_patterns": [
+  "t(0[1-9]|1[0-9]|20)|u(0[1-9]|[1-4][0-9]|5[0-5])|h(00[1-9]|0[1-9][0-9]|10[0-9]|110)"
+ ],
+ "id_patterns_note": "exactly t01 to t20, u01 to u55 and h001 to h110; u00, t21, u100, h000, h111 and t1 are not locked. Matched only in id positions (see note).",
+ "id_keys": [
+  "id",
+  "doc",
+  "docs",
+  "item",
+  "items",
+  "ids",
+  "clean",
+  "faulty"
+ ],
+ "id_keys_note": "key names whose values are ids; a key ending _id or _ids counts too. clean and faulty are the lists of planted.json, planted_2.json and planted_3.json.",
+ "binary_extensions": [
+  ".woff",
+  ".woff2",
+  ".ttf",
+  ".otf",
+  ".eot",
+  ".png",
+  ".jpg",
+  ".jpeg",
+  ".gif",
+  ".ico",
+  ".webp",
+  ".pyc",
+  ".so",
+  ".safetensors"
+ ],
+ "ids": [],
+ "id_files": [],
+ "id_files_note": "paths (relative to the repository, or absolute) of JSON lists of ids kept outside the repository: the locked ContraDoc (230 documents) and SciTab (363 claims) final test sets. Their ids are not recorded in the repository; add each list's path here when role B hands it over. Listed ids match anywhere, not only in id positions.",
+ "text_files": [
+  "benchmark/baselines/output_quality/documents.json",
+  "benchmark/baselines/output_quality/documents_2.json",
+  "benchmark/baselines/output_quality/documents_3.json"
+ ],
+ "shingle_words": 12,
+ "adapter_pin": "config/final_models.json",
+ "text_sha256": {
+  "benchmark/baselines/output_quality/documents.json": "9fe1b7f0883c36cd516d0b6d97b3651cb68dd6ea31ba7e7eb2941750d7673b75",
+  "benchmark/baselines/output_quality/documents_2.json": "caa7042e44f738c8054f3a900b9ed0e7c4d8856097270c74d9940e2bbedeef6f",
+  "benchmark/baselines/output_quality/documents_3.json": "43f52c917b33fdff3bfc7dab4f34d6178695d23a86903701fd0424e158b2f1df"
+ },
+ "text_sha256_note": "SHA-256 at finalisation (12 December 2026) of the two documents files (and documents_3.json at its batch commit, D-1574), TIER0_PREREG_20261212.md lines 73-75 (they differ from the draft's only by the rename of a metadata key to license); the file is hashed with CRLF read as LF. A text file that differs refuses every launch that has no reads_locked.",
+ "allowed_looks": [
+  "D-1463",
+  "D-1467",
+  "D-1574",
+  "D-1575"
+ ],
+ "allowed_looks_note": "the only decision ids reads_locked may name: D-1463, D-1467, D-1574 and D-1575, the decisions TIER0_PREREG_20261212.md (line 11) names for the Tier 0 data and trial that read the held-out documents. D-1574 opened the locked read of the trained writer on h001 to h110 (TIER0_LOCKED_READ_ADDENDUM_20261213.md) and D-1575 is the look that reads it. A new pre-registered look adds its decision id here, in a reviewed commit, before a launch names it; the decision also needs its own entry line in docs/loop/DECISIONS.md.",
+ "dev_adapters_note": "Declared development adapters (D-1559). A door store file that is not pinned in adapter_pin is allowed only when its SHA-256 is the weights_sha256 or config_sha256 of an entry here, every file of trained_on exists (under the repository, else the main checkout, for a gitignored output file), its LF-normalised bytes match trained_on_sha256, and the locked-item scan (ids, document hashes, 12-word runs) finds nothing in it. Anything else in the store still refuses. An entry never pins a final model: model choice stays in config/final_models.json. trained_on names are relative to the repository or the main checkout, hold no '..' part, resolve inside that root, and end in .json or .jsonl (a binary never takes the scan's binary skip). KNOWN LIMITS: a locked text split one word per row with ids between the words is not caught by the 12-word runs (a limit already present for every package member). The check does not tie an adapter to its run: a reviewer checks, for each new entry, that the adapter came from a run whose training_file_sha256 (its result.json) equals the declared file's embedded sha256 field.",
+ "dev_adapters": [
+  {
+   "weights_sha256": "d05fa32cb89fb2cc0f79419f85e85ea36941a1c144f3e9d5ed137c66b61954ba",
+   "config_sha256": "a095183eb5e3738d971e58a242d9ff3fe5996804dfbc0e115ab831f2b9aebb9d",
+   "trained_on": [
+    "output/tier0_train/f2/training.json"
+   ],
+   "trained_on_sha256": {
+    "output/tier0_train/f2/training.json": "f5c7df61e7d881eec415b924041e4f700df4b257af8f41189a18c32d74166573"
+   },
+   "decision": "D-1559",
+   "note": "Tier 0 trained arm, recipe 1 LoRA, run tier0-train-2 (RESULT.json, training/result.json). The file's own sha256 field, 05f89bc0b3ac067af24513ecea5d2b38485c036c6d34d24f0176312688d55a88, is the training_file_sha256 the run recorded; 131 rows."
+  }
+ ]
+}

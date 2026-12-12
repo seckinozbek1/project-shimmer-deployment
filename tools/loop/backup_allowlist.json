@@ -55,5 +55,40 @@
   "blob": "5d8bddd829a9075cfd3910bbcc0b33753ed597c0",
   "rule": "api_key assignment",
   "reason": "fixture value fixture-not-a-key in proof_gate_job, checking that the gate environment drops key variables; read and confirmed by the lead 2026-12-02 14:04, not a key (D-614 practice)"
+ },
+ {
+  "path": "tools/loop/onedrive_archive_checks.py",
+  "blob": "33acfb09fbc4c410e8a8cc23ac7aa045eb606834",
+  "rule": "api_key assignment",
+  "public": false,
+  "reason": "Placeholder values (YOUR_..._HERE, paste_...) in the D-1509 fixture that proves placeholders pass the OneDrive key scan; not keys (lead check 12 Dec 2026, G-20261212-1712). Fixed at e3de2f61 so the source no longer matches."
+ },
+ {
+  "path": "tools/loop/onedrive_archive_checks.py",
+  "blob": "dbea06d40af681edd569801e351a87e17bb73c4b",
+  "rule": "api_key assignment",
+  "public": false,
+  "reason": "Placeholder values (YOUR_..._HERE, paste_...) in the D-1509 fixture that proves placeholders pass the OneDrive key scan; not keys (lead check 12 Dec 2026, G-20261212-1712). Fixed at e3de2f61 so the source no longer matches."
+ },
+ {
+  "path": "tools/loop/onedrive_archive_checks.py",
+  "blob": "c7345cea95ba6770218ccb4d5b685e835061c45b",
+  "rule": "api_key assignment",
+  "public": false,
+  "reason": "Placeholder values (YOUR_..._HERE, paste_...) in the D-1509 fixture that proves placeholders pass the OneDrive key scan; not keys (lead check 12 Dec 2026, G-20261212-1712). Fixed at e3de2f61 so the source no longer matches."
+ },
+ {
+  "path": "tools/loop/login_name_watch_checks.py",
+  "blob": "562a5e6874c89b6a36f2c4b957ef9f7e375aaace",
+  "rule": "api_key assignment",
+  "public": false,
+  "reason": "Fixture value 'fixture-not-a-key' in the proof that login_name_watch never outputs a value; not a key (lead check 12 Dec 2026, D-1525)."
+ },
+ {
+  "path": "tools/loop/login_name_watch_checks.py",
+  "blob": "88288c050184d3beadee0caeefcad922c564f579",
+  "rule": "api_key assignment",
+  "public": false,
+  "reason": "Fixture value 'fixture-not-a-key' in the proof that login_name_watch never outputs a value; not a key (lead check 12 Dec 2026, D-1525)."
  }
 ]
