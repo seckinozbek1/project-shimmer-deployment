@@ -21,5 +21,32 @@
   "attention": "eager", "max_tokens": 4096, "max_train_seconds": 900
  },
  "recipe_note": "Checkpoint 168's recipe (benchmark/baselines/producer_train.py), already run on this base with this lock; the number of passes and the early stop are the additions.",
- "loss_weighting_note": "recipe.loss_weighting, absent as shipped (off): absent or \"per_row\" is the trial tier0-train-2's loss, each pair of a group alike and its reply tokens averaged within it, so the 7 tokens of \"ANSWER: no change\" weigh about seven times one token of a change reply (about 49 tokens on average) and the first reply token, which chooses between a change and no change, leans to no change (about 66 percent of that token's weight on 22 percent of the pairs in output/tier0_train/f2). \"per_token\" (recipe 2, docs/loop/stages/drafts/TIER0_RECIPE2_ADDENDUM_20261212.md) weighs every reply token of a group alike, the set-aside loss for the early stop the same way. Any other value is refused (tools/runpod_jobs/train_ask.py weighting); the value in force is written into the training run's config.json and result.json."
+ "loss_weighting_note": "recipe.loss_weighting, absent as shipped (off): absent or \"per_row\" is the trial tier0-train-2's loss, each pair of a group alike and its reply tokens averaged within it, so the 7 tokens of \"ANSWER: no change\" weigh about seven times one token of a change reply (about 49 tokens on average) and the first reply token, which chooses between a change and no change, leans to no change (about 66 percent of that token's weight on 22 percent of the pairs in output/tier0_train/f2). \"per_token\" (recipe 2, docs/loop/stages/drafts/TIER0_RECIPE2_ADDENDUM_20261212.md) weighs every reply token of a group alike, the set-aside loss for the early stop the same way. Any other value is refused (tools/runpod_jobs/train_ask.py weighting); the value in force is written into the training run's config.json and result.json.",
+ "roles": {
+  "jury_juror": "phi-4",
+  "order": [
+   "writer",
+   "checker",
+   "judge",
+   "jury"
+  ],
+  "min_rows": {
+   "writer": 12,
+   "checker": 12,
+   "judge": 12,
+   "jury": 12
+  },
+  "max_train_seconds": {
+   "writer": 1200,
+   "checker": 1500,
+   "judge": 900,
+   "jury": 2100
+  },
+  "job": {
+   "minutes": 160,
+   "max_cost_usd": 2.0
+  },
+  "card": "NVIDIA A40",
+  "note": "The roles training (tools/runpod_jobs/roles_train.py, rp_roles.py): one LoRA adapter per tier-0 role, each on that role's own pinned base, trained one after another in one pod from tools/tier0_examples.py's folder (reads_locked D-1586, decision D-1603). Bases are read from config, never typed: writer = final_models producer, checker = final_models auditor, judge = the JUDGE agent of config/agent_registry.json (must be a juror of config/tier0_jury.json), jury = the juror named by jury_juror (phi-4, the judge's own base; the other juror is not trained). Recipe = this file's recipe with max_train_seconds replaced per role. Estimate formula (from tier0-train-2: A40, 75 minutes, cap 0.85 USD, that is 0.0113 USD a minute): minutes = 25 (stage the pinned bases and the code) + 4 x 4 (load a base, once per role) + sum(max_train_seconds) / 60 (95) + 4 x 5 (a pass may run past its time limit, which is checked after each pass) = 156, rounded up to 160; max_cost_usd = 160 x 0.0113 = 1.81, rounded up to 2.0. max_train_seconds are scaled from the writer run's 900 seconds by row count over the 20 or so rows it had (the time limit holds first, rows above it are simply seen in fewer passes). rp_roles.py pick takes the live price: its cap must stay under job.max_cost_usd. Every launch of it costs money and waits for the operator's yes (D-1442)."
+ }
 }

@@ -1,0 +1,75 @@
+# Seckin için sözlük
+
+Bu dosya, döngünün Seckin'e yazdığı metinlerde geçen terimlerin kısa anlamlarını tutar. Bir terim ilk geçtiği yerde parantezle açıklanır. Burada aynı anlamlar toplu olarak durur. Panelin Sözlük sekmesi de aynı listeyi gösterir.
+
+Kural: Seckin'e giden her yazı sade olur. Kısa cümle, günlük kelime, bir cümlede tek fikir. Kodlar ve etiketler yalnız sonda, "Teknik ayrıntılar" satırında durur. Yeni bir terim kullanılırsa bu listeye eklenir.
+
+- **Shimmer**: Belgeleri senin yazdığın kurallara göre okuyan, alıntı göstererek düzeltme öneren sistem. Müzakerelerde de tavsiye verir.
+- **düzeltme öneren model (yazıcı)**: Belgeyi okuyup düzeltme öneren yapay zekâ modeli. Örnek: Bir kelime iki kez yazılmışsa birini silmeyi önerir.
+- **eğitilmiş yazıcı (ek ders almış model)**: Aynı model, ama ek ders almış hâli. Ek ders olarak kamuya açık metinlerden yapılmış düzeltme örnekleri verildi. Senin 40 belgedeki puanların bu derse girmedi (yalnız 3 örnek çıkmıştı, D-1548).
+- **ek ders (eğitim)**: Bir modele örnekler gösterip onu belli bir işte daha iyi yapma çalışması.
+- **kontrol eden model (denetçi)**: Düzeltme öneren modelin önerilerini kontrol eden küçük model. Claude'un ayrı bir oturumu da bağımsız kontrol için 'kontrolcü' diye anılır.
+- **hakem**: Shimmer'ın içinde, tek bir dar soruyu karara bağlayan model.
+- **jüri**: Ölçümlerde modellerin çıktılarını puanlayan yapay zekâ modelleri. Yazan modelle aynı model ailesinden olmamaları gerekir.
+- **form 3**: Düzeltme öneren modele verilen talimat metninin üçüncü sürümü. Karşılaştırmalarda başlangıç noktası olarak kullanılıyor.
+- **talimat metni**: Modele 'şunu böyle yap' diye verilen yazı.
+- **8 kural**: Düzeltme öneren modele senin koyduğun 8 kural. Amaç, modelin hatasız belgelere ve gereksiz yerlere dokunmamasıdır.
+- **ilkeler**: Belgelerde neyin düzeltileceğini anlatan yazım ve düzeltme kuralları listesi.
+- **yalın model**: Açık modelin, Shimmer olmadan, tek başına verdiği cevap.
+- **açık model**: Herkesin indirip kendi makinesinde çalıştırabildiği yapay zekâ modeli. Shimmer yalnız açık modellerle çalışır.
+- **bulut modeli**: İnternet üzerinden kullanılan büyük bir Claude modeli. Yalnız karşılaştırma için kullanılır, Shimmer'ın parçası değildir.
+- **Opus, Sonnet, Haiku, Fable**: Claude'un modelleri. Opus güçlüdür, kontrol işlerini o yapar. Sonnet orta boydur, Haiku küçüktür. Fable çok güçlüdür, şimdilik yalnız planlamada kullanılıyor.
+- **Qwen, Gemma, OLMo, Phi, GLM, Mistral, Granite**: Açık modellerin adları. Biri düzeltme öneren model, biri kontrol eden model ya da jüri, biri etiketleyici olarak denendi.
+- **7B**: Modelin büyüklüğü. 7B, 7 milyar ayarlı (parametreli) model demektir. Sayı büyüdükçe model büyür.
+- **uyarlayıcı**: Modele eklenen, ayrıca eğitilmiş küçük bir ek katman. Shimmer'da fayda göstermedi, benimsenmedi.
+- **vLLM (hızlı motor)**: Bir modeli daha hızlı çalıştıran yazılım. Bağlandı, ama varsayılan olarak kapalı.
+- **sınıflandırıcı**: Metinleri gruplara ayıran model. Örnek: Bir müzakere hamlesinin öneri, karşı öneri ya da kabul olduğunu söyler.
+- **Markdown**: Başlık ve madde işaretleriyle düz metne biçim vermenin bir yolu. Panelde belgelerin bu biçimde verilmesi denendi.
+- **karşılaştırma**: Birkaç sistemin aynı belgelerde, aynı ölçüyle yan yana ölçülmesi. Örnek: Shimmer, yalın model ve bulut modeli.
+- **geliştirme seti**: Ayarlama ve denemeler için ayrılan belgeler. Sonuçlara bakıp sistemi değiştirmek serbesttir.
+- **doğrulama seti**: Ayarlamada kullanılmayan belgelerle, sistemin yeni belgelerde nasıl çalıştığına bakmak için ayrılan set.
+- **kilitli test seti**: Ayarlamada hiç kullanılmayan, yalnız en sonda bir kez okunan test belgeleri. Başarı eşikleri ölçümden önce yazılır, böylece sonuca bakıp eşik değiştirilemez.
+- **deneme (pilot) seti**: Küçük bir ilk set. Önce bununla denenir, sonra büyük sete geçilir.
+- **etiket, etiketleme**: Bir maddeye doğru cevabı yazmak. Örnek: 'Bu değişiklik gerekli mi?' sorusuna evet ya da hayır yazmak.
+- **ön kayıt**: Ölçümden önce yazılan plan ve başarı ölçütleri. Sonuç görülünce ölçüt değiştirilemesin diye yazılır.
+- **eşik, çıta**: Başarı için ulaşılması gereken en düşük değer. Örnek: Çıta 0,80 demek, puanın en az 0,80 olması gerektiği demektir.
+- **kapsama**: Bir sistemin, sorulan maddelerin kaçına cevap verdiği.
+- **uyum (kappa)**: İki değerlendirmenin ne kadar örtüştüğünün ölçüsü. 0 civarı şansla aynı, 1'e yakın neredeyse tam uyum demektir.
+- **ablasyon**: Sistemin bir parçasını çıkarıp o parçanın ne kadar işe yaradığını ölçen deneme.
+- **ContraDoc**: Bir belgede çelişki bulma testi.
+- **SciTab**: Bir tabloya bakıp bir iddianın doğru olup olmadığını söyleme testi.
+- **genel çıktı kalitesi (eski adı Tier 0)**: Müzakere dışındaki belgelerde, modelin önerdiği düzeltmelerin kalitesi. Beta'da önce bu bakılır, müzakere sonra gelir.
+- **müzakere kavramları**: Taraf, konu, pozisyon (bir tarafın o andaki duruşu), kırmızı çizgi (bir tarafın asla kabul etmeyeceği koşul), tur ve hamle (öneri, karşı öneri, kabul gibi).
+- **tavsiye**: Shimmer'ın müzakerede bir tarafa verdiği sonraki adım önerisi.
+- **müzakere simülasyonu**: Bir müzakerenin tur tur oynatıldığı deneme oturumu.
+- **smoke denemesi**: Ücretli bir çalıştırmadan önce yapılan kısa deneme. Örnek: İlk 20 istemle çalışıp bir sorun var mı diye bakmak.
+- **hash (özet değeri)**: Bir dosyanın içeriğinden çıkarılan kısa bir kod. Dosya değişirse kod da değişir, böylece iki dosyanın aynı olup olmadığı anlaşılır.
+- **kilitleme (mühür)**: Ölçüm kodunun ve dosyalarının, sonuç görülmeden önce sonradan değiştirilemeyecek biçimde kilitlenmesi. Amaç, sonuca bakıp kodu değiştirmeyi imkânsız yapmaktır.
+- **ana koda eklemek**: Ana kod asıl kod dosyalarıdır. Denemeler bitip kontroller geçince değişiklikler ana koda eklenir.
+- **alfa**: İlk herkese açık sürüm. 22 Kasım'da yayımlandı.
+- **araştırma önizlemesi**: Kodun herkesin okuyabileceği biçimde yayımlandığı sürüm. 4 Aralık'ta yayımlandı.
+- **beta**: Son testlerin yapıldığı aşama. Bittikten sonra 1.0 gelir. Panelde bitiş 17 Aralık 23:00.
+- **1.0 ve 1.1**: 1.0, beta'dan sonra çıkacak tam sürümdür. 1.1, ondan sonraki sürümdür.
+- **demo (gösterim)**: Shimmer'ın başkalarına gösterimi. Kaydedilmiş bir çalışmadan baştan sona gösterilecek, canlı tur olmayacak.
+- **AINF**: Yapay Zekâ Müzakere Forumu (AI Negotiation Forum). Shimmer'ı orada göstermek için başvuru yapıldı.
+- **kritik yol**: Bütün planın süresini belirleyen, birbirine bağlı işlerin en uzun dizisi.
+- **ana oturum, yardımcı oturum**: Oturum, Claude ile açılmış tek bir çalışma penceresidir. Ana oturum işleri yönetir. Yardımcı oturum, ayrı bir iş yapan başka bir Claude oturumudur.
+- **döngü**: Claude Code'un işleri saatlerce kendi başına yürüttüğü uzun oturum. Haftalık kullanım yüzde 99'a gelince durur.
+- **onay satırı**: Ücretli bir işi başlatmak için senin verdiğin onayın yazılı satırı. Her ücretli çalıştırma bu satırla başlar. Senin yerine yazılmaz.
+- **harcama sınırı**: Bir işin ya da toplamın en çok ne kadar para harcayabileceği. Sınır aşılacaksa önce sana sorulur.
+- **haftalık kullanım**: Claude hesabının haftalık kullanım hakkı. Panelde yüzde olarak yazılır.
+- **token**: Yapay zekânın okuyup yazdığı küçük metin parçası. Claude kullanımı bununla ölçülür.
+- **Claude API**: Programların Claude'u kullanması için ayrılan hizmet. Parası ayrıca hesaptaki krediden harcanır.
+- **promosyon**: Satın alınmadan hesaba verilen kredi. Belli bir tarihe kadar geçerlidir. Panelde 20 Aralık'ta bitiyor.
+- **kiralık makine**: İnternetten kiralanan, ağır işler için kullanılan güçlü bilgisayar. Saat başına ücret alınır.
+- **RunPod ve pod**: RunPod, şimdi kullanılan kiralık makine sağlayıcısıdır. Pod, oradaki tek bir kiralık makine oturumudur. Toplam harcama için bir üst sınır var.
+- **Lambda**: Önceden kullanılan kiralık makine sağlayıcısı.
+- **Modal**: Başka bir kiralık makine hizmeti. Şimdilik kurulu değil.
+- **Docker imajı**: Bir programın her makinede aynı şekilde kurulmasını sağlayan hazır paket.
+- **temiz kurulum**: Programı, hiçbir şeyin kurulu olmadığı boş bir makinede baştan kurmak. Böylece her şeyin başka bir bilgisayarda da çalıştığı görülür.
+- **yedek**: Panelde üç anlamı var: dosyaların başka bir yere kopyası, yedek model ve yedek olarak ayrılan fazladan madde.
+- **OneDrive ve Google Drive**: İki dosya hizmeti. Yedekler şimdi OneDrive'da tutuluyor. Google Drive eski dosya deposudur.
+- **rclone**: Dosyaları bir hizmetten başkasına kopyalayan program. Panelde Google hesabında bu programa verdiğin iznin kaldırılması hatırlatılıyor.
+- **GitHub, açık konu**: GitHub, kodun saklandığı sitedir. Açık konu, orada duran ve bitmemiş bir iş kaydıdır.
+- **ontoloji**: Bir alandaki kavramların ve aralarındaki ilişkilerin düzenli şeması. Shimmer'a yalnız okunur bir kopya olarak girer, kendi kendine öğrenmez.
+- **bilgi grafiği ve GNN**: Bilgi grafiği, kavramlar arasındaki ilişkilerin ağıdır ve varsayılan olarak kapalıdır. GNN, ilişki ağları üzerinde öğrenen bir yöntemdir, 12 Aralık'ta iptal edildi.

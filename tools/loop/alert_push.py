@@ -142,11 +142,32 @@ def loop_down(private, cfg, now):
     return False, None
 
 
-CLASS_NAMES = {'loop_down': 'the loop is down', 'money': 'a money alert', 'data_loss': 'a data loss alert'}
+def lead_waiting(private, cfg, now):
+    """(True, 'waiting for X since T') when the lead's LEAD_WAITING.json is older than lead_waiting_min minutes
+    (G-20261213-1410 point 2, D-1617). The text is the lead's own marker, never an ALERT.md line."""
+    minutes = cfg['emergency'].get('lead_waiting_min')
+    if not minutes:
+        return False, None
+    try:
+        import lead_waiting as lw
+    except ImportError:
+        return False, None
+    return lw.waiting(private=private, now=now, minutes=minutes)
 
 
-def wake_text(kind, when):
-    """The one fixed message of a wake: the cause class and the time, never a word of an ALERT.md line."""
+def cooldown_for(cfg, kind):
+    return (cfg['emergency'].get('cooldown_min_by_kind') or {}).get(kind, cfg['emergency']['cooldown_min'])
+
+
+CLASS_NAMES = {'loop_down': 'the loop is down', 'money': 'a money alert', 'data_loss': 'a data loss alert',
+               'lead_waiting': 'the lead is waiting'}
+
+
+def wake_text(kind, when, detail=None):
+    """The one fixed message of a wake: the cause class and the time, never a word of an ALERT.md line. A
+    lead_waiting wake carries its reason, 'waiting for <what> since <time>', from the lead's own marker."""
+    if kind == 'lead_waiting' and detail:
+        return 'EMERGENCY alert_push: %s, %s' % (detail[:200], when.strftime('%Y-%m-%d %H:%M %z'))
     return 'EMERGENCY alert_push: %s, %s' % (CLASS_NAMES.get(kind, 'an alert'), when.strftime('%Y-%m-%d %H:%M %z'))
 
 
@@ -273,6 +294,9 @@ def run(now=None, cfg=None, private=None, wake=True, waker=fire_wake, alert=None
     down, detail = loop_down(private, cfg, now)
     if down:
         emergencies.append({'kind': 'loop_down', 'detail': detail, 'line_time': None})
+    late, detail = lead_waiting(private, cfg, now)
+    if late:
+        emergencies.append({'kind': 'lead_waiting', 'detail': detail, 'line_time': None})
     # copy to the panel's status data
     feed_path = private / cfg['panel_feed']
     feed = read_json(feed_path, {})
@@ -292,9 +316,9 @@ def run(now=None, cfg=None, private=None, wake=True, waker=fire_wake, alert=None
     wakes = list(state.get('wakes', []))
     done = []
     for em in emergencies:
-        if in_cooldown(wakes, em['kind'], now, cfg['emergency']['cooldown_min']):
+        if in_cooldown(wakes, em['kind'], now, cooldown_for(cfg, em['kind'])):
             continue
-        text = wake_text(em['kind'], now)
+        text = wake_text(em['kind'], now, em['detail'])
         row = {'time': now.isoformat(timespec='seconds'), 'kind': em['kind'], 'text': text, 'delivered': None,
                'note': 'started'}
         if wake:

@@ -1,0 +1,27 @@
+{
+  "_doc": "G3 of D-1599 (Seckin, 13 Dec 2026): research of public negotiation benchmarks and their license terms through the Claude API with its web search tool, read by tools/neg_bench_research.py. Development research only: no item is scored here. The model is the agent_registry tool role NEG_BENCH_RESEARCH. A claim about a license is kept only when the reply carries a web citation for it; uncited claims are kept apart, marked unchecked.",
+  "decision": "D-1606",
+  "role": "NEG_BENCH_RESEARCH",
+  "cap_usd": 18.0,
+  "max_tokens": 12000,
+  "max_searches_per_call": 12,
+  "max_searches_per_check": 5,
+  "search_input_tokens_per_search": 16000,
+  "web_search_usd_per_request": 0.01,
+  "web_search_price_source": "Anthropic API pricing page, web search tool: 10 USD per 1,000 searches, read 13 Dec 2026",
+  "web_search_tool_type": "web_search_20250305",
+  "seed_names": [
+    "CraigslistBargains",
+    "Deal or No Deal (DealOrNoDeal, Lewis et al. 2017)",
+    "CaSiNo (campsite negotiation)",
+    "JobInterview negotiation dataset",
+    "NegotiationArena",
+    "LLM-Deliberation (Abdelnabi et al., cooperation, competition and maliciousness)",
+    "GLEE (games in language, economic environments)",
+    "AmazonHistoryPrice bargaining (Xia et al. 2024)",
+    "NegoBench or similar 2025-2026 LLM negotiation benchmarks",
+    "PersuasionForGood",
+    "Multi-issue bargaining task (MIBT)",
+    "Diplomacy (Meta CICERO dialogue data)"
+  ]
+}

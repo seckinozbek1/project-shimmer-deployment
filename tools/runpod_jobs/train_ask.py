@@ -179,14 +179,16 @@ def save(path, value):
     Path(path).write_text(json.dumps(value, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 
 
-def train(value, folder, tok, model, torch, evaluate=aside_loss, clock=time.monotonic, emit=print):
-    """Train, keep the best pass by the documents set aside, save its adapter; returns result.json's value."""
+def train(value, folder, tok, model, torch, evaluate=aside_loss, clock=time.monotonic, emit=print, encoder=None):
+    """Train, keep the best pass by the documents set aside, save its adapter; returns result.json's value. `encoder`: a row's
+    encoding (roles_train.py: with a system turn where a row has one); absent, encode() above, the writer run's own."""
+    encoder = encoder or encode
     folder, r = Path(folder), value["recipe"]
     how = weighting(r)
     folder.mkdir(parents=True)
     data = {False: [], True: []}
     for row in value["rows"]:
-        data[row["held_aside"]].append(encode(tok, row, r["max_tokens"]))
+        data[row["held_aside"]].append(encoder(tok, row, r["max_tokens"]))
     weigh(data[False] + data[True], how)
     learn, aside = data[False], data[True]
     params = {n: p for n, p in model.named_parameters() if p.requires_grad}

@@ -15,6 +15,22 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / '.claude' / 'loop_status.json'
 HISTORY_NAME = 'loop_status_history.jsonl'  # beside loop_status.json, one JSON line per kept reading
 MIN_GAP_SECONDS = 600  # an unchanged percentage and reset is appended at most every 10 minutes
+LOCK = ROOT / 'docs' / 'loop' / 'private' / 'LEAD.lock'
+OTHER_NAME = 'loop_status_other.json'  # G-20261213-1500: a session other than the lead's writes here, never OUT
+
+
+def lead_session_id(lock=LOCK):
+    """The session_id named in LEAD.lock while it is held, else None (no lock: every session counts)."""
+    try:
+        text = Path(lock).read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return None
+    if 'status: held' not in text:
+        return None
+    for row in text.splitlines():
+        if row.startswith('session_id:'):
+            return row.split(':', 1)[1].strip() or None
+    return None
 
 
 def pick(data, *path):
@@ -84,6 +100,9 @@ def main():
         'seven_day_resets_at': pick(data, 'rate_limits', 'seven_day', 'resets_at'),
     }
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT  # an explicit path is for proofs only
+    lead = lead_session_id(Path(sys.argv[2])) if len(sys.argv) > 2 else (lead_session_id() if len(sys.argv) < 2 else None)
+    if lead and record['session_id'] and record['session_id'] != lead:
+        out = out.parent / OTHER_NAME   # a second session never overwrites the lead's reading (G-20261213-1500)
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(record, indent=1), encoding='utf-8')

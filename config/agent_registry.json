@@ -176,6 +176,13 @@
   },
   "tool_roles": {
     "_doc": "Model roles of laptop-side tools that are not pipeline agents: never dispatched by the orchestrator, never counted among the agents above (check 03), never active for any run unless their own `active` is true under a decision id. Model choice stays here (hard rule): a tool reads its alias from this table and nowhere else; bare aliases only, never a dated snapshot id. D-1011 (docs/loop/stages/GEN_FIX_PLAN_20261127.md section 1.3): the Claude API generator of the synthetic negotiation items, its annotators and the cloud reference it must differ from.",
+    "NEG_BENCH_RESEARCH": {
+      "model": "claude-sonnet-5-5",
+      "backend": "claude_api",
+      "active": true,
+      "decision": "D-1606 (G3 of D-1599): researches public negotiation benchmarks and their license terms with the API's web search tool; tools/neg_bench_research.py reads it; development research only, never a scorer or a labeller",
+      "use": "one discovery call and one check call per candidate; license claims kept only with a web citation"
+    },
     "NEG_SYNTH_API_GENERATOR": {
       "model": "claude-sonnet-4-6",
       "backend": "claude_api",

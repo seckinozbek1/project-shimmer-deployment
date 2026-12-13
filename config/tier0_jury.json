@@ -6,7 +6,7 @@
   "Mistral": {"aliases": ["mistral", "mixtral", "ministral", "codestral", "mathstral", "magistral", "devstral", "pixtral"], "why": "the training reasons' writer: config/output_quality_ogl.json reason (unsloth/Mistral-Small-24B-Instruct-2501-bnb-4bit)"}
  },
  "barred_families_note": "a juror is refused when its family, its model_id or its base_model holds a barred family's name or any of its aliases (letter case aside). The bar is cross-checked at every load, on the laptop and on the pod: the writer of config/final_models.json and the reason model of config/output_quality_ogl.json must each fall under a barred family by the same aliases, or no jury sits",
- "barred_families_source": "G-20261212-1045 (Seckin), D-1480: no judge of the writer's family or of a training-reason writer's family; open models only; a licence that allows commercial use without extra use terms; Claude never writes a target",
+ "barred_families_source": "G-20261212-1045 (Seckin), D-1480: no judge of the writer's family or of a training-reason writer's family; open models only; a license that allows commercial use without extra use terms; Claude never writes a target",
  "jurors": [
   {
    "name": "phi-4",

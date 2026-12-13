@@ -16,6 +16,9 @@
   "loop_down_min": 30,
   "wake_max_age_min": 60,
   "cooldown_min": 180,
+  "lead_waiting_min": 30,
+  "cooldown_min_by_kind": {"lead_waiting": 120},
+  "lead_waiting_note": "G-20261213-1410 point 2 (D-1617): a wait the lead marks in LEAD_WAITING.json (tools/loop/lead_waiting.py) that passes lead_waiting_min fires the wake with 'waiting for <what> since <time>', again every 120 minutes while it lasts.",
   "money_patterns": [
    "runpod.{0,120}(spend|spent|usd|limit|ceiling|cap\\b|budget|cost)",
    "(spend|spent|limit|ceiling|budget).{0,120}runpod",
