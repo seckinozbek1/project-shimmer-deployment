@@ -185,6 +185,10 @@ def train(value, folder, tok, model, torch, evaluate=aside_loss, clock=time.mono
     encoder = encoder or encode
     folder, r = Path(folder), value["recipe"]
     how = weighting(r)
+    # refit_passes (roles training only, D-1622): every row is learned, none set aside, exactly that many passes, the last kept;
+    # the learning-rate schedule stays the one of r["epochs"], as in the run whose best pass chose the number
+    refit = r.get("refit_passes")
+    need(refit is None or (isinstance(refit, int) and not isinstance(refit, bool) and 1 <= refit <= r["epochs"]), "refit_passes is not a pass count")
     folder.mkdir(parents=True)
     data = {False: [], True: []}
     for row in value["rows"]:
@@ -203,11 +207,13 @@ def train(value, folder, tok, model, torch, evaluate=aside_loss, clock=time.mono
                             eps=r["adam_epsilon"], weight_decay=r["weight_decay"])
     rate = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: min((s + 1) / warm, max(0.0, (total - s) / max(1, total - warm))))
     began, update, stopped, kept = clock(), 0, "every pass done", None
-    passes = [{"pass": 0, "loss": evaluate(torch, model, aside)}]
+    if refit is not None:
+        need(not aside and learn, "a refit sets nothing aside and learns every row")
+    passes = [{"pass": 0, "loss": None if refit else evaluate(torch, model, aside)}]
     best = passes[0]
     model.train()
     with open(folder / "losses.jsonl", "w", encoding="utf-8", newline="\n") as log:
-        for n in range(1, r["epochs"] + 1):
+        for n in range(1, (refit or r["epochs"]) + 1):
             order = sorted(learn, key=lambda d: ask.sha("%s:%d:%s" % (r["seed"], n, d["id"])))
             for i in range(0, len(order), size):
                 group, said = order[i:i + size], 0.0
@@ -224,6 +230,14 @@ def train(value, folder, tok, model, torch, evaluate=aside_loss, clock=time.mono
                 log.write(json.dumps({"pass": n, "update": update, "loss": said, "grad_norm": float(norm),
                                       "rows": [d["id"] for d in group], "seconds": round(clock() - began, 1)}) + "\n")
                 log.flush()
+            if refit:
+                passes.append({"pass": n, "loss": None})
+                best, kept = passes[-1], {k: p.detach().cpu().clone() for k, p in params.items()}
+                emit("pass %d of %d: every row learned (refit, nothing set aside)" % (n, refit), flush=True)
+                if n < refit and clock() - began > r["max_train_seconds"]:
+                    stopped = "the training time ran out"
+                    break
+                continue
             passes.append({"pass": n, "loss": evaluate(torch, model, aside)})
             emit("pass %d: loss on the documents set aside %.4f (untrained %.4f)" % (n, passes[-1]["loss"], passes[0]["loss"]), flush=True)
             if passes[-1]["loss"] < best["loss"]:

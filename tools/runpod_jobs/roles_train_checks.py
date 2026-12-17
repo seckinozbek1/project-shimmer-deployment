@@ -80,9 +80,55 @@ def refused(fn):
     return None
 
 
-def built(tmp, rows=None, scan=None):
+def plain_cfg():
+    cfg = copy.deepcopy(rr.settings())
+    cfg['roles'].pop('refit', None)
+    return cfg
+
+
+def built(tmp, rows=None, scan=None, cfg=None):
     folder = examples_folder(Path(tmp) / 'ex', rows or fixture_rows(), scan)
-    return rr.build_file(folder, held_folder(Path(tmp) / 'held'), jury_system='JURY SYSTEM TURN')
+    return rr.build_file(folder, held_folder(Path(tmp) / 'held'), cfg=cfg or plain_cfg(), jury_system='JURY SYSTEM TURN')
+
+
+def p_refit_file(tmp):
+    """D-1622: with roles.refit every row is learned and each role's recipe carries its pass count; an aside row is refused."""
+    cfg = copy.deepcopy(rr.settings())
+    refit = cfg['roles']['refit']
+    value, prompts = built(Path(tmp) / 'r', cfg=cfg)
+    for role in rr.FILES:
+        assert value['roles'][role]['recipe']['refit_passes'] == refit['passes'][role]
+        assert not any(r['held_aside'] for r in value['roles'][role]['rows'])
+    rt.check_file(value, prompts)
+    bad = copy.deepcopy(value)
+    bad['roles']['judge']['rows'][0]['held_aside'] = True
+    bad.pop('sha256')
+    bad['sha256'] = rt.digest(bad)
+    assert refused(lambda: rt.check_file(bad, dict(prompts, form_sha256=bad['sha256']))), 'a refit row set aside passed'
+    body = dict(value['roles']['writer'], sha256=value['sha256'])
+    fake_train.seen.clear()
+    got = rt.train_role('writer', body, Path(tmp) / 'f', Tok(), Model(), None, train=fake_train, emit=lambda *a, **k: None)
+    assert got['rows_set_aside'] == 0 and got['rows_used_to_learn'] == len(body['rows'])
+    wrong = copy.deepcopy(cfg)
+    wrong['roles']['refit']['passes'].pop('jury')
+    assert refused(lambda: built(Path(tmp) / 'w', cfg=wrong)), 'a refit without every role passed'
+
+
+def p_role_loss_weighting(tmp):
+    """D-1628: roles.loss_weighting sets a named role's weighting; the others keep the recipe's; an unknown role is refused."""
+    cfg = plain_cfg()
+    cfg['roles']['loss_weighting'] = {'writer': 'per_token'}
+    value, prompts = built(Path(tmp) / 'a', cfg=cfg)
+    assert value['roles']['writer']['recipe']['loss_weighting'] == 'per_token'
+    for role in ('checker', 'judge', 'jury'):
+        assert value['roles'][role]['recipe'].get('loss_weighting', 'per_row') == cfg['recipe'].get('loss_weighting', 'per_row')
+    assert ta.weighting(value['roles']['writer']['recipe']) == 'per_token'
+    rt.check_file(value, prompts)   # the pod's own check takes the file
+    shipped = rr.settings()['roles'].get('loss_weighting')
+    assert shipped == {'writer': 'per_token'}, 'the shipped config must name the writer per_token (D-1628)'
+    bad = copy.deepcopy(cfg)
+    bad['roles']['loss_weighting'] = {'reader': 'per_token'}
+    assert refused(lambda: built(Path(tmp) / 'b', cfg=bad)), 'a weighting for a role not trained passed'
 
 
 def p_pending_and_form(tmp):

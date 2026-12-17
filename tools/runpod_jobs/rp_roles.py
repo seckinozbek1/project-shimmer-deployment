@@ -118,7 +118,17 @@ def build_file(examples, held_folder, cfg=None, root=None, jury_system=None):
     rt.need(t0.model.light().held_out_refusal(*non_t) is None, 'a document is held out')
     for role in cfg['roles']['order']:
         recipe = dict(cfg['recipe'], max_train_seconds=cfg['roles']['max_train_seconds'][role])
+        weighting = cfg['roles'].get('loss_weighting', {})   # D-1628: a role's own loss weighting, else the recipe's
+        rt.need(isinstance(weighting, dict) and set(weighting) <= set(cfg['roles']['order']), 'roles.loss_weighting names a role not trained')
+        if role in weighting:
+            recipe['loss_weighting'] = weighting[role]
         rows = role_rows(role, picked[role], jury_system if role == 'jury' else None, cfg)
+        refit = cfg['roles'].get('refit')
+        if refit is not None:                       # D-1622: every row learned, the pass count from the run that set documents aside
+            rt.need(set(refit) == {'decision', 'from_launch', 'passes'} and str(refit['decision']).startswith('D-')
+                    and set(refit['passes']) == set(cfg['roles']['order']), 'roles.refit is not {decision, from_launch, passes per role}')
+            recipe['refit_passes'] = refit['passes'][role]
+            rows = [dict(r, held_aside=False) for r in rows]
         roles[role] = {'rows': rows, 'recipe': recipe, 'base': bases[role], 'min_rows': cfg['roles']['min_rows'][role]}
         source[role] = {'rows_in_builder_file': sum(1 for x in (folder / (role + '.jsonl')).read_text(encoding='utf-8').splitlines() if x.strip()),
                         'rows_chosen': len(rows)}

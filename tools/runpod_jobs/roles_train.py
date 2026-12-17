@@ -93,11 +93,18 @@ def check_file(value, prompts):
             need(r['entries'] and all(isinstance(e, str) for e in r['entries']), '%s: no entry of his inventory' % r['id'])
             need(r.get('provenance') is None or isinstance(r['provenance'], list), '%s: provenance is not the builder\'s list' % r['id'])
             need(isinstance(r['held_aside'], bool), '%s: held_aside is not a flag' % r['id'])
-        need(any(r['held_aside'] for r in rows) and not all(r['held_aside'] for r in rows), '%s: nothing set aside, or nothing left' % role)
+        need(aside_ok(body['recipe'], rows), '%s: nothing set aside, or nothing left (a refit: something set aside)' % role)
         need(len(rows) >= body['min_rows'], '%s: fewer than %d rows' % (role, body['min_rows']))
         ta.weighting(body['recipe'])
         need(body['base'] == role_bases(ROOT)[role], '%s: the base is not the one the pinned configs name' % role)
     return value
+
+
+def aside_ok(recipe, rows):
+    """A plain run sets some documents aside and learns the rest; a refit (recipe refit_passes, D-1622) learns every row."""
+    if recipe.get('refit_passes') is not None:
+        return bool(rows) and not any(r['held_aside'] for r in rows)
+    return any(r['held_aside'] for r in rows) and not all(r['held_aside'] for r in rows)
 
 
 def encode(tok, row, most):
@@ -150,7 +157,7 @@ def train_role(role, body, folder, tok, model, torch, train=ta.train, emit=print
         else:
             kept.append(row)
     value = {'recipe': r, 'rows': kept, 'base': body['base'], 'sha256': body['sha256']}
-    need(any(x['held_aside'] for x in kept) and not all(x['held_aside'] for x in kept), '%s: nothing set aside, or nothing left, after the length check' % role)
+    need(aside_ok(r, kept), '%s: nothing set aside, or nothing left, after the length check (a refit: something set aside)' % role)
     result = train(value, folder, tok, model, torch, encoder=encoder, emit=emit)
     adapter = result.get('adapter')
     return {'role': role, 'base': {k: body['base'][k] for k in ('model_id', 'revision')},
