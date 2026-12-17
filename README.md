@@ -39,6 +39,11 @@ and [threat model](docs/THREAT_MODEL.md) before connecting other users.
 
 ## How Shimmer checks its work
 
+Shimmer defines [19 specialized agent roles](docs/RUNTIME_REFERENCE.md#specialized-agent-roles).
+The task and review rules determine which roles take part. For example, a
+verifier checks a draft against its source, while a citation resolver tracks
+down references. Several roles can use the same model.
+
 Python handles arithmetic and structured comparisons. Model roles interpret
 passages and review proposed changes. The review record distinguishes computed
 checks from model judgments and keeps uncertain findings visible. The operator

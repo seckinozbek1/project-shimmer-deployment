@@ -107,7 +107,14 @@ Some older relevance/label mechanisms remain heuristic. External rule proposals
 and answered structural conflicts are loaded, but applicable external rules are
 not automatically merged into the compiled convention registry.
 
-### All 19 agents: actual tasks, profiles and downstream consumers
+<a id="all-19-agents-actual-tasks-profiles-and-downstream-consumers"></a>
+
+### Specialized agent roles
+
+Shimmer defines 19 specialized agent roles. Each row describes a role, its
+activation conditions and who uses its output. A run can use a subset of
+these roles, and several roles can share a model. To count actual calls,
+use the records for the run.
 
 Model values below are the shipped registry's Cloud configuration and pipeline's
 Local overrides resolved through `config/local_models.json`. That file selects the
