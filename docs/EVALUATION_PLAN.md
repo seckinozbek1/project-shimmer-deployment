@@ -1,8 +1,41 @@
 # Shimmer evaluation plan
 
-**Planning record, 17 December 2026.** This is the design for the beta
+**Planning record, 18 December 2026.** This is the design for the beta
 evaluation. The final protocol still needs a dated, immutable registration.
 No result or threshold is approved by this document.
+
+## Benchmark scope
+
+The plan tracks 12 benchmarks. Entries 1 through 11 are existing benchmarks
+or development sets. Entry 12 is a concept. Inclusion records intended
+coverage. Report eligibility, version and completed comparisons separately.
+
+| No. | Benchmark | What it measures |
+| --- | --- | --- |
+| 1 | ContraDoc | Contradictions across passages and the evidence for them |
+| 2 | CLadder | Causal reasoning across distinct story families |
+| 3 | CaSiNo | Negotiation under differing preferences |
+| 4 | LLM-Deliberation | Proposal selection and multilateral deliberation, scored separately |
+| 5 | dev36 | Position tracking, conflict and attribution on the matched development subset |
+| 6 | RedlineBench | Contract revision across rounds |
+| 7 | UNBench | Voting, resolution outcomes and representative statements |
+| 8 | PUBHEALTH | Evidence-based claim verification |
+| 9 | SEM-TAB-FACTS | Verification against scientific tables |
+| 10 | SciTab | Reasoning over scientific tables |
+| 11 | Corr2Cause | Causal inference from correlation statements |
+| 12 | Shimmer Diplomatic Negotiation | Concept for a role-based, multi-round assessment |
+
+During development, use small checks only where the answer can change a
+design decision. Reuse valid evidence. After the configuration is frozen,
+compare all eligible tasks under matched conditions. Keep the protected
+evaluation separate.
+
+For entry 12, build on earlier pilot work. Assess a delegate, a group
+spokesperson, a chair and a secretariat against their respective duties.
+A spokesperson must distinguish a shared position from a member's reservation.
+Keep proposal selection and pilot results separate from the future benchmark
+score. Until the protocol and scoring are validated, show the concept as
+unscored and exclude it from completion rates for runnable benchmarks.
 
 ## What would count as progress?
 

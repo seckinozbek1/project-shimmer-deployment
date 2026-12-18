@@ -99,8 +99,13 @@ cloud reference. Outperforming a cloud model is a bonus. Register the tests
 before final scoring. Negotiation quality depends on the role and mandate,
 even when talks end without agreement.
 
-Develop a reusable diplomatic negotiation benchmark alongside beta product
-work. Schedule the full component ablation study after beta and before 1.0.
+The [12-benchmark plan](docs/EVALUATION_PLAN.md#benchmark-scope) covers 11
+existing benchmarks and one concept under development. The twelfth, Shimmer
+Diplomatic Negotiation, will assess how participants handle mandates,
+objections and the written record across a negotiation. Its design builds
+on earlier pilot work. It has no benchmark score yet.
+
+The full component ablation study follows beta and precedes 1.0.
 
 ## Documentation
 
