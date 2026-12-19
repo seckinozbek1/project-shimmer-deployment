@@ -58,10 +58,12 @@ scores describe that configuration, not a single run from the desk.
 
 ### Development snapshot, 19 December 2026
 
-On Corr2Cause, Shimmer answered 119 of 125 questions correctly. The rule
-engine alone matched that count. On SciTab, the system answered 29 of 33
-questions correctly, up from 17 for the writer alone. On SEM-TAB-FACTS,
-the latest candidate regressed to 7 of 20, so the larger run did not proceed.
+On 125 Corr2Cause development questions, the latest Shimmer configuration
+scored 111/125 (88.8%), down from 119/125 (95.2%). The rule engine alone
+scored 110/125 in the latest run. The system left 12 questions undecided.
+On SciTab, an earlier system answered 29 of 33 questions correctly, up
+from 17 for the writer alone. On SEM-TAB-FACTS, an earlier candidate
+regressed to 7 of 20. The new local table runs have no verified scores yet.
 
 In a separate offer-selection check, a fixed calculator picked the best
 visible option 24 times in 24 decisions. The writer picked it 10 times.

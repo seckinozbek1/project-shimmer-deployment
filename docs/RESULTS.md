@@ -7,6 +7,28 @@ ran every row. A dash means there is no comparable result in this group.
 Each cell gives correct answers and accuracy. The cloud columns identify
 providers of recorded runs, not a claim about their current models.
 
+### Corr2Cause update, 19 December 2026
+
+We evaluated the trained Qwen2.5-7B writer and a rule-assisted configuration
+with a quotation check on the same 125 development questions. Strict accuracy
+counts every missing decision as an error. Positive-class F1 measures how well
+the system identifies valid hypotheses. Only 17 of 125 hypotheses were valid.
+
+| Configuration | Correct | No decision | Valid-class F1 |
+| --- | ---: | ---: | ---: |
+| Trained writer alone | 6/125 (4.8%) | 119 | 0.0% |
+| Rule engine alone | 110/125 (88.0%) | 13 | 94.1% |
+| Shimmer with quotation check | 111/125 (88.8%) | 12 | 94.1% |
+
+The earlier configuration scored 119/125. The current one lost eight
+correct answers overall. A constant invalid prediction would score
+108/125 (86.4%) and zero positive-class F1. The system gained one correct
+answer over the rule engine, with no gain in positive-class F1. This
+comparison does not isolate the effect of training or learned tool use.
+A matched comparison with both cloud models is still pending.
+
+### Earlier development results
+
 | Task and scope | Trained writer alone | Shimmer configuration | Claude | OpenAI |
 | --- | ---: | ---: | ---: | ---: |
 | Corr2Cause, strict scoring | 5/125 (4.0%) | 119/125 (95.2%) | 118/125 (94.4%) | 114/125 (91.2%) |
