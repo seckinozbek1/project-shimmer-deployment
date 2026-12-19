@@ -341,9 +341,15 @@ def check_model_findings_route():
     if not _has_fastapi():
         return SKIP_FASTAPI
     with _served() as (client, headers, _server, _root):
+        index = _server.RUNS_DIR / RUN_ID / "audit" / "reference_index.json"
+        index.write_text(json.dumps({"entries": [
+            {"ref_id": "REF-0003", "document_id": DOC, "document_name": "Fixture",
+             "location": {"paragraph": 3}, "text_excerpt": "Synthetic model citation."}
+        ]}), encoding="utf-8")
         def observe():
             return {"anonymous": client.get("/runs/" + RUN_ID + "/model-findings").status_code,
-                    "authorised": _get(client, headers, "/model-findings")}
+                    "authorised": _get(client, headers, "/model-findings"),
+                    "passage": _get(client, headers, "/references?ref_id=REF-0003")}
 
         def verdict(o):
             body = (o["authorised"] or {}).get("body") or {}
@@ -356,6 +362,9 @@ def check_model_findings_route():
                           and i.get("checked_by_python") is False and "confidence" not in i
                           and "record_verdict" not in i for i in items)
                   and items[0]["unit_id"] == "u03-zone-beta" and items[0]["model_wrote"]
+                  and items[0].get("source_refs") == ["REF-0003"]
+                  and [r.get("ref_id") for r in (o["passage"]["body"] or {}).get("references", [])
+                       if r.get("text_excerpt")] == items[0]["source_refs"]
                   and prov.get("computed") == 1 and prov.get("model") == 1
                   and prov.get("model_agents") == ["STYLE_GUARDIAN"])
             return ("PASS" if ok else "FAIL",

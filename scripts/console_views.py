@@ -169,7 +169,12 @@ def model_findings(run_dir, bus_findings=None):
             continue
         shown = []
         for item in items:
+            refs = item.get("source_refs") or item.get("ref_ids")
+            citations = [r for r in refs if isinstance(r, str) and r.isascii() and
+                         (finding_record._REF_PATTERN.fullmatch(r) or
+                          finding_record._WEBREF_PATTERN.fullmatch(r))] if isinstance(refs, list) else []
             shown.append({
+                "source_refs": list(dict.fromkeys(citations)),
                 "agent": item.get("agent") or "",
                 "rule_id": finding_record.resolved_rule_id(item) or "",
                 "source_rule_id": item.get("source_rule_id") or "",
