@@ -38,6 +38,29 @@ did not proceed. This row measures statement accuracy, not evidence F1.
   Two blinded reviewers from the same model family agreed on the labels.
   These are review flags, not automatic corrections or human validation.
 
+### What changed when calculation was optional?
+
+On 19 December, we tested a different writer adapter on 24 decisions
+across three games. We varied the order of offers and whether a constraint
+was visible. The target was the best offer under the visible constraints.
+
+| Configuration | Best selections | Gains / losses vs. direct |
+| --- | ---: | ---: |
+| Writer alone | 10/24 (41.7%) | Reference |
+| Fixed calculation | 24/24 (100%) | 14 / 0 |
+| Optional calculation | 12/24 (50.0%) | 3 / 1 |
+
+The optional route requested calculation zero times. Its two extra correct
+selections cannot be credited to tool use. These are repeated decisions
+within games. They do not measure agreement or a full negotiation.
+There is no matched cloud comparison for this configuration.
+
+In a separate check on six synthetic edits, we held each edit fixed and
+swapped its rationale. On the rationale relevance question, the base jury
+accepted the matching reason and rejected the swapped one in 5/6 pairs
+(83.3%). The trained jury did so in 3/6 (50.0%). This small check measures
+reason discrimination, not whether the edit was correct.
+
 ### Coverage of the evaluation plan
 
 The [plan](EVALUATION_PLAN.md#benchmark-scope) lists 11 existing tasks and
@@ -49,7 +72,7 @@ entries 9 to 11. The other entries have the following limits.
 | ContraDoc | An 11-document subset is prepared locally. No new score. |
 | CLadder | Shared stories across variants complicate separation. Official items remain reserved. |
 | CaSiNo | A calculated offer does not establish that a counterpart would accept it. |
-| LLM-Deliberation | The reader changed. The earlier 20/36 writer result cannot be carried forward. |
+| LLM-Deliberation | The 24 decisions above use a different configuration. The earlier 20/36 writer result cannot be carried forward. |
 | dev36 | 26 common items are aligned. Retry behavior still needs an end-to-end comparison. |
 | RedlineBench | Document handling checks only. No benchmark score. |
 | UNBench | No matched comparison reported here. |

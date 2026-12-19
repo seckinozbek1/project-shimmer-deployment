@@ -63,6 +63,10 @@ engine alone matched that count. On SciTab, the system answered 29 of 33
 questions correctly, up from 17 for the writer alone. On SEM-TAB-FACTS,
 the latest candidate regressed to 7 of 20, so the larger run did not proceed.
 
+In a separate offer-selection check, a fixed calculator picked the best
+visible option 24 times in 24 decisions. The writer picked it 10 times.
+When offered the calculator, the writer never requested it.
+
 These checks used different configurations. See the [development results and
 coverage](docs/RESULTS.md#development-snapshot-19-december-2026) for the
 comparison conditions, failures and unmeasured tasks.
