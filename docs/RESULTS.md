@@ -55,6 +55,22 @@ selections cannot be credited to tool use. These are repeated decisions
 within games. They do not measure agreement or a full negotiation.
 There is no matched cloud comparison for this configuration.
 
+**A closer look at the same 24 decisions.** Both writer routes broke
+the visible constraints on the same three decisions. For the other 21,
+we subtracted the chosen score from the best feasible score for the
+represented party. The total shortfall rose from 127 points with the
+direct writer to 140 with the optional route. Three choices improved,
+two worsened and 16 tied. Point scales vary by game, so these totals
+describe this sample only.
+
+A simple rule that maximized the represented party's score without
+checking limits picked the best feasible offer 19/24 times (79.2%) and
+violated a limit five times. Checking limits first yielded 24/24 even
+without the writer. In all 14 cases where fixed calculation turned a
+miss into a best selection, at least one other party scored less than
+under the writer's original choice. Three original choices violated a
+limit. The comparison describes proposed allocations, not outcomes.
+
 In a separate check on six synthetic edits, we held each edit fixed and
 swapped its rationale. On the rationale relevance question, the base jury
 accepted the matching reason and rejected the swapped one in 5/6 pairs

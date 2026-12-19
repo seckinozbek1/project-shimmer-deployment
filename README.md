@@ -67,6 +67,10 @@ In a separate offer-selection check, a fixed calculator picked the best
 visible option 24 times in 24 decisions. The writer picked it 10 times.
 When offered the calculator, the writer never requested it.
 
+On the same 21 choices where both writer routes respected the limits,
+the optional route left more points on the table despite picking more
+top offers overall.
+
 These checks used different configurations. See the [development results and
 coverage](docs/RESULTS.md#development-snapshot-19-december-2026) for the
 comparison conditions, failures and unmeasured tasks.
