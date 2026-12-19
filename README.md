@@ -56,26 +56,27 @@ scores describe that configuration, not a single run from the desk.
 
 ## What the evidence shows
 
-### Development snapshot, 19 December 2026
+### Development snapshot, 20 December 2026
 
-On 125 Corr2Cause development questions, the latest Shimmer configuration
-scored 111/125 (88.8%), down from 119/125 (95.2%). The rule engine alone
-scored 110/125 in the latest run. The system left 12 questions undecided.
-On SciTab, an earlier system answered 29 of 33 questions correctly, up
-from 17 for the writer alone. On SEM-TAB-FACTS, an earlier candidate
-regressed to 7 of 20. The new local table runs have no verified scores yet.
+On 125 Corr2Cause questions, Shimmer answered 111 correctly, GPT-6.2 Sol
+112 and Claude Opus 5.5 103. The trained writer alone answered six
+correctly and left 119 undecided. The rule engine alone got 110 right.
+Most of the gain came from calculation. A one-question gap does not
+establish a reliable ranking.
+
+The table tasks are still open. On one SEM-TAB-FACTS table the writer
+got 2 of 10 decisions right, compared with 9 for Claude and 10 for GPT.
+All three got 3 of 3 right on one SciTab table. Both local system runs
+stopped during document indexing, before Shimmer could return a valid
+result. Neither small sample represents the full task.
 
 In a separate offer-selection check, a fixed calculator picked the best
 visible option 24 times in 24 decisions. The writer picked it 10 times.
 When offered the calculator, the writer never requested it.
 
-On the same 21 choices where both writer routes respected the limits,
-the optional route left more points on the table despite picking more
-top offers overall.
-
-These checks used different configurations. See the [development results and
-coverage](docs/RESULTS.md#development-snapshot-19-december-2026) for the
-comparison conditions, failures and unmeasured tasks.
+See the [current comparison and earlier results](docs/RESULTS.md#development-snapshot-20-december-2026)
+for output limits, refusals, evidence requirements and missing scores.
+The final evaluation remains sealed.
 
 ### Earlier negotiation evaluation, 3 December 2026
 
@@ -106,15 +107,12 @@ changed the tests.
 | **Beta** | One reviewer can set up a review, inspect evidence and export the result in a single workspace. Developers can integrate Shimmer through a documented API and an installable Python package. |
 | **1.0** | Teams can deploy Shimmer for multiple users with managed access, role permissions and privacy and masking policies tailored to their environment. |
 
-The beta research plan compares a fixed sequence of model calls with one
-that learns when to request another review. Measure quality, latency, call
-count and cost together. Check that faster routes preserve earlier gains.
-
-Once the configuration is stable, compare the same trained model alone and
-inside Shimmer with Claude and OpenAI across the benchmark suite. Use the
-same examples, information, scoring and comparable budgets within each task.
-Report missing comparisons explicitly and keep the final evaluation separate
-from development.
+The beta evaluation starts with the trained writer and two cloud
+references, then measures Shimmer on the same development items. Later
+stages test tool selection and learned agent routing in that order.
+Each stage has a separate decision point. We track quality, latency,
+model calls and cost. We reuse a reference result only when the inputs,
+model, instructions, generation settings and scoring still match.
 
 The [evaluation plan](docs/EVALUATION_PLAN.md) puts chance and shortcut
 baselines first, then the gain over the trained model and the gap to each

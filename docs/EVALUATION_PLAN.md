@@ -1,6 +1,6 @@
 # Shimmer evaluation plan
 
-**Planning record, 18 December 2026.** This is the design for the beta
+**Planning record, updated 20 December 2026.** This is the design for the beta
 evaluation. The final protocol still needs a dated, immutable registration.
 No result or threshold is approved by this document.
 
@@ -129,9 +129,17 @@ before adjudication and preserve unresolved cases. Freeze the rubric first.
 
 ## Delivery sequence
 
-1. **Beta.** Compare fixed and learned routing under matched conditions.
-   Preserve the trained-model baseline and inexpensive controls. Freeze the
-   release candidate, register the analysis, then run the approved suite.
+1. **Beta.** Review the same matrix at three decision points. First,
+   measure the trained writer and both cloud references in parallel,
+   then the current Shimmer system. Next, measure tool selection and
+   use. Finally, measure learned agent routing. Keep the task, inputs,
+   instructions, scoring, model versions and generation limits explicit.
+   Reuse unchanged reference runs only when these conditions match.
+   Record omissions, refusals and truncations. Keep component checks
+   separate from system results. Review quality, model calls, latency
+   and cost at each step. Advance only after an explicit decision.
+   Freeze the candidate and register the analysis before a separately
+   authorized final evaluation.
 2. **Alongside beta product work.** Develop a reusable diplomatic negotiation
    benchmark from the existing pilot. Map gaps against prior work, document
    intended uses and rights, pilot the rubric on development cases, test

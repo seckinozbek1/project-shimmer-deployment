@@ -1,5 +1,63 @@
 # Shimmer results
 
+## Development snapshot, 20 December 2026
+
+Stage 1 compares a trained Qwen2.5-7B Instruct writer, Shimmer, Claude
+Opus 5.5 and OpenAI GPT-6.2 Sol. This table reports decisions or best
+offers on development items. Each row has its own scoring rule.
+A dash means the result is unavailable for that group and output limit.
+The counts in parentheses in the first column are direct output token
+limits. They do not cap the total work of a multi-call system.
+
+| Task and output limit | Trained writer | Shimmer | Claude Opus 5.5 | GPT-6.2 Sol |
+| --- | ---: | ---: | ---: | ---: |
+| Corr2Cause (2,048) | 6/125 (4.8%) | 111/125 (88.8%) | 103/125 (82.4%) | 112/125 (89.6%) |
+| SciTab (512) | - | - | 29/33 (87.9%) | 24/33 (72.7%) |
+| SEM-TAB-FACTS (128) | - | - | 28/34 (82.4%) | 31/34 (91.2%) |
+| CaSiNo, synthetic offers (1,024) | - | - | 22/24 (91.7%) | 16/24 (66.7%) |
+| LLM-Deliberation, visible constraints (128) | 10/24 (41.7%) | - | 19/24 (79.2%) | 24/24 (100%) |
+
+**Corr2Cause.** The two cloud models used their default effort settings.
+All 15 Claude refusals count as errors. The writer left 119 decisions
+open, Shimmer 12. Only 17 of the 125 hypotheses were valid. Always
+predicting invalid would score 108/125. For the valid class, F1 was
+0% for the writer, 94.12% for Shimmer, 70.59% for Claude and 55.17% for GPT.
+The rule engine alone scored 110/125 and 94.12% F1. The quotation check
+changed no decisions. This run does not isolate the contribution of the
+four trained roles. The earlier 119/125 result used another configuration.
+
+The 95% intervals for Shimmer's accuracy advantage include zero against
+both cloud references. Across 37 source groups, 10,000 paired bootstrap
+resamples gave intervals of −2.26 to +14.16 percentage points against
+Claude and −8.80 to +6.20 against GPT. These are descriptive comparisons
+without a multiple-comparison adjustment.
+
+**Table decisions.** The main table keeps truncated answers in the
+denominator. Claude reached the limit once on SciTab and five times on
+SEM-TAB-FACTS. At a separate 4,096-token setting, Claude scored 30/33
+and 33/34 respectively. Those results cannot replace the matched-limit
+figures above. Correct labels alone do not establish evidence quality.
+
+| One-table pilot | Trained writer | Shimmer | Claude Opus 5.5 | GPT-6.2 Sol |
+| --- | ---: | ---: | ---: | ---: |
+| SciTab (512) | 3/3 | - | 3/3 | 3/3 |
+| SEM-TAB-FACTS (128) | 2/10 | - | 9/10 | 10/10 |
+
+These are subsets of the groups above. In both pilots, Shimmer's
+document indexing output ended mid-record at 4,096 tokens. The writer
+completed its direct answers. We keep the two outcomes separate.
+
+**Offer selection.** CaSiNo covers 12 pairs of synthetic offers. The
+24 LLM-Deliberation choices come from three games. A fixed calculation
+picked the best visible choice in all 24 cases. Neither task measures
+a completed negotiation. We report the calculator separately from
+the end-to-end system.
+
+**Coverage.** ContraDoc, CLadder, dev36, PUBHEALTH, RedlineBench and
+UNBench have no complete four-way comparison here. A received response
+is not a scored decision. Shimmer Diplomatic Negotiation is a design
+proposal. The final evaluation remains sealed.
+
 ## Development snapshot, 19 December 2026
 
 These are development checks on specific configurations. No single release
@@ -25,7 +83,7 @@ correct answers overall. A constant invalid prediction would score
 108/125 (86.4%) and zero positive-class F1. The system gained one correct
 answer over the rule engine, with no gain in positive-class F1. This
 comparison does not isolate the effect of training or learned tool use.
-A matched comparison with both cloud models is still pending.
+The 20 December update above adds both cloud references.
 
 ### Earlier development results
 
@@ -75,7 +133,7 @@ was visible. The target was the best offer under the visible constraints.
 The optional route requested calculation zero times. Its two extra correct
 selections cannot be credited to tool use. These are repeated decisions
 within games. They do not measure agreement or a full negotiation.
-There is no matched cloud comparison for this configuration.
+The 20 December table adds direct cloud choices for the same menu.
 
 **A closer look at the same 24 decisions.** Both writer routes broke
 the visible constraints on the same three decisions. For the other 21,
