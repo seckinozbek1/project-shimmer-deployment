@@ -56,6 +56,19 @@ scores describe that configuration, not a single run from the desk.
 
 ## What the evidence shows
 
+### Development snapshot, 19 December 2026
+
+On Corr2Cause, Shimmer answered 119 of 125 questions correctly. The rule
+engine alone matched that count. On SciTab, the system answered 29 of 33
+questions correctly, up from 17 for the writer alone. On SEM-TAB-FACTS,
+the latest candidate regressed to 7 of 20, so the larger run did not proceed.
+
+These checks used different configurations. See the [development results and
+coverage](docs/RESULTS.md#development-snapshot-19-december-2026) for the
+comparison conditions, failures and unmeasured tasks.
+
+### Earlier negotiation evaluation, 3 December 2026
+
 In a December 2026 evaluation on 40 synthetic negotiation items, Shimmer's
 advice matched the next round more often than the direct model's advice.
 The cloud reference scored highest on both measures.

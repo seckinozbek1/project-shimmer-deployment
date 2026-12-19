@@ -1,15 +1,68 @@
 # Shimmer results
 
-Every result Shimmer has, newest first: the negotiation measurement on items not used before
-(3 December 2026), the first results on untouched items of 21 November 2026 (seen and
-untouched items apart), the first results of November 2026 with their sources, the
-earlier development state, the development results to 31 October 2026, the testing
-rules and how to reproduce the evaluation. Every figure on this page is a development
-or validation figure (the 3 December 2026 figures are the one validation reading, on
-items not used before), except the untouched-item figures of 21 November 2026. The final
-test set has not been run. The short
-[README](../README.md) gives a summary; the earlier README sections on results were moved
-here on 19 November 2026 (D-816).
+## Development snapshot, 19 December 2026
+
+These are development checks on specific configurations. No single release
+ran every row. A dash means there is no comparable result in this group.
+Each cell gives correct answers and accuracy. The cloud columns identify
+providers of recorded runs, not a claim about their current models.
+
+| Task and scope | Trained writer alone | Shimmer configuration | Claude | OpenAI |
+| --- | ---: | ---: | ---: | ---: |
+| Corr2Cause, strict scoring | 5/125 (4.0%) | 119/125 (95.2%) | 118/125 (94.4%) | 114/125 (91.2%) |
+| SciTab, 10 tables | 17/33 (51.5%) | 29/33 (87.9%) | 27/33 (81.8%) | 24/33 (72.7%) |
+| SEM-TAB-FACTS, first 20 only | - | 7/20 (35.0%) | - | - |
+
+**Corr2Cause.** The writer declined 117 questions. Strict scoring counts
+missing answers as failures, including one truncated Claude reply. Under
+the paper's F1 calculation, Shimmer and Claude tied at 84.21%. The rule
+engine alone also reached 119/125 and 84.21% F1. This comparison cannot
+attribute the result to the trained roles.
+
+**SciTab.** Two tables accounted for 10 of the 12 net gains over the writer.
+The cloud answers came from earlier runs on the same items. Their system
+instructions could not be verified. This is a descriptive comparison only.
+
+**SEM-TAB-FACTS.** The candidate lost six previously correct answers and
+gained none. Seven answers lacked cell evidence. The 34-item evaluation
+did not proceed. This row measures statement accuracy, not evidence F1.
+
+### Component checks
+
+* On 48 synthetic causal questions, the writer scored 25/48 (52.1%),
+  the writer with a fixed calculation rule scored 45/48 (93.8%), and the
+  calculator alone scored 48/48 (100%). This does not test learned tool
+  selection or the official CLadder set.
+* On 23 synthetic edits, the base jury flagged 1/5 problematic edits
+  and 0/18 valid edits. The trained jury flagged 5/5 and 6/18 respectively.
+  Two blinded reviewers from the same model family agreed on the labels.
+  These are review flags, not automatic corrections or human validation.
+
+### Coverage of the evaluation plan
+
+The [plan](EVALUATION_PLAN.md#benchmark-scope) lists 11 existing tasks and
+one proposed benchmark. The three table and causal checks above cover
+entries 9 to 11. The other entries have the following limits.
+
+| Task | What remains open in this snapshot |
+| --- | --- |
+| ContraDoc | An 11-document subset is prepared locally. No new score. |
+| CLadder | Shared stories across variants complicate separation. Official items remain reserved. |
+| CaSiNo | A calculated offer does not establish that a counterpart would accept it. |
+| LLM-Deliberation | The reader changed. The earlier 20/36 writer result cannot be carried forward. |
+| dev36 | 26 common items are aligned. Retry behavior still needs an end-to-end comparison. |
+| RedlineBench | Document handling checks only. No benchmark score. |
+| UNBench | No matched comparison reported here. |
+| PUBHEALTH | Training overlap checks remain incomplete. |
+| Shimmer Diplomatic Negotiation | Proposed benchmark. No score. |
+
+## Earlier evaluations
+
+The sections below retain their original sample sizes, scoring rules and
+versions. The December 3 negotiation evaluation used previously unseen
+items. The November 21 section separates seen and untouched items.
+The final test set has not been run. See the [README](../README.md) for
+a summary.
 
 ## Negotiation measurement on items not used before (research preview, 3 December 2026)
 
