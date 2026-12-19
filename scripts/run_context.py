@@ -283,6 +283,30 @@ def start_run_in(project_root, run_dir) -> RunContext:
     return RunContext(project_root=Path(project_root), run_id=rid, run_dir=run_dir).ensure()
 
 
+def review_coverage(project_root, directory, *, expected_id=None):
+    """Read coverage independently of process success, without creating a run."""
+    try:
+        data = json.loads((directory / "audit" / "run_completion.json").read_text(encoding="utf-8"))
+        if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
+                or data["schema_version"] != 1 or not data.get("run_id")
+                or (expected_id is not None and data["run_id"] != expected_id)
+                or for_run_dir(project_root, directory).run_id != data["run_id"]):
+            return "unknown"
+    except (OSError, ValueError):
+        return "unknown"
+    if data.get("semantic_complete") is False:
+        return "incomplete"
+    if data.get("state") == "running":
+        return "running"
+    if (data.get("state") == "completed" and data.get("reached_end") is True
+            and type(data.get("exit_code")) is int and data["exit_code"] == 0
+            and isinstance(data.get("finished_at"), str) and data["finished_at"].strip()
+            # Schema 1 emits semantic_complete only on incomplete reviews.
+            and data.get("semantic_complete", True) is True):
+        return "complete"
+    return "unknown"
+
+
 def latest_run(project_root) -> "RunContext | None":
     """The most recent run folder by modification time, or None. Sorting by mtime (not
     by name) is robust to human-readable <date>__<slug> folder names, which do not encode

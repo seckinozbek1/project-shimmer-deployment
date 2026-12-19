@@ -1891,6 +1891,8 @@ def _run_record(job, run_dir):
     import console_views
     if console_views.exposure(run_dir) == console_views.SEALED:
         return console_views.sealed_run_record(record)
+    from run_context import review_coverage
+    record["review_coverage"] = review_coverage(ROOT, run_dir, expected_id=job["run_id"])
     return record
 
 
@@ -2369,6 +2371,9 @@ def _zip_dir(source_dir):
         for p in source_dir.rglob("*"):
             if p.is_file():
                 zf.write(p, arcname=str(p.relative_to(source_dir)))
+        # A worker may create the document folders before writing any files.
+        if not zf.infolist():
+            raise HTTPException(status_code=404, detail="no deliverable files exist yet")
     buf.seek(0)
     return buf
 
@@ -2413,7 +2418,7 @@ async def deliverables(run_id: str):
     run_dir = RUNS_DIR / run_id
     _refuse_sealed(run_dir)
     deliv_dir = run_dir / "deliverables"
-    if not deliv_dir.is_dir() or not any(deliv_dir.rglob("*")):
+    if not deliv_dir.is_dir():
         raise HTTPException(status_code=404, detail="no deliverables exist yet for this run")
 
     record = _run_record(job, run_dir)
@@ -2425,6 +2430,7 @@ async def deliverables(run_id: str):
         buf, media_type="application/zip",
         headers={
             "Content-Disposition": f'attachment; filename="{run_id}_{suffix}.zip"',
+            "X-Shimmer-Review-Coverage": record["review_coverage"],
             "X-Shimmer-Partial": "true" if is_partial else "false",
         },
     )
@@ -2471,7 +2477,7 @@ async def document_deliverables(run_id: str, doc_id: str):
     deliv_root = (RUNS_DIR / run_id / "deliverables").resolve()
     if deliv_root not in doc_dir.parents and doc_dir != deliv_root:
         raise HTTPException(status_code=404, detail="document not found for this run")
-    if not doc_dir.is_dir() or not any(doc_dir.rglob("*")):
+    if not doc_dir.is_dir():
         raise HTTPException(status_code=404, detail="document not found for this run")
 
     buf = _zip_dir(doc_dir)
