@@ -85,7 +85,7 @@ until its own entry conditions are met.
 | Task | Primary candidates | Diagnostics |
 | --- | --- | --- |
 | Claims and classification, including PUBHEALTH if eligible | Official task score and a prespecified class-balanced metric | Confusion matrix, class support, accuracy, precision, recall (sensitivity), specificity and F1. For multiple classes report per-class one-vs-rest counts and the averaging rule. |
-| Table and causal inference | Matched accuracy or the registered F1 | Evidence correctness, positive and negative errors, coverage and a calculation-only baseline. Group by table or premise. |
+| Table and causal inference | Matched accuracy or the registered F1 | Evidence correctness, positive and negative errors, coverage and a calculation-only baseline. Group by table or premise. Check which groups reuse model replies and how that affects uncertainty. |
 | Document correction | Complete document correctness | Gains, newly damaged correct text, unresolved errors, unsupported edits and source fidelity. Group by document. |
 | Negotiation | Role-specific performance under the mandate | Violations, unsupported claims, unresolved points and quality of the record. Group by negotiation, not by turn. |
 

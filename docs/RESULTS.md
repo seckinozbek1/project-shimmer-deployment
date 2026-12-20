@@ -37,11 +37,20 @@ The two local columns share 125 direct responses. Shimmer adds 36 scope
 checks and 84 claim checks. Together the two local columns use 245
 model calls. The cloud calls are separate.
 
-The 95% intervals for Shimmer's accuracy advantage include zero against
-both cloud references. Across 37 source groups, 10,000 paired bootstrap
-resamples gave intervals of −2.26 to +14.16 percentage points against
-Claude and −8.80 to +6.20 against GPT. These are descriptive comparisons
-without a multiple-comparison adjustment.
+We resampled the 37 premises with replacement 10,000 times, keeping
+each premise's predictions together across systems and holding the
+intermediate replies fixed. Both 95% bootstrap intervals for the
+accuracy difference include zero. They span −2.26 to +14.16 percentage
+points against Claude and −8.80 to +6.20 against GPT, without adjustment
+for multiple comparisons.
+
+One scope reply accounted for seven of Shimmer's 12 abstentions.
+Linking hypotheses that share a premise or an intermediate reply
+produces five groups of 111, 6, 5, 2 and 1. In the largest group,
+Shimmer answered 99 of 111 correctly and the always-invalid baseline
+answered 97. Across the other groups they scored 12 and 11 out of 14.
+The intervals describe sensitivity to the mix of premises. They cannot
+tell us how much results would vary if we generated fresh replies.
 
 **Table decisions.** The main table keeps truncated answers in the
 denominator. Claude reached the limit once on SciTab and five times on
