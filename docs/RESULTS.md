@@ -57,14 +57,20 @@ SEM-TAB-FACTS requested labels only.
 
 | Macro F1 on the same decisions | Trained writer | Claude Opus 5.5 | GPT-6.2 Sol |
 | --- | ---: | ---: | ---: |
-| SciTab | 44.29% | 61.43% | 53.42% |
-| SEM-TAB-FACTS | 37.54% | 92.13% | 88.10% |
+| SciTab (two classes) | 66.43% | 92.14% | 80.13% |
+| SEM-TAB-FACTS (three classes) | 37.54% | 92.13% | 88.10% |
 
-Macro F1 weights each label equally. A missing decision counts as a
-miss for the true label and predicts no other label. On SEM-TAB-FACTS,
-Claude has fewer correct decisions than GPT but higher macro F1 under
-this rule. The accuracy column keeps all 34 decisions in view. These
-development scores use the project's scoring rule.
+**Scoring correction, 20 December.** The 33 SciTab claims comprise
+18 supported and 15 refuted claims. The earlier average included a
+third class with zero F1. We removed that term and averaged the two
+class scores using the unrounded aggregates. An abstention still
+counts as a miss for the correct class. All responses, accuracy
+counts and quotation checks are unchanged.
+
+SEM-TAB-FACTS uses all three classes. A missing decision counts as a
+miss for the true class and predicts no other class. Under this rule
+Claude has fewer correct decisions than GPT but a higher macro F1.
+Accuracy includes all 34 claims.
 
 | One-table pilot | Trained writer | Shimmer | Claude Opus 5.5 | GPT-6.2 Sol |
 | --- | ---: | ---: | ---: | ---: |
