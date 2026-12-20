@@ -58,6 +58,12 @@ scores describe that configuration, not a single run from the desk.
 
 ### Development snapshot, 20 December 2026
 
+The [development table](docs/RESULTS.md#development-snapshot-20-december-2026)
+contains 20 of 44 planned scores across 11 tasks and four systems. Only
+Corr2Cause has results for all four. On the same 11 ContraDoc stories,
+Claude identified the correct contradiction label in nine cases and GPT
+in seven. This small pilot does not establish a ranking.
+
 On 125 Corr2Cause questions, Shimmer answered 111 correctly, GPT-6.2 Sol
 112 and Claude Opus 5.5 103. The trained writer alone answered six
 correctly and left 119 undecided. The rule engine alone got 110 right.

@@ -17,7 +17,7 @@ limits. They do not cap the total work of a multi-call system.
 | CaSiNo, synthetic offers (1,024) | 1/24 (4.2%) | - | 22/24 (91.7%) | 16/24 (66.7%) |
 | LLM-Deliberation, visible constraints (128) | 10/24 (41.7%) | - | 19/24 (79.2%) | 24/24 (100%) |
 | dev36, conflict with a stated position (6,144) | - | - | 108/120 (90%) | 113/120 (94.2%) |
-| ContraDoc | - | - | - | - |
+| ContraDoc (2,048) | - | - | 9/11 (81.8%) | 7/11 (63.6%) |
 | CLadder | - | - | - | - |
 | PUBHEALTH | - | - | - | - |
 | RedlineBench | - | - | - | - |
@@ -127,11 +127,17 @@ It gained 22 correct decisions and lost seven. Before the check the
 same two counts were 29 and 38. This diagnostic covers a component
 only. It does not supply a Shimmer score.
 
-**Coverage.** The first five tasks have all three reference scores.
-Corr2Cause also has a Shimmer score. ContraDoc and UNBench still
-need source checks. CLadder and RedlineBench need independent
-development material. PUBHEALTH needs a check against the original
-training data. Shimmer Diplomatic Negotiation is a design proposal.
+**ContraDoc.** Both models returned complete first responses for the
+same 11 stories. Six contained a contradiction. Positive-class F1 was
+83.33% for Claude and 50% for GPT. The table reports story-level accuracy.
+
+**Coverage.** There are 20 scores across 44 planned comparisons. Only
+Corr2Cause has all four scores. The negotiation design is excluded.
+Four development sets are prepared but unscored. They cover three
+counterfactual questions (CLadder), four edit and location questions
+(RedlineBench), three draft adoption predictions (UNBench) and 220
+three-class judgments (PUBHEALTH). These adaptations do not establish
+full benchmark equivalence or independence from all training sources.
 The final evaluation remains sealed.
 
 ## Development snapshot, 19 December 2026
