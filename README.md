@@ -107,6 +107,9 @@ changed the tests.
 | **Beta** | One reviewer can set up a review, inspect evidence and export the result in a single workspace. Developers can integrate Shimmer through a documented API and an installable Python package. |
 | **1.0** | Teams can deploy Shimmer for multiple users with managed access, role permissions and privacy and masking policies tailored to their environment. |
 
+The [installable Python client](python_client/README.md) reads run status,
+findings and exports from an existing authenticated server.
+
 The beta evaluation starts with the trained writer and two cloud
 references, then measures Shimmer on the same development items. Later
 stages test tool selection and learned agent routing in that order.

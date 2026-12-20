@@ -33,6 +33,10 @@ The rule engine alone scored 110/125 and 94.12% F1. The quotation check
 changed no decisions. This run does not isolate the contribution of the
 four trained roles. The earlier 119/125 result used another configuration.
 
+The two local columns share 125 direct responses. Shimmer adds 36 scope
+checks and 84 claim checks. Together the two local columns use 245
+model calls. The cloud calls are separate.
+
 The 95% intervals for Shimmer's accuracy advantage include zero against
 both cloud references. Across 37 source groups, 10,000 paired bootstrap
 resamples gave intervals of −2.26 to +14.16 percentage points against
@@ -78,6 +82,14 @@ from three games. A fixed calculator picked the best visible choice
 in all 24 cases. We report that result separately from Shimmer.
 Neither task measures a completed negotiation.
 
+In the CaSiNo cases with hidden thresholds, a policy that maximized the
+product of the two payoffs selected the optimal offer in 6 of 12 cases.
+With visible thresholds, choosing the best eligible offer scored 12/12.
+Together these policies reached 18/24. Uniform choice over the available
+options would average 2.34% on these CaSiNo cases and 18.06% on the
+LLM-Deliberation menu. These expectations depend on the choices available
+in each case.
+
 **Position tracking.** In 26 dev36 cases, 120 proposals had a relevant
 position on record. The score asks whether the proposal conflicts with
 that position. The symmetric M1 rule applies the same structural check
@@ -88,8 +100,17 @@ or counter.
 
 The writer has results for 13 of the 26 cases. On the same 60
 proposals with a relevant position, the writer got 28 right, Claude
-55 and GPT 57. Fifteen had no readable writer conflict label. A response
-format check failed. The partial group stays outside the main table.
+55 and GPT 57. All 60 writer labels were readable. Before checking the
+supporting quotes, the writer got 34 right. The scorer withheld 15
+decisions that lacked a supporting quote, including six correct and
+nine incorrect labels. The denominator stayed at 60. A separate format
+check failed, so the partial group stays outside the main table.
+
+On a smaller subset of ten cases, the writer got 23 of 50 conflict
+labels right after the check. A structured advice component got 38.
+It gained 22 correct decisions and lost seven. Before the check the
+same two counts were 29 and 38. This diagnostic covers a component
+only. It does not supply a Shimmer score.
 
 **Coverage.** The first five tasks have all three reference scores.
 Corr2Cause also has a Shimmer score. ContraDoc and UNBench still
@@ -221,7 +242,8 @@ The sections below retain their original sample sizes, scoring rules and
 versions. The December 3 negotiation evaluation used previously unseen
 items. The November 21 section separates seen and untouched items.
 The final test set has not been run. See the [README](../README.md) for
-a summary.
+a summary. The earlier results moved here from the README on
+19 November 2026.
 
 ## Negotiation measurement on items not used before (research preview, 3 December 2026)
 
