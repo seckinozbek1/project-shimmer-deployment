@@ -64,11 +64,11 @@ correctly and left 119 undecided. The rule engine alone got 110 right.
 Most of the gain came from calculation. A one-question gap does not
 establish a reliable ranking.
 
-The table tasks are still open. On one SEM-TAB-FACTS table the writer
-got 2 of 10 decisions right, compared with 9 for Claude and 10 for GPT.
-All three got 3 of 3 right on one SciTab table. Both local system runs
-stopped during document indexing, before Shimmer could return a valid
-result. Neither small sample represents the full task.
+The trained writer got 21 of 33 SciTab decisions and 13 of 34
+SEM-TAB-FACTS decisions right. Claude scored 29 and 28 on those
+same groups, GPT 24 and 31. Shimmer's document indexing stopped
+before it could complete either table pilot. We have no comparable
+system score for these tables yet.
 
 In a separate offer-selection check, a fixed calculator picked the best
 visible option 24 times in 24 decisions. The writer picked it 10 times.
@@ -110,7 +110,7 @@ changed the tests.
 The beta evaluation starts with the trained writer and two cloud
 references, then measures Shimmer on the same development items. Later
 stages test tool selection and learned agent routing in that order.
-Each stage has a separate decision point. We track quality, latency,
+We review the evidence at each stage. We track quality, latency,
 model calls and cost. We reuse a reference result only when the inputs,
 model, instructions, generation settings and scoring still match.
 

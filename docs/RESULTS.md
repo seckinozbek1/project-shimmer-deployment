@@ -3,8 +3,8 @@
 ## Development snapshot, 20 December 2026
 
 Stage 1 compares a trained Qwen2.5-7B Instruct writer, Shimmer, Claude
-Opus 5.5 and OpenAI GPT-6.2 Sol. This table reports decisions or best
-offers on development items. Each row has its own scoring rule.
+Opus 5.5 and OpenAI GPT-6.2 Sol. Each row reports one outcome on development items.
+The denominators count decisions, offers or recorded positions.
 A dash means the result is unavailable for that group and output limit.
 The counts in parentheses in the first column are direct output token
 limits. They do not cap the total work of a multi-call system.
@@ -12,10 +12,17 @@ limits. They do not cap the total work of a multi-call system.
 | Task and output limit | Trained writer | Shimmer | Claude Opus 5.5 | GPT-6.2 Sol |
 | --- | ---: | ---: | ---: | ---: |
 | Corr2Cause (2,048) | 6/125 (4.8%) | 111/125 (88.8%) | 103/125 (82.4%) | 112/125 (89.6%) |
-| SciTab (512) | - | - | 29/33 (87.9%) | 24/33 (72.7%) |
-| SEM-TAB-FACTS (128) | - | - | 28/34 (82.4%) | 31/34 (91.2%) |
-| CaSiNo, synthetic offers (1,024) | - | - | 22/24 (91.7%) | 16/24 (66.7%) |
+| SciTab (512) | 21/33 (63.6%) | - | 29/33 (87.9%) | 24/33 (72.7%) |
+| SEM-TAB-FACTS (128) | 13/34 (38.2%) | - | 28/34 (82.4%) | 31/34 (91.2%) |
+| CaSiNo, synthetic offers (1,024) | 1/24 (4.2%) | - | 22/24 (91.7%) | 16/24 (66.7%) |
 | LLM-Deliberation, visible constraints (128) | 10/24 (41.7%) | - | 19/24 (79.2%) | 24/24 (100%) |
+| dev36, conflict with a stated position (6,144) | - | - | 108/120 (90%) | 113/120 (94.2%) |
+| ContraDoc | - | - | - | - |
+| CLadder | - | - | - | - |
+| PUBHEALTH | - | - | - | - |
+| RedlineBench | - | - | - | - |
+| UNBench | - | - | - | - |
+| Shimmer Diplomatic Negotiation, design only | - | - | - | - |
 
 **Corr2Cause.** The two cloud models used their default effort settings.
 All 15 Claude refusals count as errors. The writer left 119 decisions
@@ -37,6 +44,23 @@ denominator. Claude reached the limit once on SciTab and five times on
 SEM-TAB-FACTS. At a separate 4,096-token setting, Claude scored 30/33
 and 33/34 respectively. Those results cannot replace the matched-limit
 figures above. Correct labels alone do not establish evidence quality.
+SciTab spans ten tables from six papers and SEM-TAB-FACTS spans four.
+
+On SciTab, a correct decision with a quote found in the table or
+caption occurred in 18 of 33 writer answers, 27 Claude answers and 11
+GPT answers. Finding the text does not prove it supports the decision.
+SEM-TAB-FACTS requested labels only.
+
+| Macro F1 on the same decisions | Trained writer | Claude Opus 5.5 | GPT-6.2 Sol |
+| --- | ---: | ---: | ---: |
+| SciTab | 44.29% | 61.43% | 53.42% |
+| SEM-TAB-FACTS | 37.54% | 92.13% | 88.10% |
+
+Macro F1 weights each label equally. A missing decision counts as a
+miss for the true label and predicts no other label. On SEM-TAB-FACTS,
+Claude has fewer correct decisions than GPT but higher macro F1 under
+this rule. The accuracy column keeps all 34 decisions in view. These
+development scores use the project's scoring rule.
 
 | One-table pilot | Trained writer | Shimmer | Claude Opus 5.5 | GPT-6.2 Sol |
 | --- | ---: | ---: | ---: | ---: |
@@ -47,16 +71,32 @@ These are subsets of the groups above. In both pilots, Shimmer's
 document indexing output ended mid-record at 4,096 tokens. The writer
 completed its direct answers. We keep the two outcomes separate.
 
-**Offer selection.** CaSiNo covers 12 pairs of synthetic offers. The
-24 LLM-Deliberation choices come from three games. A fixed calculation
-picked the best visible choice in all 24 cases. Neither task measures
-a completed negotiation. We report the calculator separately from
-the end-to-end system.
+**Offer selection.** CaSiNo covers 12 pairs of synthetic choices.
+The writer returned 24 valid offers. Eighteen met the acceptance
+threshold and one was optimal. The 24 LLM-Deliberation choices come
+from three games. A fixed calculator picked the best visible choice
+in all 24 cases. We report that result separately from Shimmer.
+Neither task measures a completed negotiation.
 
-**Coverage.** ContraDoc, CLadder, dev36, PUBHEALTH, RedlineBench and
-UNBench have no complete four-way comparison here. A received response
-is not a scored decision. Shimmer Diplomatic Negotiation is a design
-proposal. The final evaluation remains sealed.
+**Position tracking.** In 26 dev36 cases, 120 proposals had a relevant
+position on record. The score asks whether the proposal conflicts with
+that position. The symmetric M1 rule applies the same structural check
+to every system. It marked the other 38 proposals as having no stated
+position in both cloud runs. We exclude those 38 from the denominator.
+The conflict label is distinct from a recommendation to accept, reject
+or counter.
+
+The writer has results for 13 of the 26 cases. On the same 60
+proposals with a relevant position, the writer got 28 right, Claude
+55 and GPT 57. Fifteen had no readable writer conflict label. A response
+format check failed. The partial group stays outside the main table.
+
+**Coverage.** The first five tasks have all three reference scores.
+Corr2Cause also has a Shimmer score. ContraDoc and UNBench still
+need source checks. CLadder and RedlineBench need independent
+development material. PUBHEALTH needs a check against the original
+training data. Shimmer Diplomatic Negotiation is a design proposal.
+The final evaluation remains sealed.
 
 ## Development snapshot, 19 December 2026
 

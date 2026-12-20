@@ -137,7 +137,12 @@ before adjudication and preserve unresolved cases. Freeze the rubric first.
    Reuse unchanged reference runs only when these conditions match.
    Record omissions, refusals and truncations. Keep component checks
    separate from system results. Review quality, model calls, latency
-   and cost at each step. Advance only after an explicit decision.
+   and cost at each step. Save the comparison before moving on.
+   For tool use, distinguish a model request from fixed calculations
+   and record whether the tool, its inputs and the conclusion were
+   correct. For learned routing, compare with a fixed sequence first.
+   Recompute the Shimmer column when the system changes. Keep the
+   three references fixed whenever the comparison conditions hold.
    Freeze the candidate and register the analysis before a separately
    authorized final evaluation.
 2. **Alongside beta product work.** Develop a reusable diplomatic negotiation
