@@ -56,6 +56,16 @@ scores describe that configuration, not a single run from the desk.
 
 ## What the evidence shows
 
+### Stage 1 development results, 21 December 2026
+
+The [comparison](docs/RESULTS.md#stage-1-development-results-21-december-2026)
+covers seven development tasks and three small adaptations. Shimmer
+answered 111 of 125 Corr2Cause questions correctly, compared with six for
+the trained writer alone. On both offer tasks, Shimmer fell back to the
+writer every time. On dev36 it matched fewer positions than the writer
+but supported more correct positions with a valid rationale citation.
+The final evaluation remains sealed.
+
 ### Development snapshot, 20 December 2026
 
 The [development table](docs/RESULTS.md#development-snapshot-20-december-2026)
@@ -80,7 +90,7 @@ In a separate offer-selection check, a fixed calculator picked the best
 visible option 24 times in 24 decisions. The writer picked it 10 times.
 When offered the calculator, the writer never requested it.
 
-See the [current comparison and earlier results](docs/RESULTS.md#development-snapshot-20-december-2026)
+See the [20 December comparison and earlier results](docs/RESULTS.md#development-snapshot-20-december-2026)
 for output limits, refusals, evidence requirements and missing scores.
 The final evaluation remains sealed.
 

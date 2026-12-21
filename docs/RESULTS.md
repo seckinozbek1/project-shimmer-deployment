@@ -1,5 +1,50 @@
 # Shimmer results
 
+## Stage 1 development results, 21 December 2026
+
+Four systems completed ten active comparisons. Each cell reports the task's scored
+outcome over the full development group, including abstentions and
+invalid answers. The trained writer uses Qwen2.5-7B Instruct. Shimmer can
+make several calls and fall back to that writer. The systems therefore
+do not have equal compute budgets. The final evaluation remains sealed.
+
+| Development task | Trained writer | Shimmer | Claude Opus 5.5 | GPT-6.2 Sol |
+| --- | ---: | ---: | ---: | ---: |
+| Corr2Cause | 6/125 | 111/125 | 103/125 | 112/125 |
+| SciTab, decision | 21/33 | 21/33 | 29/33 | 24/33 |
+| SEM-TAB-FACTS, decision | 13/34 | 13/34 | 28/34 | 31/34 |
+| CaSiNo, synthetic offers | 1/24 | 1/24 | 22/24 | 16/24 |
+| LLM-Deliberation, visible constraints | 10/24 | 10/24 | 19/24 | 24/24 |
+| dev36, stated position | 61/120 | 51/120 | 108/120 | 113/120 |
+| ContraDoc, scored outcome | 6/11 | 4/11 | 9/11 | 7/11 |
+
+The choice of metric matters. On Corr2Cause, Shimmer scored 94.12%
+positive-class F1 and GPT scored 55.17%, despite GPT answering one
+more question correctly. On both offer tasks Shimmer fell back to
+the writer on all 24 choices.
+
+**Evidence requirements.** Correct decisions alone do not establish
+a supported answer. With mandatory content checks, Shimmer retained
+11/33 on SciTab and 6/34 on SEM-TAB-FACTS. For ContraDoc, six
+Shimmer labels matched but two failed mandatory checks. For dev36,
+requiring a correct position and a structurally valid rationale citation
+gave 19/120, 49/120, 108/120 and 102/120 in column order. This does
+not assess the quality of the reasoning.
+
+### Adapted development checks
+
+| Adaptation | Trained writer | Shimmer | Claude Opus 5.5 | GPT-6.2 Sol |
+| --- | ---: | ---: | ---: | ---: |
+| CLadder, causal questions | 2/3 | 2/3 | 3/3 | 3/3 |
+| RedlineBench, Bonterms operations | 1/4 | 1/4 | 4/4 | 4/4 |
+| UNBench, draft votes | 2/3 | 2/3 | 3/3 | 3/3 |
+
+These small adaptations have no official benchmark standing. The
+contract check measures exact operations without expert review. The
+three UN drafts cover two families. Balanced accuracy was 50%, 50%,
+100% and 100% in column order. PUBHEALTH was discontinued and excluded
+from all ten comparisons. Earlier snapshots retain their original scope.
+
 ## Development snapshot, 20 December 2026
 
 Stage 1 compares a trained Qwen2.5-7B Instruct writer, Shimmer, Claude
