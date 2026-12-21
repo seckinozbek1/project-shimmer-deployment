@@ -54,6 +54,22 @@ experiments also checked quotations against the source and used a direct model
 answer when no finding passed. Those experiments combined two runs. Their
 scores describe that configuration, not a single run from the desk.
 
+## Development status, 21 December 2026
+
+Stage 1 is complete for the ten active development tasks. V2 trials
+explore how tools help the reviewer. V3 trials explore which roles to
+use and how to carry evidence into the final answer. Both are experiments.
+The desktop product does not automatically run these configurations.
+
+### Example for a negotiation review
+
+Suppose a new draft allows 30 days for payment. The previous draft
+allowed 15 days, and the team's recorded position allows up to 20.
+A reviewer can compare the drafts and inspect the cited passages.
+Before accepting 30 days, objecting or proposing 20, the reviewer checks
+the source of each figure and who can authorize an exception. The choice
+and any commitment remain with the people negotiating.
+
 ## What the evidence shows
 
 ### Stage 1 development results, 21 December 2026
@@ -64,13 +80,16 @@ answered 111 of 125 Corr2Cause questions correctly, compared with six for
 the trained writer alone. On both offer tasks, Shimmer fell back to the
 writer every time. On dev36 it matched fewer positions than the writer
 but supported more correct positions with a valid rationale citation.
+On table decisions, Shimmer matched the trained writer at 21/33 on
+SciTab and 13/34 on SEM-TAB-FACTS. Requiring supporting evidence
+reduced the Shimmer scores to 11/33 and 6/34, respectively.
 The final evaluation remains sealed.
 
-### Development snapshot, 20 December 2026
+### Historical development snapshot, 20 December 2026
 
 The [development table](docs/RESULTS.md#development-snapshot-20-december-2026)
-contains 20 of 44 planned scores across 11 tasks and four systems. Only
-Corr2Cause has results for all four. On the same 11 ContraDoc stories,
+then contained 20 of 44 planned scores across 11 tasks and four systems. Only
+Corr2Cause had results for all four. On the same 11 ContraDoc stories,
 Claude identified the correct contradiction label in nine cases and GPT
 in seven. This small pilot does not establish a ranking.
 
@@ -83,8 +102,8 @@ establish a reliable ranking.
 The trained writer got 21 of 33 SciTab decisions and 13 of 34
 SEM-TAB-FACTS decisions right. Claude scored 29 and 28 on those
 same groups, GPT 24 and 31. Shimmer's document indexing stopped
-before it could complete either table pilot. We have no comparable
-system score for these tables yet.
+before it could complete either table pilot. Comparable system scores
+were unavailable in that snapshot.
 
 In a separate offer-selection check, a fixed calculator picked the best
 visible option 24 times in 24 decisions. The writer picked it 10 times.
@@ -126,14 +145,13 @@ changed the tests.
 The [installable Python client](python_client/README.md) reads run status,
 findings and exports from an existing authenticated server.
 
-The beta evaluation starts with the trained writer and two cloud
-references, then measures Shimmer on the same development items. Later
-stages test tool selection and learned agent routing in that order.
+The first stage started with the trained writer and two cloud
+references, then measured Shimmer on the same development items.
 We reuse a reference result only when the inputs,
 model, instructions, generation settings and scoring still match.
 
-The [planned development trials](docs/EVALUATION_PLAN.md#development-trials)
-will use Optuna's multi-objective TPE (MOTPE) to explore configurations.
+The [development trials](docs/EVALUATION_PLAN.md#development-trials)
+use Optuna's multi-objective TPE (MOTPE) to explore configurations.
 We will compare Pareto frontiers within and across tasks, keeping each
 metric separate and prioritizing gains without losses. We will test learned
 routing on separate source families against a fixed V3 policy. The training data
