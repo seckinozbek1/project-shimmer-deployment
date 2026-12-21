@@ -1,6 +1,6 @@
 # Shimmer evaluation plan
 
-**Planning record, updated 20 December 2026.** This is the design for the beta
+**Planning record, updated 21 December 2026.** This is the design for the beta
 evaluation. The final protocol still needs a dated, immutable registration.
 No result or threshold is approved by this document.
 
@@ -50,6 +50,48 @@ For priorities 1 and 2, require statistical evidence and a practically
 meaningful effect. Set both criteria by task. A difference that is not
 statistically significant cannot establish equivalence. A rule-only tie
 limits claims about what the agents contributed.
+
+## Development trials
+
+The proposed search uses Optuna's multi-objective tree-structured Parzen
+estimator (MOTPE) on development data only. Run each candidate on matched
+inputs and retain one trial record with separate values for every task and
+metric. Use those same trials to identify Pareto frontiers within each task
+and across tasks. A candidate dominates another if it does at least as well
+on every objective under comparison and better on at least one. Never average
+across objectives or assemble a system score from different trials' best
+results. Incomplete comparisons stay open.
+
+For ongoing runs, compare only a complete, valid result with the best
+previous result under the same conditions. A tie or decline triggers the
+search on the very next new trial for that task. An increase does not.
+No significance margin applies. Partial or incomparable results cannot
+trigger selection. Leave running trials and retired tasks untouched.
+
+Before the search, fix the reference version, metric directions, protected
+outcomes, acceptable trade-offs and selection rule. Prefer improvements with
+no losses. Report newly correct and newly incorrect cases separately. Reject
+any regression on a protected outcome and any other loss without an explicit
+allowance set in advance. If no candidate qualifies, retain the reference.
+Version the best eligible configuration with its trial ID, inputs, code,
+model, adapters, tools, routing policy, scorer and paired results.
+
+For learned orchestration, use development Pareto results paired with
+input features, tool and role combinations and separate success measures.
+Then separate development families before fitting or
+selecting a policy. Keep related documents, variants and turns together.
+Compare the learned policy with a fixed V3 routing policy on the same unseen
+families under identical generation limits. At inference, the frozen policy
+uses only information available from the task and its execution. It receives
+no benchmark name and runs neither Optuna nor Pareto selection. Track latency,
+calls and cost throughout. Reserve speed and cost optimization for the later
+product stage.
+
+After all optimization stages, one independent reviewer blinded to system and
+version will assess task fulfillment, interpretation, source support, logic,
+agreement between each rationale and its correction, contradictions,
+fabrication and practical usability separately. Keep the review alongside
+the scores. It cannot change them.
 
 ## Before opening the final evaluation
 
@@ -124,7 +166,8 @@ Use paired scenario variants that swap party labels, reverse one mandate or
 remove a supporting passage. For the chair and secretariat, test whether a
 permitted intervention clarifies the outstanding issue without changing
 any party's position. Keep next-round prediction separate from advice quality.
-Use two independent blinded reviewers for subjective items, record agreement
+For this future benchmark's subjective scoring, use two independent blinded
+reviewers, separate from the stage review. Record agreement
 before adjudication and preserve unresolved cases. Freeze the rubric first.
 
 ## Delivery sequence

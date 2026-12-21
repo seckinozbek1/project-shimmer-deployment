@@ -129,9 +129,20 @@ findings and exports from an existing authenticated server.
 The beta evaluation starts with the trained writer and two cloud
 references, then measures Shimmer on the same development items. Later
 stages test tool selection and learned agent routing in that order.
-We review the evidence at each stage. We track quality, latency,
-model calls and cost. We reuse a reference result only when the inputs,
+We reuse a reference result only when the inputs,
 model, instructions, generation settings and scoring still match.
+
+The [planned development trials](docs/EVALUATION_PLAN.md#development-trials)
+will use Optuna's multi-objective TPE (MOTPE) to explore configurations.
+We will compare Pareto frontiers within and across tasks, keeping each
+metric separate and prioritizing gains without losses. We will test learned
+routing on separate source families against a fixed V3 policy. The training data
+will link development Pareto results to input features, tool and role
+combinations, and individual success measures. Production
+routing will use neither benchmark names nor the search procedure.
+After all optimization stages, one independent reviewer blinded to system identity will
+report quality issues without changing scores. We will record runtime
+and cost throughout and optimize them later during product development.
 
 The [evaluation plan](docs/EVALUATION_PLAN.md) puts chance and shortcut
 baselines first, then the gain over the trained model and the gap to each
