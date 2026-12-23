@@ -25,7 +25,9 @@ can also export advice as a Word draft with tracked changes and comments.
 
 1. Check the [hardware and model requirements](docs/INSTALL.md) and install Shimmer.
 2. Prepare a document, its references and [the rules you want checked](docs/INPUT_FORMAT.md).
-3. On Windows, run `start_shimmer.bat` and select **Open review desk**.
+3. On Windows, run `start_shimmer.bat` and select **Check and start**.
+   If the browser does not open, select **Open review desk**. When you finish,
+   select **Stop Shimmer** in the launcher.
    For other launch options, see the [desk guide](docs/DESK_GUIDE.md)
    or [Türkçe inceleme kılavuzu](docs/DESK_GUIDE_TR.md).
 4. Check the selected processing mode before starting. Follow a finding back
@@ -56,7 +58,8 @@ scores describe that configuration, not a single run from the desk.
 
 ## Development status, 21 December 2026
 
-Stage 1 is complete for the ten active development tasks. V2 trials
+The evaluation plan lists 12 tasks. Stage 1 covered the ten active
+development tasks. V2 trials
 explore how tools help the reviewer. V3 trials explore which roles to
 use and how to carry evidence into the final answer. Both are experiments.
 The desktop product does not automatically run these configurations.
@@ -79,7 +82,9 @@ covers seven development tasks and three small adaptations. Shimmer
 answered 111 of 125 Corr2Cause questions correctly, compared with six for
 the trained writer alone. On both offer tasks, Shimmer fell back to the
 writer every time. On dev36 it matched fewer positions than the writer
-but supported more correct positions with a valid rationale citation.
+(51/120 versus 61/120). Requiring a correctly formatted rationale citation
+left 49/120 for Shimmer and 19/120 for the writer. Citation format alone
+does not establish that the passage supports the decision.
 On table decisions, Shimmer matched the trained writer at 21/33 on
 SciTab and 13/34 on SEM-TAB-FACTS. Requiring supporting evidence
 reduced the Shimmer scores to 11/33 and 6/34, respectively.
@@ -150,10 +155,15 @@ references, then measured Shimmer on the same development items.
 We reuse a reference result only when the inputs,
 model, instructions, generation settings and scoring still match.
 
-The [development trials](docs/EVALUATION_PLAN.md#development-trials)
-use Optuna's multi-objective TPE (MOTPE) to explore configurations.
-We will compare Pareto frontiers within and across tasks, keeping each
-metric separate and prioritizing gains without losses. We will test learned
+The [development protocol](docs/EVALUATION_PLAN.md#development-trials)
+and [issue #382](https://github.com/seckinozbek1/project-shimmer-deployment/issues/382)
+describe matched trials and evaluation on held-out families. We use Optuna's
+multi-objective TPE (MOTPE) for development proposals. A proposal alone
+does not establish an improvement. Only a complete, valid, matched result
+that ties or falls below the previous best triggers search on the next new
+trial for that task. Gains, partial results and incomparable runs do not
+trigger it. We will compare Pareto frontiers within and across tasks, keeping
+each metric separate and prioritizing gains without losses. We will test learned
 routing on separate source families against a fixed V3 policy. The training data
 will link development Pareto results to input features, tool and role
 combinations, and individual success measures. Production
