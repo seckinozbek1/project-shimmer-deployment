@@ -1,0 +1,18 @@
+{
+  "changed_after_freeze": {
+    "tuning/auditor_external_relation_v2/README.md": {
+      "current_sha256": "e6bcb4fa770f0538e1b56a008add44676ea6b740821c691f62fb5e1594410c8e",
+      "frozen_sha256": "651b55427935493efa93cfe83e7f812b973bd9c4a7712fdca99eea6e10d6e90a"
+    },
+    "tuning/auditor_external_relation_v2/build.py": {
+      "current_sha256": "977363acf7a0baf8f971774c21a0f26c16068629099f4172461aa4ca65843a65",
+      "frozen_sha256": "1d29d4cbeb9a91d0884af5b98add0b34b2c1cbeecee5c0dc16fb61075d79072a"
+    },
+    "tuning/auditor_external_relation_v2/verify.py": {
+      "current_sha256": "15c470ada675e98045b5196a4308535a8ff243203358bc99d6612a00b0b82c7d",
+      "frozen_sha256": "15fce22822d0c657a08c10c3490910dbc7949c3b7e32fab3dae1de76d1ee4a6a"
+    }
+  },
+  "date": "2026-12-24",
+  "reason": "48 V1 rows were withdrawn because their upstream licences may not allow redistribution. The V1 preservation check in build.py now expects the digests in the V1 withdrawal record, pinned by its own digest; verify.py reads this record. No V2 data changed."
+}

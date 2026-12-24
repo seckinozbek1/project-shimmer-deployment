@@ -1,35 +1,49 @@
 {
   "changed_after_freeze": {
     "tuning/auditor_external_relation_v1/README.md": {
-      "current_sha256": "eba6883da63bc4bc78bb67e152380f0220741feadc2585f533c00516b5477053",
+      "current_sha256": "2ef70994a79bc3f2d4362b456f092c97ff970cde3089900dbe26fc6330914f3d",
       "frozen_sha256": "e562b42e7307a42d24cd3a5905de2a314672116998862facdab3b9b236797233"
     },
     "tuning/auditor_external_relation_v1/examples.jsonl": {
       "current_sha256": "abf8fb78b79b40260025a53fa9ec1a7df7a8e7923b6b34270380792f452cc914",
       "frozen_sha256": "6f8e93cc4300b89c9e3853fa62b416175f37be52637e564de73a0a460a9d393f"
     },
+    "tuning/auditor_external_relation_v1/merged_auditor_view.jsonl": {
+      "current_sha256": "44078dd67cf3527cf5af8dab5be3064f741e259f12d2005cbb9e8b32574979e5",
+      "frozen_sha256": "65973424989b7658be6691431995d08233b28da4b40fff24d37b46ef8fa1ebe6"
+    },
+    "tuning/auditor_external_relation_v1/substantive_relation_view.jsonl": {
+      "current_sha256": "abf8fb78b79b40260025a53fa9ec1a7df7a8e7923b6b34270380792f452cc914",
+      "frozen_sha256": "6f8e93cc4300b89c9e3853fa62b416175f37be52637e564de73a0a460a9d393f"
+    },
     "tuning/auditor_external_relation_v1/verify.py": {
-      "current_sha256": "3d7efedbb94ad4625eec83bd8f80b0fb634ebf19afe8b4b5d3b6a82a4fd50513",
+      "current_sha256": "179cbc4b998ffea8c058d39aabc51191c984b0735ebc57258eb284d92e1b753d",
       "frozen_sha256": "99f0cc5147a45cb481aa77e64236ea805aefbb0b4eefc94595761e6dde53c568"
     }
   },
   "date": "2026-12-24",
-  "file": "examples.jsonl",
-  "note": "freeze.json and the statistics, split and audit records are unchanged and describe the release as frozen, with these rows included. No model was trained on this release. The withdrawal covers examples.jsonl only; earlier commits are not rewritten.",
-  "published_by_relation": {
-    "ADDITION": 40,
-    "DIVERGENCE": 40,
-    "MATCH": 40,
-    "OMISSION": 40
+  "files": {
+    "examples.jsonl": {
+      "rows_frozen": 208,
+      "rows_published": 160,
+      "rows_withdrawn": 48,
+      "withdrawn_rows_sha256": "6ad2e728e1d4e7d5285cb3627d2c7fb0bb8e3946b658af5b961a20afa2182374"
+    },
+    "merged_auditor_view.jsonl": {
+      "rows_frozen": 408,
+      "rows_published": 372,
+      "rows_withdrawn": 36,
+      "withdrawn_rows_sha256": "a51e9b3d486b8e6779d7c0e9e43a12401ba65b0a6c1cb1e0c217748021ada975"
+    },
+    "substantive_relation_view.jsonl": {
+      "rows_frozen": 208,
+      "rows_published": 160,
+      "rows_withdrawn": 48,
+      "withdrawn_rows_sha256": "6ad2e728e1d4e7d5285cb3627d2c7fb0bb8e3946b658af5b961a20afa2182374"
+    }
   },
-  "published_by_split": {
-    "dev": 16,
-    "holdout": 12,
-    "train": 132
-  },
+  "note": "freeze.json and the statistics, split and audit records are unchanged and describe the release as frozen, with these rows included. split.json and document_registry.jsonl hold only identifiers and digests of these rows, no text, so they stay. No model was trained on this release. Earlier commits are not rewritten.",
   "reason": "Upstream licences of these rows may not allow redistribution",
-  "rows_frozen": 208,
-  "rows_published": 160,
   "rows_withdrawn": 48,
   "rows_withdrawn_by_domain": {
     "podcast": 20,
@@ -41,5 +55,54 @@
     "holdout": 8,
     "train": 36
   },
-  "withdrawn_rows_sha256": "6ad2e728e1d4e7d5285cb3627d2c7fb0bb8e3946b658af5b961a20afa2182374"
+  "withdrawn_example_ids": [
+    "080f141c2eec2134c677fab743cfd77f6ebab9117d920c20edcb7634c98e4e5c",
+    "08c2554075f1a1fd7c1c74aafc0e3f12c70c8c9dd6f650939a15a6c8ace7a087",
+    "0a314818bab5cd305b9a1b3f861c4d7d63bc4456b1689cea804d757b447ec1e0",
+    "0bdd2d15f095898405d99d285a564db3334f27028ea285a3629eeacfb4dc73b6",
+    "0eee7f0a43ce7fcf6907c264477a8d2bad5ea2e9e023aae7dd20aaa97ebf61a4",
+    "125e34e050caefa22adf64e6bd1c8e916b82219499b587bd2e715ceff62ace3e",
+    "13fc772f0aa6bb7ba7b81d97a47b766001de13cbf66a78b487a8e4c33cafcf52",
+    "184acda6f0a62278e52024479afa4cbbd4880dc85281f9714afa4d8cc05e8a40",
+    "1b6087216071957a50647b07e4a6b13b03c7f703505e0054226ababf09e1ea25",
+    "1d77133f8bc1bd048b8b7b9c2c67aaf12fc315bf6acf9424631be7c61122e285",
+    "1e0dfb32277d46afb3949d4d6e163349b56c6d38b990861765db4297c035639e",
+    "1f2169bf38a4f7ef313dc5cc7fac9ce1292d3fd3d3f59a9bbd4542e4b0e27168",
+    "2fa0e8721790966f8940688e39ae30d72743dd01a644c9027dd15434fa8324b3",
+    "309cb4a0fae7da9ca34dd4ea6a1f9613b62da636c71104cff8f97b576ba0a4ee",
+    "37043d0e5fe3bce69ed3262e62c9dcceb5efce92019d667496c815dc11101ecb",
+    "4d5bce01fbd8c9c6dfce3b569294d07095b91de897aa7216197843f643f057a0",
+    "4d8ca8eecfe3b7376996a87f857e37950152e8a2a91942a96419eef452d44bc7",
+    "50d8f3c6fb6c3c9325151f59757afb6233356a7698da203fa76eedcb3ec5dbf5",
+    "5c48de4b1fd7af4ce77b44e715556ab17ebd71449284509975028308d1551c83",
+    "5c82ba2d03cfe60c9cb2bc548086fdfd051d26174ad60965bbbeb5e91fc1d32a",
+    "684d7172b040261bf9286bec09fe6a0d95f41c76c87bd6a01ee111ee5912cc3a",
+    "69f479fda6b68519f2d9ed6d49b19aa375a2bde4abda700585b94a4e9d8d9802",
+    "6e05e119a68eb62db3a91370a347629a483cf328bdca40f416d784d4976a25cb",
+    "756bade077163729698874c81023d894b1c7b1f8d5c9bc32588e524092960d0d",
+    "77a7fb0268812a14edc584cc5ed3f21b3b47b9d10c4ba8923470e2949de0938c",
+    "7eb6a04758989082322b6ac8512b39bd347ddd4c28658c66d1c450a9e2ddbac0",
+    "807b9ec4a0f4dfbe7dd5b7eafa75140c0f3c559a6851262eac0b2902c9d2891c",
+    "872f898791c4e3b691a964a7a8a9a80141865041508c51ac05a53fadf0807dd2",
+    "892ca81ebe7c6ea601ea64a580e9b667e0a5a1807abaee86d76e36d0debd12f8",
+    "92da4729c1721758c02928c9e6f879db5cfa595b133a48909b819267ff4ee5fd",
+    "983a8e0f676efc619ec7954400cd29a0fa71100124fbe0c73a3172a0298b8fe9",
+    "9c888d066cf8c26f81883d98317a300ae0b1be7b1c9e7dab3f28047671431773",
+    "a4d7fe10d9525a34850d15b37cb4c3d70a5de19cc1644115f19cc930874c3c85",
+    "a85c83c67880d2ee92ff603db914acf36482d3146c0f0a342532085af1a24b63",
+    "a88c6f6d7aaf1e314a50887acd6fef777528d1a50e50c5eee6bf5bbfb7da16a9",
+    "aa28e6c953b01d13e85e3b6d4c9dc9844fc11dd564d7ab98805f0db15cd5ac00",
+    "c83298413c97a7c28ef532430936f415e6e1e05d686d434df5645c39a34cd31d",
+    "cd340151dc29d44ede36c76499a80b21846df98f64adeb62c16a62f70f9399c2",
+    "cee7d058667c6570a53e5136d4a3717bf22eeafd5e0cb97ed9fdf3bd594a3235",
+    "df0984f656f90f8ecf553696ecf6a68b1e5a5923ea1bd4c00dd178d0ac56857d",
+    "e101cc5b5df3524cf337a580ce3a3e59201053a05996d1f244e9fea800ec87b9",
+    "e7807498e4ef09b04992dbfe2def9b417654e6eebb8dafd0cf71dd309f14a779",
+    "e8a35982aa2ec501268e1a893499808a2fb6ae1e515bccfbe864a8e58a5ca92f",
+    "eac49d4f18f4a47401ef7ac40fc77327726dcaf2ddbd63bd556c8437a7b9a0ad",
+    "ec3615907d31214e0b2f36c4a3e93272e7f1c6a6a92f4d35bab2f2b7e50cbbeb",
+    "efccc690d62858532ebec0f6aa1024cfd68c52d3c8afbd71e24538b29bcc1a36",
+    "f4bd0f5d758f2428fc039ecc556a3f41777b6893c990ebf0dc2b2b1b9ca8b905",
+    "fb5fd49b61fc7685e666f629882c36fecd6240426a73704d592b38a2ac87ff36"
+  ]
 }

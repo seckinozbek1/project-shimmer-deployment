@@ -18,10 +18,24 @@ def guard():
             if '/auditor_external_relation_v1/' in p and isinstance(mode,str) and any(c in mode for c in 'wax+'):raise PermissionError('V1 mutation denied')
     sys.addaudithook(audit)
 
+# On 24 December 2026, 48 V1 rows were withdrawn because their upstream licences may
+# not allow redistribution. V1's withdrawal record gives the new digests of exactly
+# these files; the record itself is pinned here, and every other V1 file is held to
+# its frozen digest as before.
+V1_WITHDRAWAL_SHA256='b7c9e27ed8494283f04ced5305c6eda81f89d4369ad05bdce08edac162cfdfbf'
+V1_CHANGED={'tuning/auditor_external_relation_v1/'+n for n in
+    ('README.md','examples.jsonl','merged_auditor_view.jsonl','substantive_relation_view.jsonl','verify.py')}
+
 def preserve():
     v1=ROOT/'tuning/auditor_external_relation_v1';f=read(v1/'freeze.json')
     assert f['verdict']=='AUDITOR_EXTERNAL_RELATION_DATA_V1_NOT_READY'
-    for path,h in f['files'].items():assert sha(ROOT/path)==h,'V1 changed: '+path
+    assert sha(v1/'withdrawal.json')==V1_WITHDRAWAL_SHA256,'V1 withdrawal record changed'
+    changed=read(v1/'withdrawal.json')['changed_after_freeze'];assert set(changed)==V1_CHANGED
+    for path,h in f['files'].items():
+        if path in changed:
+            assert changed[path]['frozen_sha256']==h,'V1 withdrawal disagrees with the freeze: '+path
+            h=changed[path]['current_sha256']
+        assert sha(ROOT/path)==h,'V1 changed: '+path
     assert not read(v1/'experiment.json')['data_admitted'] and not read(v1/'holdout_receipt.json')['consumed']
     records={'v1_freeze_sha256':sha(v1/'freeze.json'),'v1_verified_files':len(f['files'])}
     for name in ['auditor_linear_probe_run','auditor_canonical_tuning_run','producer_tuning_v3_run']:

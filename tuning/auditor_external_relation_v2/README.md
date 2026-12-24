@@ -4,8 +4,10 @@
 
 This is a frozen local preparation/analysis release. Execution remains disabled.
 It replaces synthetic quartets with PAWS-Wiki human paraphrase labels and the
-published PEER sample of human WikiAtomicEdits. V1 remains byte-for-byte unchanged,
-quarantined and unused in either V2 data view.
+published PEER sample of human WikiAtomicEdits. V1 was byte-for-byte unchanged
+when this release was frozen, quarantined and unused in either V2 data view. On
+24 December 2026, 48 V1 rows were withdrawn for licence reasons; no V2 data
+changed, and `amendment.json` records the V2 files edited to follow it.
 
 The word-sign baseline passes the requested <=0.55 DEV gate. However, the required
 source-to-class mapping still couples PAWS to MATCH/DIVERGENCE and WikiAtomic to

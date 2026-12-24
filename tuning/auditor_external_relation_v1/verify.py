@@ -19,8 +19,14 @@ def main():
                 raise ValueError('Withdrawal record disagrees with the freeze')
             expected=changed[path]['current_sha256']
         check_identity((ROOT/path).read_bytes(),expected)
-    published=[json.loads(x) for x in (HERE/'examples.jsonl').read_text(encoding='utf8').splitlines()]
-    assert len(published)==w['rows_published'] and not {r['domain'] for r in published}&set(w['rows_withdrawn_by_domain'])
+    withdrawn=set(w['withdrawn_example_ids'])
+    assert len(withdrawn)==48
+    assert set(w['files'])=={'examples.jsonl','substantive_relation_view.jsonl','merged_auditor_view.jsonl'}
+    for filename,counts in w['files'].items():
+        published=[json.loads(x) for x in (HERE/filename).read_text(encoding='utf8').splitlines()]
+        assert len(published)==counts['rows_published']==counts['rows_frozen']-counts['rows_withdrawn']
+        assert not {r['example_id'] for r in published}&withdrawn
+        assert not {r.get('domain') for r in published}&set(w['rows_withdrawn_by_domain'])
     for path,expected in f['historical_input_bindings'].items():
         check_identity((ROOT/path).read_bytes(),expected)
     for filename in ['examples.jsonl','substantive_relation_view.jsonl','merged_auditor_view.jsonl']:

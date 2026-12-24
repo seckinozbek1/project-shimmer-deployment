@@ -9,12 +9,17 @@ equal -> MATCH, shorter -> OMISSION, longer -> ADDITION scores 75% without
 understanding content. Rebalancing whole quartets cannot change that result.
 The conservative conversion also yields far fewer than the preferred 800 rows.
 
-On 24 December 2026, 48 rows (28 `samsum`, 20 `podcast`) were withdrawn from
-`examples.jsonl` because their upstream licences may not allow redistribution.
-It now holds 160 of the 208 frozen rows; `withdrawal.json` records the change.
-Every count and digest in the other records describes the 208-row release as frozen.
+On 24 December 2026, 48 rows (28 `samsum`, 20 `podcast`) were withdrawn because
+their upstream licences may not allow redistribution. `examples.jsonl` and
+`substantive_relation_view.jsonl` now hold 160 of 208 rows each, and
+`merged_auditor_view.jsonl`, which carried the 36 TRAIN rows among them, holds 372
+of 408. `withdrawal.json` records the change. `split.json` and
+`document_registry.jsonl` stay as frozen: they hold only identifiers and digests of
+these rows, no text. Every count and digest in the other records describes the
+release as frozen. Running `build.py` over the raw sources writes the withdrawn
+rows again; do not commit that output.
 
-As frozen, `examples.jsonl` and `substantive_relation_view.jsonl` contained identical external
+`examples.jsonl` and `substantive_relation_view.jsonl` contain identical external
 rows, including frozen HOLDOUT labels for structural integrity checks only.
 `merged_auditor_view.jsonl` preserves all 240 original historical TRAIN objects
 unchanged and appends only external TRAIN. Historical DEV is never merged.
