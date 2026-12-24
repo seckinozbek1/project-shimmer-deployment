@@ -1,0 +1,45 @@
+{
+  "changed_after_freeze": {
+    "tuning/auditor_external_relation_v1/README.md": {
+      "current_sha256": "eba6883da63bc4bc78bb67e152380f0220741feadc2585f533c00516b5477053",
+      "frozen_sha256": "e562b42e7307a42d24cd3a5905de2a314672116998862facdab3b9b236797233"
+    },
+    "tuning/auditor_external_relation_v1/examples.jsonl": {
+      "current_sha256": "abf8fb78b79b40260025a53fa9ec1a7df7a8e7923b6b34270380792f452cc914",
+      "frozen_sha256": "6f8e93cc4300b89c9e3853fa62b416175f37be52637e564de73a0a460a9d393f"
+    },
+    "tuning/auditor_external_relation_v1/verify.py": {
+      "current_sha256": "3d7efedbb94ad4625eec83bd8f80b0fb634ebf19afe8b4b5d3b6a82a4fd50513",
+      "frozen_sha256": "99f0cc5147a45cb481aa77e64236ea805aefbb0b4eefc94595761e6dde53c568"
+    }
+  },
+  "date": "2026-12-24",
+  "file": "examples.jsonl",
+  "note": "freeze.json and the statistics, split and audit records are unchanged and describe the release as frozen, with these rows included. No model was trained on this release. The withdrawal covers examples.jsonl only; earlier commits are not rewritten.",
+  "published_by_relation": {
+    "ADDITION": 40,
+    "DIVERGENCE": 40,
+    "MATCH": 40,
+    "OMISSION": 40
+  },
+  "published_by_split": {
+    "dev": 16,
+    "holdout": 12,
+    "train": 132
+  },
+  "reason": "Upstream licences of these rows may not allow redistribution",
+  "rows_frozen": 208,
+  "rows_published": 160,
+  "rows_withdrawn": 48,
+  "rows_withdrawn_by_domain": {
+    "podcast": 20,
+    "samsum": 28
+  },
+  "training_executed": false,
+  "withdrawn_by_split": {
+    "dev": 4,
+    "holdout": 8,
+    "train": 36
+  },
+  "withdrawn_rows_sha256": "6ad2e728e1d4e7d5285cb3627d2c7fb0bb8e3946b658af5b961a20afa2182374"
+}

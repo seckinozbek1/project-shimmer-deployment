@@ -11,8 +11,16 @@ def check_identity(data,expected):
 
 def main():
     f=json.loads((HERE/'freeze.json').read_text(encoding='utf8'))
+    w=json.loads((HERE/'withdrawal.json').read_text(encoding='utf8'))
+    changed=w['changed_after_freeze']
     for path,expected in f['files'].items():
+        if path in changed:
+            if changed[path]['frozen_sha256']!=expected:
+                raise ValueError('Withdrawal record disagrees with the freeze')
+            expected=changed[path]['current_sha256']
         check_identity((ROOT/path).read_bytes(),expected)
+    published=[json.loads(x) for x in (HERE/'examples.jsonl').read_text(encoding='utf8').splitlines()]
+    assert len(published)==w['rows_published'] and not {r['domain'] for r in published}&set(w['rows_withdrawn_by_domain'])
     for path,expected in f['historical_input_bindings'].items():
         check_identity((ROOT/path).read_bytes(),expected)
     for filename in ['examples.jsonl','substantive_relation_view.jsonl','merged_auditor_view.jsonl']:
