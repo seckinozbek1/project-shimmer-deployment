@@ -1,5 +1,49 @@
 # Shimmer results
 
+## Development results, 25 December 2026
+
+Ten development benchmarks, scores out of 100. These results replace the 20 and 21 December tables below as the current
+state. New measurements use one merged development version of Shimmer; the published code does not yet contain all of it.
+SciTab, SEM-TAB-FACTS, ContraDoc, CLadder and UNBench were measured before the merge and have not yet been repeated on the merged version. All
+questions were used while building Shimmer. The final evaluation remains sealed.
+
+| Benchmark | What it asks | Questions | Score type | Trained Qwen alone | Shimmer | Claude Opus 5.5 | GPT-6.2 Sol | Simple rule v Shimmer |
+|---|---|---|---|---|---|---|---|---|
+| Corr2Cause | Does a causal claim follow from the stated correlations? | 125 | F1 | 0 | 91 | 71 | 55 | 108 v 110 of 125 |
+| dev36 (ours) | What position does each party take in a negotiation? | 120 | macro-F1 | 53 | 93 | 90 | 94 | 107 v 112 of 120 |
+| SciTab | Does a scientific table support a claim? | 33 | macro-F1 | 63 | 81 | 94 | 80 | 18 v 27 of 33 |
+| LLM-Deliberation (a) | Which deal satisfies all parties? | 60 | success rate | 42 | 87 | 79 | 100 | 60 v 52 of 60 |
+| CaSiNo (a) | Which split is best for one side and still acceptable to the other? | 24 | success rate | 4 | 75 | 92 | 67 | 18 v 18 of 24 |
+| SEM-TAB-FACTS (b) | Does a table support a statement? | 88 | F1 | 30 | 77 | 98 | 83 | 37 v 68 of 88 |
+| ContraDoc | Does a document contradict itself? | 11 | F1 | 60 | 60 | 83 | 50 | 71 v 60 (F1) |
+| CLadder | Causal questions with a yes or no answer | 120 | percent correct | not measured | 59 | 96 | 93 | 60 v 71 of 120 |
+| UNBench (c) | Will a UN draft resolution be adopted? | 24 | balanced score | not measured | 58 | 96 | 96 | 15 v 14 of 24 |
+| RedlineBench (d) | Where does a contract need a change? | 48 | percent correct | 35 | 35 | 81 | 71 | 37 v 17 of 48 |
+
+The last column counts correct answers, except on ContraDoc, where it shows F1.
+The rules use no language model. On dev36 the rule looks for words of objection.
+On Corr2Cause (where its F1 is 0), SciTab, SEM-TAB-FACTS, ContraDoc and CLadder it
+always gives the same answer. **A simple rule beats Shimmer on ContraDoc,
+RedlineBench and LLM-Deliberation, and equals it on CaSiNo. On UNBench two simple
+rules get 14 and 15, against 14 for Shimmer.**
+
+- (a) Our own task built on the published data. Shimmer used a calculator; the cloud models did not. With that calculator, a simple rule also answers all 60 LLM-Deliberation questions. For LLM-Deliberation only Shimmer answered these 60 questions; the other three columns come from an earlier set of 24. On CaSiNo, taking the first row of the calculator's list scores the same as Shimmer.
+- (b) Only Shimmer answered these 88 questions; the other columns come from an earlier set of 34.
+- (c) The cloud models said they remembered most of these votes: Claude 22 of the 24 and GPT 19. With names and dates changed in 23 of the drafts, they still said they recognised 20 and 19. Their scores may therefore partly measure memory.
+- (d) Our own questions, built from the benchmark's documents. Only finding the right place was scored, not the wording of the change. The rule picks the sentence with the most brackets. We found it after seeing the answers. A rule fixed beforehand gets 35.
+
+### Corr2Cause runs and the SEM-TAB-FACTS pass mark
+
+These figures replace the older ones for the same tasks below.
+On Corr2Cause, Shimmer answered 110 of 125 questions correctly, with the
+same answers in three runs (F1 0.91 on the "valid" class, Cohen's kappa 0.63).
+Always answering "invalid" gets 108, so kappa is shown beside F1. Kappa was
+added after the results were seen.
+On SEM-TAB-FACTS, Shimmer got 68 of 88 decisions right (77%, kappa 0.64) on
+11 tables it had not been asked about before. That is below the mark of 80 set
+before the answers were seen. The cloud models will not be measured on
+these questions.
+
 ## Stage 1 development results, 21 December 2026
 
 Four systems completed ten active comparisons. Each cell reports the task's scored

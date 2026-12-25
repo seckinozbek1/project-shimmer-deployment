@@ -56,91 +56,85 @@ experiments also checked quotations against the source and used a direct model
 answer when no finding passed. Those experiments combined two runs. Their
 scores describe that configuration, not a single run from the desk.
 
-## Development status, 21 December 2026
+## Development results, 25 December 2026
 
-The evaluation plan lists 12 tasks. Stage 1 covered the ten active
-development tasks. V2 trials
-explore how tools help the reviewer. V3 trials explore which roles to
-use and how to carry evidence into the final answer. Both are experiments.
-The desktop product does not automatically run these configurations.
+Shimmer scored 91 on Corr2Cause, ahead of both cloud models at 71 and 55.
+On dev36, our test of negotiating positions, Shimmer scored 93 against
+90 for Claude and 94 for GPT. On six of the ten benchmarks, Shimmer reached
+at least 75% of the higher cloud score.
 
-### Example for a negotiation review
+We used all ten sets of questions while building Shimmer. The final
+evaluation remains sealed.
 
-Suppose a new draft allows 30 days for payment. The previous draft
-allowed 15 days, and the team's recorded position allows up to 20.
-A reviewer can compare the drafts and inspect the cited passages.
-Before accepting 30 days, objecting or proposing 20, the reviewer checks
-the source of each figure and who can authorize an exception. The choice
-and any commitment remain with the people negotiating.
+All scores are out of 100. Higher is better. F1 balances how many relevant
+items a system finds with how many of its findings are correct. Macro-F1
+gives each answer category equal weight. The question count is for Shimmer.
 
-## What the evidence shows
+| Benchmark | What it asks | Questions | Score type | Trained Qwen alone | Shimmer | Claude Opus 5.5 | GPT-6.2 Sol | Simple rule v Shimmer |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| Corr2Cause | Does a causal claim follow from the stated correlations? | 125 | F1 | 0 | **91** | 71 | 55 | 108 v 110 of 125 |
+| dev36 (ours) | What position does each party take in a negotiation? | 120 | macro-F1 | 53 | **93** | 90 | 94 | 107 v 112 of 120 |
+| SciTab | Does a scientific table support a claim? | 33 | macro-F1 | 63 | **81** | 94 | 80 | 18 v 27 of 33 |
+| LLM-Deliberation (a) | Which deal satisfies all parties? | 60 | Success rate | 42 | **87** | 79 | 100 | 60 v 52 of 60 |
+| CaSiNo (a) | Which split is best for one side and still acceptable to the other? | 24 | Success rate | 4 | **75** | 92 | 67 | 18 v 18 of 24 |
+| SEM-TAB-FACTS (b) | Does a table support a statement? | 88 | F1 | 30 | **77** | 98 | 83 | 37 v 68 of 88 |
+| ContraDoc | Does a document contradict itself? | 11 | F1 | 60 | **60** | 83 | 50 | 71 v 60 (F1) |
+| CLadder | Causal questions with a yes or no answer | 120 | Per cent correct | Not measured | **59** | 96 | 93 | 60 v 71 of 120 |
+| UNBench (c) | Will a UN draft resolution be adopted? | 24 | Balanced score | Not measured | **58** | 96 | 96 | 15 v 14 of 24 |
+| RedlineBench (d) | Where does a contract need a change? | 48 | Per cent correct | 35 | **35** | 81 | 71 | 37 v 17 of 48 |
 
-### Stage 1 development results, 21 December 2026
+The last column counts correct answers, except on ContraDoc, where it shows F1.
+The rules use no language model. On dev36 the rule looks for words of objection.
+On Corr2Cause (where its F1 is 0), SciTab, SEM-TAB-FACTS, ContraDoc and CLadder it
+always gives the same answer. **A simple rule beats Shimmer on ContraDoc,
+RedlineBench and LLM-Deliberation, and equals it on CaSiNo. On UNBench two simple
+rules get 14 and 15, against 14 for Shimmer.**
 
-The [comparison](docs/RESULTS.md#stage-1-development-results-21-december-2026)
-covers seven development tasks and three small adaptations. Shimmer
-answered 111 of 125 Corr2Cause questions correctly, compared with six for
-the trained writer alone. On both offer tasks, Shimmer fell back to the
-writer every time. On dev36 it matched fewer positions than the writer
-(51/120 versus 61/120). Requiring a correctly formatted rationale citation
-left 49/120 for Shimmer and 19/120 for the writer. Citation format alone
-does not establish that the passage supports the decision.
-On table decisions, Shimmer matched the trained writer at 21/33 on
-SciTab and 13/34 on SEM-TAB-FACTS. Requiring supporting evidence
-reduced the Shimmer scores to 11/33 and 6/34, respectively.
-The final evaluation remains sealed.
+**(a) LLM-Deliberation and CaSiNo.** We built both tasks using published
+data. Shimmer used a calculator. The cloud models did not. With the same
+calculator, a simple rule also answers all 60 LLM-Deliberation questions
+correctly. Only Shimmer took this set of 60. The other three scores for
+LLM-Deliberation come from an earlier set of 24. On CaSiNo, taking
+the first row of the calculator's list scores the same as Shimmer.
 
-### Historical development snapshot, 20 December 2026
+**(b) SEM-TAB-FACTS.** Only Shimmer answered these 88 questions. The other
+three scores come from an earlier set of 34.
 
-The [development table](docs/RESULTS.md#development-snapshot-20-december-2026)
-then contained 20 of 44 planned scores across 11 tasks and four systems. Only
-Corr2Cause had results for all four. On the same 11 ContraDoc stories,
-Claude identified the correct contradiction label in nine cases and GPT
-in seven. This small pilot does not establish a ranking.
+**(c) UNBench.** The cloud models said they remembered most of these votes: Claude 22
+of the 24 and GPT 19. With names and dates changed in 23 of the drafts, they still
+said they recognised 20 and 19. Their scores may therefore partly measure memory.
 
-On 125 Corr2Cause questions, Shimmer answered 111 correctly, GPT-6.2 Sol
-112 and Claude Opus 5.5 103. The trained writer alone answered six
-correctly and left 119 undecided. The rule engine alone got 110 right.
-Most of the gain came from calculation. A one-question gap does not
-establish a reliable ranking.
+**(d) RedlineBench.** We wrote the questions using the benchmark's
+documents. We scored only whether the system found the right place to
+make a change, not how it worded the change. The rule
+picks the sentence with the most brackets. We found it after seeing the
+answers. A rule fixed beforehand gets 35.
 
-The trained writer got 21 of 33 SciTab decisions and 13 of 34
-SEM-TAB-FACTS decisions right. Claude scored 29 and 28 on those
-same groups, GPT 24 and 31. Shimmer's document indexing stopped
-before it could complete either table pilot. Comparable system scores
-were unavailable in that snapshot.
+We merged the separate V1, V2 and V3 trials into one version of Shimmer.
+All new measurements use it. The scores for SciTab, SEM-TAB-FACTS,
+ContraDoc, CLadder and UNBench predate the merge. We have not yet repeated
+those tests on the merged version. The published code does not yet include
+all of that version. The desktop product does not automatically run the
+configurations measured here.
 
-In a separate offer-selection check, a fixed calculator picked the best
-visible option 24 times in 24 decisions. The writer picked it 10 times.
-When offered the calculator, the writer never requested it.
-
-See the [20 December comparison and earlier results](docs/RESULTS.md#development-snapshot-20-december-2026)
-for output limits, refusals, evidence requirements and missing scores.
-The final evaluation remains sealed.
+These results replace the figures from 20 and 21 December.
+See [earlier results](docs/RESULTS.md) and [evaluation lessons](docs/LESSONS.md).
 
 ### Earlier negotiation evaluation, 3 December 2026
 
-In a December 2026 evaluation on 40 synthetic negotiation items, Shimmer's
-advice matched the next round more often than the direct model's advice.
-The cloud reference scored highest on both measures.
-
-| Measure | Model alone | Quote-checked Shimmer | Cloud reference |
-| --- | ---: | ---: | ---: |
-| Advice matched the next round | 0.404 | 0.462 | **0.532** |
-| Open point prediction | 0.332 | 0.322 | **0.518** |
-
-Against the model alone, Shimmer gained 0.058 on the first measure
-(95% interval +0.007 to +0.124). The second difference was inconclusive. Predicting
-the next round tells us little about whether a party should accept a proposal.
-The cloud reference also shares a model family with the systems that wrote
-and labelled the examples.
-
-See [results by version](docs/RESULTS.md) for document, table, causal and
-negotiation evaluations, including coverage, scoring changes and failed
-comparisons. [Evaluation lessons](docs/LESSONS.md) explain how those findings
-changed the tests.
+On 40 synthetic negotiation items, quote-checked Shimmer scored 0.462
+for advice that matched the next round, compared with 0.404 for the model
+alone and 0.532 for the cloud reference. For predicting which points would
+remain open, Shimmer scored 0.322, the model alone 0.332 and the cloud
+reference 0.518. Predicting the next round tells us little about whether
+a party should accept a proposal.
 
 ## Roadmap
+
+Current work focuses on RedlineBench, CLadder and UNBench.
+Follow progress in [issue #390](https://github.com/seckinozbek1/project-shimmer-deployment/issues/390).
+The [evaluation plan](docs/EVALUATION_PLAN.md) describes how we search
+for and tune configurations.
 
 | Stage | Intended outcome |
 | --- | --- |
@@ -149,42 +143,6 @@ changed the tests.
 
 The [installable Python client](python_client/README.md) reads run status,
 findings and exports from an existing authenticated server.
-
-The first stage started with the trained writer and two cloud
-references, then measured Shimmer on the same development items.
-We reuse a reference result only when the inputs,
-model, instructions, generation settings and scoring still match.
-
-The [development protocol](docs/EVALUATION_PLAN.md#development-trials)
-and [issue #382](https://github.com/seckinozbek1/project-shimmer-deployment/issues/382)
-describe matched trials and evaluation on held-out families. We use Optuna's
-multi-objective TPE (MOTPE) for development proposals. A proposal alone
-does not establish an improvement. Only a complete, valid, matched result
-that ties or falls below the previous best triggers search on the next new
-trial for that task. Gains, partial results and incomparable runs do not
-trigger it. We will compare Pareto frontiers within and across tasks, keeping
-each metric separate and prioritizing gains without losses. We will test learned
-routing on separate source families against a fixed V3 policy. The training data
-will link development Pareto results to input features, tool and role
-combinations, and individual success measures. Production
-routing will use neither benchmark names nor the search procedure.
-After all optimization stages, one independent reviewer blinded to system identity will
-report quality issues without changing scores. We will record runtime
-and cost throughout and optimize them later during product development.
-
-The [evaluation plan](docs/EVALUATION_PLAN.md) puts chance and shortcut
-baselines first, then the gain over the trained model and the gap to each
-cloud reference. Outperforming a cloud model is a bonus. Register the tests
-before final scoring. Negotiation quality depends on the role and mandate,
-even when talks end without agreement.
-
-The [12-benchmark plan](docs/EVALUATION_PLAN.md#benchmark-scope) covers 11
-existing benchmarks and one concept under development. The twelfth, Shimmer
-Diplomatic Negotiation, will assess how participants handle mandates,
-objections and the written record across a negotiation. Its design builds
-on earlier pilot work. It has no benchmark score yet.
-
-The full component ablation study follows beta and precedes 1.0.
 
 ## Documentation
 
