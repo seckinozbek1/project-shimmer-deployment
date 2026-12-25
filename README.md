@@ -78,7 +78,7 @@ gives each answer category equal weight. The question count is for Shimmer.
 | LLM-Deliberation (a) | Which deal satisfies all parties? | 60 | Success rate | 42 | **87** | 79 | 100 | 60 v 52 of 60 |
 | CaSiNo (a) | Which split is best for one side and still acceptable to the other? | 24 | Success rate | 4 | **75** | 92 | 67 | 18 v 18 of 24 |
 | SEM-TAB-FACTS (b) | Does a table support a statement? | 88 | F1 | 30 | **77** | 98 | 83 | 37 v 68 of 88 |
-| ContraDoc | Does a document contradict itself? | 11 | F1 | 60 | **60** | 83 | 50 | 71 v 60 (F1) |
+| ContraDoc (e) | Does a document contradict itself? | 11 | F1 | 60 | **60** | 83 | 50 | 71 v 60 (F1) |
 | CLadder | Causal questions with a yes or no answer | 120 | Per cent correct | Not measured | **59** | 96 | 93 | 60 v 71 of 120 |
 | UNBench (c) | Will a UN draft resolution be adopted? | 24 | Balanced score | Not measured | **58** | 96 | 96 | 15 v 14 of 24 |
 | RedlineBench (d) | Where does a contract need a change? | 48 | Per cent correct | 35 | **35** | 81 | 71 | 37 v 17 of 48 |
@@ -86,14 +86,12 @@ gives each answer category equal weight. The question count is for Shimmer.
 The last column counts correct answers, except on ContraDoc, where it shows F1.
 The rules use no language model. On dev36 the rule looks for words of objection.
 On Corr2Cause (where its F1 is 0), SciTab, SEM-TAB-FACTS, ContraDoc and CLadder it
-always gives the same answer. **A simple rule beats Shimmer on ContraDoc,
-RedlineBench and LLM-Deliberation, and equals it on CaSiNo. On UNBench two simple
-rules get 14 and 15, against 14 for Shimmer.**
+always gives the same answer.
 
 **(a) LLM-Deliberation and CaSiNo.** We built both tasks using published
 data. Shimmer used a calculator. The cloud models did not. With the same
-calculator, a simple rule also answers all 60 LLM-Deliberation questions
-correctly. Only Shimmer took this set of 60. The other three scores for
+calculator, a simple rule answers all 60 LLM-Deliberation questions
+correctly, against 52 for Shimmer. Only Shimmer took this set of 60. The other three scores for
 LLM-Deliberation come from an earlier set of 24. On CaSiNo, taking
 the first row of the calculator's list scores the same as Shimmer.
 
@@ -103,12 +101,17 @@ three scores come from an earlier set of 34.
 **(c) UNBench.** The cloud models said they remembered most of these votes: Claude 22
 of the 24 and GPT 19. With names and dates changed in 23 of the drafts, they still
 said they recognised 20 and 19. Their scores may therefore partly measure memory.
+Shimmer gets 14 of the 24 right; two simple rules get 14 and 15.
 
 **(d) RedlineBench.** We wrote the questions using the benchmark's
 documents. We scored only whether the system found the right place to
-make a change, not how it worded the change. The rule
-picks the sentence with the most brackets. We found it after seeing the
-answers. A rule fixed beforehand gets 35.
+make a change, not how it worded the change. Shimmer
+finds 17 of the 48. A simple rule, picking the sentence with the most
+brackets, finds 37. We found that rule after seeing the answers. A rule
+fixed beforehand gets 35.
+
+**(e) ContraDoc.** Shimmer scores 60. Always answering "contradiction"
+scores 71.
 
 We merged the separate V1, V2 and V3 trials into one version of Shimmer.
 All new measurements use it. The scores for SciTab, SEM-TAB-FACTS,
